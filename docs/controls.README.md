@@ -464,21 +464,11 @@ This distinction should be reflected by Godot groups, components, or other entit
 
 ## 4. Movement and Target Acquisition
 
-Movement uses pathfinding to reach world positions or attack targets.
+Movement uses straight-line paths to reach world positions or attack targets.
 
 ### 4.1. Pathfinding
 
-Movement commands should attempt to find the shortest valid path while respecting navigation obstacles.
-
-Implementation (WP-19, host only, because only the host simulates movement):
-
-- `UnitMovement.order_move` → `NavigationPaths.to_point(from, to)` → `NavGrid.find_path`. `NavGrid` (`src/navigation/nav_grid.gd`) is an `AStarGrid2D` over the **same** cells as `ConstructionManager.grid` (48 px, origin `Unit.MAP_BOUNDS.position`, 106×74 cells), with `DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES` (no diagonal step past a blocked corner).
-- Solid cells: the footprint of every node in group `"buildings"` plus the Item Shop footprint (group `"item_shop"`). Footprint only, with no extra clearance ring (the open decision in WP-19). Smoothing keeps a 15 px clearance, and body collision covers the rest.
-- Start and target cells snap to the nearest walkable cell. A target that is walkable but unreachable gives a path to the closest reachable cell. The last waypoint is the exact click when that point is walkable and reachable.
-- Smoothing: collinear grid cells are dropped, then a greedy line-of-sight string pull runs over the grid. The clearance check shrinks to 0 at the segment ends, so points next to a wall stay reachable.
-- `Building._ready` / `_exit_tree` call `NavGrid.mark_dirty()`. The grid is rebuilt lazily (on the next path request, and once on the next frame). After that the host re-paths every unit in group `"units"` whose `movement.has_order()` is true, from where it stands to the order's stored destination. A wall placed into a path re-routes it, and a destroyed wall opens the shorter route.
-- No registered grid (headless tests, scenes without a `ConstructionManager`): straight line to the target, as before.
-- The fixed-cadence re-aim timers (Hunter bot 0.35 s, repair 0.5 s) still run on top of these paths.
+`UnitMovement.order_move` sends the source and destination to `NavigationPaths.to_point`; the result is currently one straight-line waypoint at the destination. Walls block unit bodies, but do not trigger path recalculation or detours.
 
 When moving toward a fixed position:
 

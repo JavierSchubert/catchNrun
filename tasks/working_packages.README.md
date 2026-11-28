@@ -80,7 +80,7 @@ Use this file together with `checkpoints.README.md` to compare open topics again
 
 ### Open
 
-- [x] Navigation path recalculation when walls appear / disappear (CP-25 / WP-19) (still straight-line paths — pre-existing CP-04 limitation, more visible now that Walls exist)
+- [ ] Navigation path recalculation when walls appear / disappear (WP-19) — reverted; straight-line movement remains the pre-existing limitation
 
 ### Depends on
 
@@ -701,7 +701,7 @@ Playtest feedback collected on 2026-11-28, split into packages. Each package nam
 
 | WP | Topic | Prio | Lands as |
 | --- | --- | --- | --- |
-| WP-19 | Grid pathfinding around structures | P0 | CP-25 |
+| WP-19 | Grid pathfinding around structures | P0 | Reverted |
 | WP-20 | HUD quick fixes: Tests vs Settings, audio popup side, `F` center / follow | P1 | CP-26 |
 | WP-21 | Build panel rework: `[Hotkey] Name` buttons, inline destroy confirm, direct tower picks, AI button art | P1 | CP-27 |
 | WP-22 | Unified `StatUpgradeCard` (level-up + shop) | P1 | CP-28 |
@@ -713,33 +713,9 @@ Suggested order: **WP-23** (balance bug, small) → **WP-20** (small, isolated) 
 
 ---
 
-## WP-19 — Grid pathfinding around structures (P0)
+## WP-19 — Grid pathfinding around structures (P0) — reverted
 
-**Owning docs:** `controls.README.md` §1.2 (movement), `building.README.md` (grid / footprints), `project_architecture.README.md` (`src/navigation/`)
-
-Today every move is a straight line: `NavigationPaths.to_point(from, to)` (`src/navigation/navigation_paths.gd`) returns `[to]`. Walls block bodies (`Unit` collision mask) but paths ignore them, so units slide along walls forever. This also closes the open item in WP-02 and CP-04 "Straight-line paths".
-
-### Open
-
-- [x] `src/navigation/nav_grid.gd` (`NavGrid`, host-side): `AStarGrid2D` over the **same** grid as `ConstructionManager.grid` (`CELL_SIZE` 48, origin `Unit.MAP_BOUNDS.position`, ~106×74 cells); `DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES`
-- [x] Solid cells = footprint cells of every node in group `"buildings"` (`Building.anchor_cell` + `footprint` via `BuildGrid.cells_in_footprint`) **plus** the Item Shop footprint; inflate by unit radius (≥ 1 cell clearance or half-cell check) so bodies do not clip corners
-- [x] Dirty flag instead of full rebuild per frame: `Building._ready` / `Building._exit_tree` mark `NavGrid` dirty (host only); rebuild lazily on next path request
-- [x] `NavigationPaths.to_point(from, to)` uses `NavGrid` when available, falls back to today's straight line when not (tests / `def == null` legacy grid scene / no `ConstructionManager`)
-- [x] Target inside a solid cell (repair / melee approach points, clicks on a wall) → snap to the nearest walkable cell; unreachable target → path to the closest reachable cell
-- [x] Path smoothing (string pulling / skip collinear cells) so movement does not zig-zag on the 48 px grid
-- [x] Re-path active orders when the grid changes (wall placed into an existing path, wall destroyed opening a shorter route) — host iterates units with `movement.has_order()`
-- [x] Existing re-aim timers (Hunter bot 0.35 s, repair 0.5 s) keep working on top of the new paths; drop the "straight-line order blocked by another structure" workaround comment once covered
-- [x] Headless test `tests/navigation/nav_grid_test.gd` (+ `scripts/test/nav_grid_test.ps1`): path around a single wall, around an L, no path through a closed box (closest point), repath after destroy
-- [x] Offline mirror `tools/test/test_wp19_nav.py` (grid math + A* expectations)
-- [x] Docs: `controls.README.md` movement, `project_architecture.README.md` navigation
-
-### Checkpoint on landing → CP-25
-
-`NavGrid` + `NavigationPaths` A* · dirty on build/destroy · snap-to-walkable · repath active orders · tests listed above · docs updated. Remove "Straight-line paths (Partial)" from CP-04.
-
-### Open decisions
-
-- [ ] Clearance: block one extra cell ring around structures, or only the footprint + collision slide? Default: footprint only + smoothing, revisit after playtest.
+NavGrid grid pathfinding was removed after it caused multiplayer movement failures. `NavigationPaths.to_point(from, to)` again returns a single straight-line waypoint. No NavGrid implementation or tests remain.
 
 ---
 
@@ -989,7 +965,7 @@ Milestone D — Fog and map awareness
 Milestone F — Feedback batch 2026-11-28 (see section above)
   WP-23 defense formula + shop price scaling        → CP-29 ✅
   WP-20 Tests/Settings overlap, audio popup, F cam  → CP-26 ✅
-  WP-19 grid pathfinding around structures          → CP-25 ✅
+  WP-19 grid pathfinding around structures          → reverted
   WP-21 build panel [Hotkey] Name + inline confirm  → CP-27 ✅
   WP-22 unified StatUpgradeCard (level-up + shop)   → CP-28 ✅
   WP-24 Heal Tower                                  → CP-30 ✅

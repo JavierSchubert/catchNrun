@@ -32,11 +32,6 @@ var _next_building_id := 1
 func _ready() -> void:
 	add_to_group("construction_manager")
 	building_spawner.spawn_function = _spawn_building
-	NavGrid.register(grid)
-
-
-func _exit_tree() -> void:
-	NavGrid.unregister(grid)
 
 
 static func scene_for(building_key: String) -> PackedScene:

@@ -80,7 +80,6 @@ func _ready() -> void:
 	collision_layer = PhysicsLayers.WORLD | PhysicsLayers.BUILDING
 	collision_mask = 0
 	add_to_group("buildings")
-	NavGrid.mark_dirty()
 	add_to_group("clickable")
 	if def != null:
 		footprint = def.footprint
@@ -794,7 +793,6 @@ func _is_net_server() -> bool:
 
 func _exit_tree() -> void:
 	_notify_selection_cleared()
-	NavGrid.mark_dirty()
 
 
 func _apply_footprint_visual() -> void:

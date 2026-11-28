@@ -190,14 +190,11 @@ Contains Runner Crystal income, Hunter damage-based income, passive income, upgr
 
 ### `src/navigation/`
 
-Contains movement commands, path creation, path following, moving-target pursuit, and path updates when structures change navigation.
+Contains movement commands, path creation, path following, and moving-target pursuit.
 
-- `movement.gd` (`UnitMovement`): the order / direct-intent mover. It stores the final destination of an order so the order can be re-pathed (`repath(from)`).
-- `navigation_paths.gd` (`NavigationPaths.to_point`): the single path entry point. It uses `NavGrid` when a grid is registered, otherwise a straight line.
-- `nav_grid.gd` (`NavGrid`, WP-19): an `AStarGrid2D` over `ConstructionManager.grid`, which `ConstructionManager` registers in `_ready` and unregisters in `_exit_tree`. Solid cells are building footprints plus the Item Shop. It has a dirty flag (`Building._ready` / `_exit_tree` → `NavGrid.mark_dirty()`), a lazy rebuild, snap-to-walkable, collinear removal plus line-of-sight string pull, and a host-only repath of active orders after a rebuild.
+- `movement.gd` (`UnitMovement`): the order / direct-intent mover.
+- `navigation_paths.gd` (`NavigationPaths.to_point`): the single path entry point. It creates a one-waypoint straight-line path.
 - `path_follow.gd` (`PathFollow`): walks the waypoints (`ARRIVE_DISTANCE` 12 px).
-
-Tests: `tests/navigation/move_command_test.tscn` (straight-line fallback), `tests/navigation/nav_grid_test.tscn` (wall, L, closed box, solid target / start, repath after destroy / build). There is an offline mirror in `tools/test/test_wp19_nav.py`.
 
 ### `src/selection/`
 

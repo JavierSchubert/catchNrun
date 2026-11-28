@@ -50,7 +50,6 @@ Last reviewed: **2026-11-28** (feedback batch CP-25 … CP-31, headless-tested i
 | 2026-11-28 | CP-23 follow-up (regen / tower / icons) | Hunter out-of-combat regen delay; Tower base damage / upgrade tuning; shared stat/skill icons on level-up and Seek/Repair; Seek RPCs skip disconnected peers. |
 | 2026-11-28 | **CP-24** Map Scale, HP Bars, Crystal Icon + Central Item Shop | **Code-reviewed only — not yet run in Godot.** Map 40×28 tiles (5120×3584); `CELL_SIZE` 48; unit/building HP bars raised above sprites; `BuildingIcons.crystal_icon` uses `crystal_currency_128.png`; central `ItemShop` (3×3, `shop_128.png`) with RMB open, Hunter buy/sell catalog (`ShopCatalog` → `StatModifier`, 100% Crystal refund); HUD `ItemShopPanel`; hunter spawn off-center; docs + `tools/test/test_cp24_shop_scale.py`. |
 | 2026-11-28 | Safe cleanup (WP-07 / WP-12 subset) | Empty legacy dirs removed; unused WASD/attack input dropped; dead `item_weapon.gd` + unused `arena_plateau2.tscn` removed; `SelectionQueries` for selection/issue/local-unit; shop/seek/upgrade process tighten; icon fallback caches; stale WP/CP checkboxes synced; `tools/test/test_cleanup_dry.py`. |
-| 2026-11-28 | **CP-25** Grid pathfinding (WP-19) | **Headless-tested in Godot 4.7.2.** `NavGrid` (`AStarGrid2D` over the build grid, footprint + Item Shop solids, lazy dirty rebuild, snap-to-walkable, string-pull smoothing); `NavigationPaths.to_point` uses it with straight-line fallback; host repaths active orders on build / destroy; `nav_grid_test` + `test_wp19_nav.py` |
 | 2026-11-28 | **CP-26** HUD quick fixes (WP-20) | **Headless-loaded in Godot 4.7.2; not visually checked.** Sandbox Tests / Stats / SandboxControls right edge `SettingsMenu.DOCK_RESERVED_RIGHT` (−100) clear of the gear; audio overlay left of the gear; `F` tap = center, hold = follow; `C` removed as camera key; `test_wp20_hud.py` |
 | 2026-11-28 | **CP-27** Build panel rework (WP-21) | **Headless-tested in Godot 4.7.2; not visually checked.** `HotkeyActionButton` (`[Hotkey] Name` + icon + cost) for Wall/Tower/Mine/Heal Tower/Upgrade/Destroy/Yes/No/picks; inline "Are you sure?" Y/N confirm replaces `ConfirmationDialog`; tower picks 1–4 direct; AI art slots + `assets/sprites/buttons/ai/PROMPTS.md`; `building_panel_wp21_test` + `test_wp21_build_panel.py` |
 | 2026-11-28 | **CP-28** Unified stat upgrade card (WP-22) | **Headless-tested in Godot 4.7.2; not visually checked.** `StatUpgradeCard` 200×260 for level-up (color-only rarity, big `+X`, `(X – Y)` range) and shop (scaled cost + `Lv N`); `StatIcons.format_bonus`; `stat_upgrade_card_test` + `test_wp22_cards.py` |
@@ -144,7 +143,7 @@ Older CP-01 … CP-07 rows without a date above were already present before this
 | Right-click move marker (pop + fade; blue move / red attack) | Done | `src/fx/move_click_marker.gd` (local only) |
 | Shift-click move / attack-move chain (green + red, mixable) | Done | `MoveChainVisual`; chain path outranks in-range auto-attack |
 | Move-marker automated tests | Done | `tests/fx/move_click_marker_test.gd` |
-| Paths around structures (grid A*) | Done | CP-25 — `src/navigation/nav_grid.gd` via `NavigationPaths.to_point`; straight line only as fallback without a build grid |
+| Straight-line movement | Done | `NavigationPaths.to_point` returns the destination as a single waypoint |
 | Move-command automated tests | Done | `tests/navigation/move_command_test.gd` |
 
 **Doc owners:** `controls.README.md` §1.2 / §1.3 / §2 camera subset, `minimap.README.md` §2.3, `project_architecture.README.md` § navigation
@@ -485,24 +484,11 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 **Independent review (2026-11-28):** no blockers, no multiplayer-authority bugs. Three issues found and fixed, then re-tested:
 
 - Destroy confirm could open in a **minimized** build panel and invisibly swallow all keys → minimize cancels it, D is a no-op while minimized, `_input` ignores keys while minimized or while a `LineEdit` / `TextEdit` has focus (`building_panel.gd`; new check in `building_panel_wp21_test`).
-- Chasing a target inside a **closed wall box** re-ran a full partial A* (~1 ms) every physics frame → `NavGrid` caches partial results (cleared on rebuild) and exposes `last_path_partial` (new checks in `nav_grid_test`).
 - **Audio overlay** opened under the sandbox Tests panel / SandboxControls → overlay now lives on its own `CanvasLayer` 110, above the sandbox layer 100 (`settings_menu.gd`).
 
-### CP-25 — Grid pathfinding around structures (WP-19)
+### CP-25 — Grid pathfinding around structures (WP-19) — reverted
 
-| Item | Status | Evidence |
-| --- | --- | --- |
-| `AStarGrid2D` over the build grid (48 px, ~106×74), diagonal only if no obstacles | Done | `src/navigation/nav_grid.gd` (`NavGrid`) |
-| Grid registered by `ConstructionManager`; straight-line fallback without it | Done | `construction_manager.gd` `_ready` / `_exit_tree`; `navigation_paths.gd` |
-| Solids = building footprints (+ legacy `world_rect` path) + Item Shop | Done | `NavGrid` rebuild; group `"item_shop"` |
-| Lazy dirty rebuild on `Building._ready` / `_exit_tree` | Done | `NavGrid.mark_dirty()` (2 lines in `building.gd`); solids cleared via `fill_solid_region` (bug found by test) |
-| Snap start / target to nearest walkable; partial path for unreachable target | Done | `get_id_path(…, true)` + ring search |
-| Path smoothing (collinear removal + line-of-sight string pull) | Done | `NavGrid` smoothing |
-| Host repaths units with active orders after grid change | Done | `UnitMovement.repath` / stored destination |
-| Tests | Done | `tests/navigation/nav_grid_test.*`, `scripts/test/nav_grid_test.ps1`, `tools/test/test_wp19_nav.py` (14/14) |
-| Docs | Done | `controls.README.md` §1.2 / §4.1, `project_architecture.README.md` navigation |
-
-**Open:** no clearance ring (bodies may graze corners by ~1 px); ~2.3 ms per full-map path.
+The NavGrid implementation was removed because multiplayer units stopped moving. Movement now uses the straight-line implementation again.
 
 ### CP-26 — HUD quick fixes (WP-20)
 

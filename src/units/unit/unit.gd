@@ -848,8 +848,8 @@ func server_repair_tick(delta: float) -> void:
 		_repair_target = null
 		return
 	if not RepairSkill.in_range(self, _repair_target):
-		## Re-aim on a fixed cadence, order or not: NavGrid paths go around structures, but a
-		## partial path (target walled in) or a body push can still end the order out of reach.
+		## Re-aim on a fixed cadence, order or not: a straight-line order blocked by another
+		## structure never finishes on its own.
 		_repair_repath_in = maxf(_repair_repath_in - delta, 0.0)
 		if _repair_repath_in <= 0.0:
 			_repair_repath_in = 0.5
