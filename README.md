@@ -171,7 +171,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel; audio overlay opens to the gear's left, top-aligned |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
 | Match map | `game/maps/arena_plateau.tscn` (lava / tiles v3), not space |
-| Sandbox | All god-mode chrome in the **left half** (`game/sandbox/sandbox_layout.gd`, top-left anchored): column A = action bar + status / game log + Tests (left of the HUD status, above the match timer); column B = Stats + SandboxControls (below the HUD status); headless default **on** |
+| Sandbox | All god-mode chrome in one column flush left (x 16), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slots Controls / Stack / Stats / Tests, loaded by `sandbox_layout.gd`); headless default **on** |
 | Match HUD status | Top-center (not offset for the sandbox) |
 
 ### Camera (`MatchCamera`)

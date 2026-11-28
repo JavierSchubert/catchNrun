@@ -4,13 +4,14 @@ extends PanelContainer
 ## player hop between the Runner and the Hunter, restart the scene, or leave. Clicking a
 ## character in the world does the same as its button (SelectionManager follows the click).
 ## Pure presentation: character ownership lives in GameManager, nothing here is gameplay.
-## Placed by SandboxLayout (left half, column B under the debug Stats panel), so it never meets
-## the other god-mode panels or the match HUD.
+## Placed into the "Controls" slot of game/sandbox/sandbox_layout.tscn: the layout owned by the
+## debug panel (one shared left column) when it is shown, otherwise a private copy of the layout
+## under the HUD. Either way it is freed together with the match HUD.
 
 const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
 
 const BORDER_COLOR := Color(0.95, 0.82, 0.35, 0.55)
-const PANEL_WIDTH := SandboxLayout.DOCK_WIDTH
+const PANEL_WIDTH := SandboxLayout.COLUMN_WIDTH
 
 var _runner_button: Button
 var _hunter_button: Button
@@ -19,8 +20,7 @@ var _hint: Label
 
 func _ready() -> void:
 	name = "SandboxControls"
-	## Column B, under Stats (top-left anchored).
-	SandboxLayout.apply(self, SandboxLayout.Slot.CONTROLS)
+	custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_theme_stylebox_override("panel", _panel_style())
 
@@ -63,6 +63,22 @@ func _ready() -> void:
 	_hint.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_hint)
+	_dock.call_deferred()
+
+
+## Moves this panel into the Controls slot of the sandbox layout (see header comment).
+func _dock() -> void:
+	var host := get_parent()
+	if host == null:
+		return
+	var layout := get_tree().get_first_node_in_group(SandboxLayout.GROUP) as Control
+	if layout == null or not layout.is_visible_in_tree():
+		layout = SandboxLayout.instantiate()
+		host.add_child(layout)
+	else:
+		## The shared layout outlives the match scene: leave together with the HUD.
+		host.tree_exiting.connect(queue_free, CONNECT_ONE_SHOT)
+	SandboxLayout.place(self, layout, SandboxLayout.Slot.CONTROLS)
 
 
 func _process(_delta: float) -> void:

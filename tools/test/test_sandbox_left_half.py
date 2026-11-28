@@ -1,13 +1,14 @@
-"""Offline checks — god-mode (sandbox / debug) chrome lives in the left half (no Godot).
+"""Offline checks — god-mode (sandbox / debug) chrome sits flush left (no Godot).
 
 Run:  python tools/test/test_sandbox_left_half.py
 
-Mirrors game/sandbox/sandbox_layout.gd (shared by sandbox_panel.gd and SandboxControls) and the
-HUD layout in game/match/hud.gd, then checks at 1280x720, 1600x900 and 1920x1080 that every
-sandbox panel (expanded footprint and minimized) is fully in the left half, that the panels do
-not overlap each other, and that none overlaps the HUD panels, the Settings gear or its audio
-overlay. Window sizes go through the project's stretch settings (project.godot), because the
-layout is in logical viewport pixels.
+Mirrors game/sandbox/sandbox_layout.tscn (slot column used by sandbox_panel.gd and
+SandboxControls via game/sandbox/sandbox_layout.gd) and the HUD layout in game/match/hud.gd.
+At 1280x720, 1600x900 and 1920x1080 it checks that every panel starts at the same left edge,
+that the default (minimized) column stays in the left half, above the match timer and clear of
+every HUD panel, the Settings gear and its audio overlay, and that expanded panels keep that
+left edge and stay left of the HUD status band. Window sizes go through the project's stretch
+settings (project.godot), because the layout is in logical viewport pixels.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 LAYOUT = "game/sandbox/sandbox_layout.gd"
+LAYOUT_TSCN = "game/sandbox/sandbox_layout.tscn"
 PANEL = "game/sandbox/sandbox_panel.gd"
 CONTROLS = "game/match/sandbox_controls.gd"
 HUD = "game/match/hud.gd"
@@ -30,6 +32,21 @@ WINDOWS = ((1280, 720), (1600, 900), (1920, 1080))
 OVERLAY_MEASURED_HEIGHT = 139.0
 ## HUD status: up to 4 lines (phase, unit, controls, winner) at font 15 -> 24 px per line.
 STATUS_LINE_HEIGHT = 24.0
+## Expanded panel heights measured in Godot (min sizes); minimized panels are COLLAPSED_HEIGHT.
+EXPANDED_HEIGHT = {
+    "SandboxControls": 178.0,  # not collapsible
+    "ActionBar": 214.0,
+    "GameLog": 350.0,
+    "Stats": 242.0,
+    "Tests": 85.0,
+}
+## Slot node name in sandbox_layout.tscn -> panels it holds (top to bottom).
+SLOT_PANELS = {
+    "Controls": ("SandboxControls",),
+    "Stack": ("ActionBar", "GameLog"),
+    "Stats": ("Stats",),
+    "Tests": ("Tests",),
+}
 
 Rect = tuple[float, float, float, float]  # left, top, right, bottom
 
@@ -50,24 +67,35 @@ def _vec(text: str, name: str) -> tuple[float, float]:
     return float(m.group(1)), float(m.group(2))
 
 
+def _tscn_nodes(text: str) -> list[tuple[str, str, dict[str, str]]]:
+    """(name, parent, properties) per [node] block of a .tscn."""
+    nodes = []
+    for block in re.split(r"^(?=\[node )", text, flags=re.M):
+        m = re.match(r'\[node name="([^"]+)"(?: type="[^"]+")?(?: parent="([^"]*)")?', block)
+        if not m:
+            continue
+        props = dict(re.findall(r"^([\w/]+) = (.+)$", block, re.M))
+        nodes.append((m.group(1), m.group(2) or "", props))
+    return nodes
+
+
+def _column() -> dict:
+    """LeftColumn position / separation and its slot order from sandbox_layout.tscn."""
+    nodes = _tscn_nodes(_read(LAYOUT_TSCN))
+    column = next(p for n, parent, p in nodes if n == "LeftColumn" and parent == ".")
+    slots = [n for n, parent, _p in nodes if parent == "LeftColumn"]
+    return {
+        "left": float(column.get("offset_left", "0")),
+        "top": float(column.get("offset_top", "0")),
+        "anchors": tuple(float(column.get(k, "0")) for k in ("anchor_left", "anchor_top", "anchor_right", "anchor_bottom")),
+        "separation": float(column.get("theme_override_constants/separation", "4")),
+        "slots": slots,
+    }
+
+
 def _layout() -> dict[str, float]:
     text = _read(LAYOUT)
-    c: dict[str, float] = {}
-    for name in (
-        "GAP COLUMN_A_LEFT COLUMN_WIDTH COLUMN_A_TOP COLUMN_B_TOP DOCK_WIDTH STATS_WIDTH "
-        "ACTION_BAR_HEIGHT LOG_HEIGHT TESTS_HEIGHT STATS_HEIGHT CONTROLS_HEIGHT STACK_SEPARATION "
-        "COLLAPSED_WIDTH"
-    ).split():
-        c[name] = _num(text, name)
-    ## Derived consts (mirrors of the GDScript expressions in sandbox_layout.gd).
-    c["COLUMN_B_LEFT"] = c["COLUMN_A_LEFT"] + c["COLUMN_WIDTH"] + c["GAP"]
-    c["TESTS_TOP"] = (
-        c["COLUMN_A_TOP"] + c["ACTION_BAR_HEIGHT"] + c["STACK_SEPARATION"] + c["LOG_HEIGHT"] + c["GAP"]
-    )
-    c["CONTROLS_TOP"] = c["COLUMN_B_TOP"] + c["STATS_HEIGHT"] + c["GAP"]
-    assert "const COLUMN_B_LEFT := COLUMN_A_LEFT + COLUMN_WIDTH + GAP" in text
-    assert "const TESTS_TOP := COLUMN_A_TOP + ACTION_BAR_HEIGHT + STACK_SEPARATION + LOG_HEIGHT + GAP" in text
-    assert "const CONTROLS_TOP := COLUMN_B_TOP + STATS_HEIGHT + GAP" in text
+    c = {name: _num(text, name) for name in ("COLUMN_WIDTH", "STACK_SEPARATION", "COLLAPSED_WIDTH")}
     c["COLLAPSED_HEIGHT"] = _num(_read(PANEL), "COLLAPSED_HEIGHT")
     return c
 
@@ -102,36 +130,26 @@ def _anchored(view: tuple[float, float], anchors: tuple[float, float, float, flo
 
 
 def sandbox_rects(view: tuple[float, float], collapsed: bool) -> dict[str, Rect]:
-    """Mirror of SandboxLayout.slot_rect + the collapse rules in sandbox_panel._set_collapsed."""
+    """Mirror of the LeftColumn VBox flow + the collapse rules in sandbox_panel._set_collapsed."""
     c = _layout()
-    cw, ch = c["COLLAPSED_WIDTH"], c["COLLAPSED_HEIGHT"]
-    top_left = (0.0, 0.0, 0.0, 0.0)
-
-    a_left = c["COLUMN_A_LEFT"]
-    bar_w = cw if collapsed else c["COLUMN_WIDTH"]
-    bar_h = ch if collapsed else c["ACTION_BAR_HEIGHT"]
-    log_h = ch if collapsed else c["LOG_HEIGHT"]
-    bar_top = c["COLUMN_A_TOP"]
-    log_top = bar_top + bar_h + c["STACK_SEPARATION"]
-    tests_h = ch if collapsed else c["TESTS_HEIGHT"]
-    stats_h = ch if collapsed else c["STATS_HEIGHT"]
-    b_left = c["COLUMN_B_LEFT"]
-    return {
-        "ActionBar": _anchored(view, top_left, (a_left, bar_top, a_left + bar_w, bar_top + bar_h)),
-        "GameLog": _anchored(view, top_left, (a_left, log_top, a_left + bar_w, log_top + log_h)),
-        "Tests": _anchored(
-            view, top_left, (a_left, c["TESTS_TOP"], a_left + c["COLUMN_WIDTH"], c["TESTS_TOP"] + tests_h)
-        ),
-        "Stats": _anchored(
-            view, top_left, (b_left, c["COLUMN_B_TOP"], b_left + c["STATS_WIDTH"], c["COLUMN_B_TOP"] + stats_h)
-        ),
-        ## Not collapsible.
-        "SandboxControls": _anchored(
-            view,
-            top_left,
-            (b_left, c["CONTROLS_TOP"], b_left + c["DOCK_WIDTH"], c["CONTROLS_TOP"] + c["CONTROLS_HEIGHT"]),
-        ),
-    }
+    col = _column()
+    w, h = view
+    left = col["anchors"][0] * w + col["left"]
+    y = col["anchors"][1] * h + col["top"]
+    rects: dict[str, Rect] = {}
+    for i, slot in enumerate(col["slots"]):
+        if i > 0:
+            y += col["separation"]
+        for j, name in enumerate(SLOT_PANELS[slot]):
+            if j > 0:
+                y += c["STACK_SEPARATION"]
+            folds = collapsed and name != "SandboxControls"
+            height = c["COLLAPSED_HEIGHT"] if folds else EXPANDED_HEIGHT[name]
+            narrow = folds and name in ("ActionBar", "GameLog")
+            width = c["COLLAPSED_WIDTH"] if narrow else c["COLUMN_WIDTH"]
+            rects[name] = (left, y, left + width, y + height)
+            y += height
+    return rects
 
 
 def hud_rects(view: tuple[float, float], role: str) -> dict[str, Rect]:
@@ -208,36 +226,36 @@ def _fmt(r: Rect) -> str:
 # --- source wiring -----------------------------------------------------------
 
 
-def test_panels_use_shared_layout() -> None:
+def test_panels_use_layout_scene() -> None:
+    layout = _read(LAYOUT)
+    assert 'preload("res://game/sandbox/sandbox_layout.tscn")' in layout
+    assert not re.search(r"^class_name", layout, re.M)  # preloaded; no global-class cache refresh
     panel = _read(PANEL)
     assert 'const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")' in panel
+    assert "SandboxLayout.instantiate()" in panel
     for slot in ("STACK", "TESTS", "STATS"):
-        assert f"SandboxLayout.apply(" in panel and f"SandboxLayout.Slot.{slot})" in panel, slot
-    ## No absolute preset positions left in the debug panel.
-    assert "PRESET_TOP_LEFT" not in panel
-    assert "PRESET_TOP_RIGHT" not in panel
-    assert "offset_top = 12.0" not in panel
+        assert f"SandboxLayout.Slot.{slot})" in panel, slot
+    ## No hard-coded positions left in the debug panel.
+    assert "PRESET_TOP_LEFT" not in panel and "PRESET_TOP_RIGHT" not in panel
+    assert "offset_top = " not in panel.split("func _set_collapsed")[0]
     controls = _read(CONTROLS)
     assert 'preload("res://game/sandbox/sandbox_layout.gd")' in controls
-    assert "SandboxLayout.apply(self, SandboxLayout.Slot.CONTROLS)" in controls
+    assert "SandboxLayout.place(self, layout, SandboxLayout.Slot.CONTROLS)" in controls
     assert "PRESET_TOP_RIGHT" not in controls
 
 
-def test_layout_is_top_left_anchored() -> None:
-    text = _read(LAYOUT)
-    assert "DOCK_RESERVED_RIGHT" not in text
-    body = text[text.index("static func slot_rect") : text.index("static func apply")]
-    assert "1.0" not in body and "0.5" not in body  # every slot anchored to the left edge
-    assert not re.search(r"^class_name", text, re.M)  # preloaded; no global-class cache refresh
+def test_scene_has_every_slot_in_left_column() -> None:
+    col = _column()
+    assert sorted(col["slots"]) == sorted(SLOT_PANELS), col["slots"]
+    assert col["anchors"] == (0.0, 0.0, 0.0, 0.0), "column must be anchored top-left"
+    names = [n for n, _parent, _p in _tscn_nodes(_read(LAYOUT_TSCN))]
+    for slot in SLOT_PANELS:
+        assert names.count(slot) == 1, slot
 
 
-def test_footprints_cover_measured_min_sizes() -> None:
-    """Footprint consts carry the min size measured in Godot as `# [N]`; never smaller."""
-    text = _read(LAYOUT)
-    found = re.findall(r"^const (\w+_HEIGHT) := ([0-9.]+) # \[([0-9]+)", text, re.M)
-    assert len(found) == 5, found
-    for name, value, measured in found:
-        assert float(value) >= float(measured), f"{name} {value} < measured {measured}"
+def test_column_flush_with_hud_left_margin() -> None:
+    """The column's left edge lines up with the minimap / match timer (hud.gd MARGIN)."""
+    assert _column()["left"] == _num(_read(HUD), "MARGIN")
 
 
 def test_hud_status_not_offset_for_sandbox() -> None:
@@ -251,48 +269,43 @@ def test_hud_status_not_offset_for_sandbox() -> None:
 # --- geometry ----------------------------------------------------------------
 
 
-def test_left_half_and_no_overlap() -> None:
+def test_all_panels_flush_left() -> None:
+    for window in WINDOWS:
+        view = _logical(window)
+        for collapsed in (True, False):
+            lefts = {r[0] for r in sandbox_rects(view, collapsed).values()}
+            assert len(lefts) == 1, (window, collapsed, lefts)
+
+
+def test_default_column_left_half_and_no_overlap() -> None:
+    """Panels start minimized: that column must clear the whole HUD."""
     for window in WINDOWS:
         view = _logical(window)
         half = view[0] * 0.5
-        for collapsed in (True, False):
-            gods = sandbox_rects(view, collapsed)
-            state = "collapsed" if collapsed else "expanded"
-            for name, r in gods.items():
-                assert r[2] <= half, f"{window} {state} {name} right of center: {_fmt(r)}"
-                assert r[0] >= 0.0, f"{window} {state} {name} off the left edge"
-                assert r[2] <= view[0] and r[1] >= 0.0 and r[3] <= view[1], f"{window} {name} off screen"
-            names = list(gods)
-            for i, a in enumerate(names):
-                for b in names[i + 1 :]:
-                    assert not _overlaps(gods[a], gods[b]), f"{window} {state}: {a} overlaps {b}"
-            for role in ("none", "runner", "hunter"):
-                huds = hud_rects(view, role)
-                for g, gr in gods.items():
-                    for hname, hr in huds.items():
-                        assert not _overlaps(gr, hr), (
-                            f"{window} {state} {role}: {g} {_fmt(gr)} overlaps {hname} {_fmt(hr)}"
-                        )
-
-
-def test_stats_clear_of_sandbox_controls() -> None:
-    for window in WINDOWS:
-        view = _logical(window)
-        for collapsed in (True, False):
-            r = sandbox_rects(view, collapsed)
-            assert not _overlaps(r["Stats"], r["SandboxControls"])
-            assert not _overlaps(r["Tests"], r["SandboxControls"])
-
-
-def test_columns_keep_headroom() -> None:
-    """Column A ends above the match timer, column B well above the selection strip."""
-    for window in WINDOWS:
-        view = _logical(window)
-        r = sandbox_rects(view, False)
+        gods = sandbox_rects(view, collapsed=True)
+        for name, r in gods.items():
+            assert r[2] <= half, f"{window} {name} right of center: {_fmt(r)}"
+            assert r[0] >= 0.0 and r[1] >= 0.0 and r[3] <= view[1], f"{window} {name} off screen"
+        names = list(gods)
+        for i, a in enumerate(names):
+            for b in names[i + 1 :]:
+                assert not _overlaps(gods[a], gods[b]), f"{window}: {a} overlaps {b}"
+        for role in ("none", "runner", "hunter"):
+            huds = hud_rects(view, role)
+            for g, gr in gods.items():
+                for hname, hr in huds.items():
+                    assert not _overlaps(gr, hr), f"{window} {role}: {g} {_fmt(gr)} overlaps {hname} {_fmt(hr)}"
         timer = hud_rects(view, "runner")["MatchTimer"]
-        assert r["Tests"][3] + 12.0 <= timer[1], (window, r["Tests"], timer)
+        bottom = max(r[3] for r in gods.values())
+        assert bottom + 12.0 <= timer[1], (window, bottom, timer)
+
+
+def test_expanded_panels_stay_left_of_status() -> None:
+    for window in WINDOWS:
+        view = _logical(window)
         status = hud_rects(view, "runner")["Status"]
-        assert r["GameLog"][2] <= status[0], (window, "column A must stay left of the HUD status")
+        for name, r in sandbox_rects(view, collapsed=False).items():
+            assert r[2] <= status[0], (window, name, _fmt(r), "must stay left of the HUD status")
 
 
 def _report() -> None:

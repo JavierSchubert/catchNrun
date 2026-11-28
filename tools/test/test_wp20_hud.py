@@ -98,7 +98,7 @@ def test_tests_and_stats_panels_clear_of_gear() -> None:
     for func, slot in (("_build_tests_panel", "TESTS"), ("_build_stats_panel", "STATS")):
         body = _func_body(text, func)
         assert "offset_right = -16.0" not in body, func
-        assert f"SandboxLayout.apply(panel, SandboxLayout.Slot.{slot})" in body, func
+        assert f"SandboxLayout.place(panel, _layout, SandboxLayout.Slot.{slot})" in body, func
     ## Since the god-mode chrome moved to the LEFT half, nothing of it is near the gear.
     for name, rect in _layout_rects().items():
         assert not _rects_overlap(rect, _gear_rect()), f"{name} overlaps gear: {rect}"
@@ -106,8 +106,8 @@ def test_tests_and_stats_panels_clear_of_gear() -> None:
 
 
 def test_collapse_keeps_right_edge() -> None:
-    # Free-floating panels restore their stored offsets and only shrink toward their anchor
-    # corner; with width 0 the right edge is untouched.
+    # Slotted panels fold through their min size; free-floating ones (a slot moved out of the
+    # column) restore their stored offsets and only shrink toward their anchor corner.
     text = _read(SANDBOX_PANEL)
     body = _func_body(text, "_set_collapsed")
     assert 'panel.offset_right = entry["right"]' in body
@@ -117,9 +117,8 @@ def test_collapse_keeps_right_edge() -> None:
 
 def test_sandbox_controls_clear_of_gear() -> None:
     text = _read(SANDBOX_CONTROLS)
-    body = _func_body(text, "_ready")
-    assert "offset_right = -16.0" not in body
-    assert "SandboxLayout.apply(self, SandboxLayout.Slot.CONTROLS)" in body
+    assert "offset_right = -16.0" not in _func_body(text, "_ready")
+    assert "SandboxLayout.place(self, layout, SandboxLayout.Slot.CONTROLS)" in _func_body(text, "_dock")
     rect = _layout_rects()["SandboxControls"]
     assert not _rects_overlap(rect, _gear_rect()), rect
     assert not _rects_overlap(rect, _layout_rects()["Stats"]), rect

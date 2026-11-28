@@ -2,13 +2,12 @@ extends Node
 ## Debug panel for local multiplayer and the dedicated-server browser host.
 ## Hidden for bots, headless runs, and non-host browser clients.
 ##
-## Layout (SandboxLayout, game/sandbox/sandbox_layout.gd): all god-mode chrome lives in the
-## LEFT half, anchored top-left. Column A: the action bar and, stacked directly below it, the
-## status + game log panel (a minimized bar pulls the log up), then the native Tests panel.
-## Column B (right of A, below the HUD status): Stats, with the start-menu SandboxControls
-## under it. The match HUD (status top-center, minimap / timer BL, selection BC, building /
-## upgrades BR, gear TR) stays free. Every panel has a
-## Minimize button, and `G` (god mode) minimizes / expands all of them at once.
+## Layout: the panels are added into the slots of game/sandbox/sandbox_layout.tscn (see
+## game/sandbox/sandbox_layout.gd), one column flush with the left screen edge by default:
+## SandboxControls (sandbox match only), the action bar with the game log under it, Stats,
+## Tests. Move the slots in that scene to rearrange them by hand. Every panel has a Minimize
+## button, and `G` (god mode) minimizes / expands all of them at once; a minimized panel pulls
+## the ones below it up.
 
 const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
 const RUNNER_ICON := preload("res://assets/sprites/units/Player_1.png")
@@ -28,6 +27,7 @@ var _log_scroll: ScrollContainer
 var _bin_edit: LineEdit
 var _headless: CheckBox
 var _root: Control
+var _layout: Control
 var _runner_button: Button
 var _hunter_button: Button
 var _continue_button: Button
@@ -67,18 +67,23 @@ func _ready() -> void:
 	layer.add_child(root)
 	_root = root
 
-	## Center-column stack: the log lives right under the action bar and follows it when it folds.
+	## Hand-editable slot positions (game/sandbox/sandbox_layout.tscn). SandboxControls joins the
+	## same layout through the group, so the whole god-mode chrome shares one column.
+	_layout = SandboxLayout.instantiate()
+	_layout.add_to_group(SandboxLayout.GROUP)
+	root.add_child(_layout)
+
+	## Stack slot: the log lives right under the action bar and follows it when it folds.
 	var stack := VBoxContainer.new()
 	stack.name = "SandboxStack"
-	SandboxLayout.apply(stack, SandboxLayout.Slot.STACK)
 	stack.add_theme_constant_override("separation", int(SandboxLayout.STACK_SEPARATION))
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(stack)
+	SandboxLayout.place(stack, _layout, SandboxLayout.Slot.STACK)
 
 	_build_action_bar(stack)
 	if not _is_web_client:
-		_build_tests_panel(root)
-	_build_stats_panel(root)
+		_build_tests_panel()
+	_build_stats_panel()
 	_build_status_panel(stack)
 	_log_listener = _on_game_log_line
 	GameLog.add_listener(_log_listener)
@@ -175,14 +180,13 @@ func _build_action_bar(stack: Control) -> void:
 	_register_collapsible(bar, toggle, hidden, SandboxLayout.COLLAPSED_WIDTH)
 
 
-func _build_tests_panel(root: Control) -> void:
+func _build_tests_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "SandboxTests"
-	## Dock, right sub-column top: left of the gear, below its audio overlay.
-	SandboxLayout.apply(panel, SandboxLayout.Slot.TESTS)
+	panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, 0.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.09, 0.12, 0.94)))
-	root.add_child(panel)
+	SandboxLayout.place(panel, _layout, SandboxLayout.Slot.TESTS)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -200,7 +204,6 @@ func _build_tests_panel(root: Control) -> void:
 	header.add_child(title)
 	var toggle := _add_toggle_button(header)
 
-	## One row, so SandboxControls fits under it above the building panel.
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	box.add_child(row)
@@ -215,16 +218,15 @@ func _build_tests_panel(root: Control) -> void:
 	_register_collapsible(panel, toggle, hidden)
 
 
-## Dock, left of Tests / SandboxControls: bump crit / lifesteal / damage on the active sandbox character
-## so floating combat numbers are easy to verify without editing .tres files.
-func _build_stats_panel(root: Control) -> void:
+## Bump crit / lifesteal / damage on the active sandbox character so floating combat numbers
+## are easy to verify without editing .tres files.
+func _build_stats_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "SandboxStats"
-	## Left of the Tests / SandboxControls sub-column, so it never stacks onto SandboxControls.
-	SandboxLayout.apply(panel, SandboxLayout.Slot.STATS)
+	panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, 0.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.09, 0.12, 0.94)))
-	root.add_child(panel)
+	SandboxLayout.place(panel, _layout, SandboxLayout.Slot.STATS)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -247,7 +249,6 @@ func _build_stats_panel(root: Control) -> void:
 	_stats_readout.text = "Select a unit in the match"
 	box.add_child(_stats_readout)
 
-	## Two button columns keep the panel short enough to clear the Runner building panel.
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 6)
@@ -269,7 +270,7 @@ func _build_stats_panel(root: Control) -> void:
 
 
 func _build_status_panel(stack: Control) -> void:
-	# Directly under the action bar in the center column.
+	# Directly under the action bar in the Stack slot.
 	var panel := PanelContainer.new()
 	panel.name = "SandboxLog"
 	panel.custom_minimum_size = LOG_PANEL_SIZE
@@ -336,8 +337,8 @@ func _add_toggle_button(parent: Node) -> Button:
 
 
 ## Makes `panel` minimizable. `hidden` are the nodes that fold away; the header (with the
-## toggle button) stays. A panel inside a Container (the center-column stack) shrinks through its
-## minimum size, so the panels below it move up. A free-floating panel keeps its anchor corner
+## toggle button) stays. A panel inside a Container (a layout slot / the stack) shrinks through
+## its minimum size, so the panels below it move up. A free-floating panel keeps its anchor corner
 ## and shrinks toward it, to COLLAPSED_HEIGHT tall. Either way it becomes `collapsed_width`
 ## wide (or keeps its width when 0).
 func _register_collapsible(

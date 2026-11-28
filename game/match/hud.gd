@@ -92,9 +92,9 @@ func _refresh() -> void:
 		timer = " | hunter is in the match"
 	elif GameManager.phase == GameManager.Phase.ENDED:
 		timer = " | match over"
-	var controls := "LMB select | RMB command own unit | C centers on you"
+	var controls := "LMB select | RMB command own unit | F centers on you (hold to follow)"
 	if GameManager.sandbox_mode:
-		controls = "Click a character to play it | RMB command | C centers on it"
+		controls = "Click a character to play it | RMB command | F centers on it (hold to follow)"
 	if LaunchOptions.sandbox_enabled:
 		controls += " | G toggles the debug panels"
 	var lines := [

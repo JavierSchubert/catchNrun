@@ -1,9 +1,8 @@
 extends Camera2D
 ## Free match camera. Edge scrolling moves the view.
 ## Middle-mouse drag pans until the button is released.
-## C always centers on the local player's own unit (never on a foreign selection).
-## F taps the same snap; holding F follows the local unit every frame (edge scroll and MMB
-## drag are suspended while following). Release leaves the camera where it is (WP-20 C).
+## F tap centers on the local player's own unit (never on a foreign selection); holding F
+## follows the local unit every frame (edge scroll and MMB drag are suspended while following). Release leaves the camera where it is (WP-20 C).
 ## Dead local players keep this camera as observers.
 ##
 ## Bound padding lets the view scroll a bit past the map edge so map corners are never
@@ -159,7 +158,7 @@ func _edge_direction() -> Vector2:
 
 func _on_roster_changed() -> void:
 	## Keep tracking who we are; never auto-recenter on eliminations or roster noise.
-	## Explicit recenter: C / F key, minimap click, or the initial _ready snap.
+	## Explicit recenter: F key, minimap click, or the initial _ready snap.
 	_follow_peer_id = GameManager.local_peer_id()
 
 
