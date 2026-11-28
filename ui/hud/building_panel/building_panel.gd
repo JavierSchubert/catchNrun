@@ -307,7 +307,9 @@ func _request_destroy_confirm() -> void:
 	_ensure_destroy_dialog()
 	var count := buildings.size()
 	if count == 1:
-		var kind_name := SHORT_NAMES.get(_build_key_for_kind(buildings[0].def.kind), "structure")
+		var kind_name: String = SHORT_NAMES.get(
+			_build_key_for_kind(buildings[0].def.kind), "structure"
+		)
 		_destroy_dialog.dialog_text = "Destroy this %s?" % kind_name
 	else:
 		_destroy_dialog.dialog_text = "Destroy %d selected structures?" % count

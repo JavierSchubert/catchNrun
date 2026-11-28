@@ -53,6 +53,20 @@ Last reviewed: **2026-11-28** (safe cleanup pass — leftovers / SelectionQuerie
 
 Older CP-01 … CP-07 rows without a date above were already present before this tracking file existed; the 2026-11-19 audit only recorded their status, not their original land date.
 
+### Reserved checkpoints (not implemented yet)
+
+Reserved for the 2026-11-28 feedback batch in `working_packages.README.md`. Move a row into the changelog above and add a full `## CP-xx` evidence section (same format as CP-23 / CP-24) **only when the package lands**. Acceptance checks per CP are listed in the matching WP ("Checkpoint on landing").
+
+| CP | Package | Scope |
+| --- | --- | --- |
+| CP-25 | WP-19 | Grid A* pathfinding around structures (`NavGrid`, repath on build / destroy) |
+| CP-26 | WP-20 | Sandbox Tests clear of Settings gear · audio popup left of gear · `F` center / hold-follow |
+| CP-27 | WP-21 | `[Hotkey] Name` action buttons · inline Yes/No destroy confirm · tower picks 1–4 without `T` · AI button art slots |
+| CP-28 | WP-22 | Shared `StatUpgradeCard` (larger color-only level-up cards, `(X – Y)` range, shop level + cost) |
+| CP-29 | WP-23 | Diminishing-returns defense · scaled shop prices + per-item level |
+| CP-30 | WP-24 | Heal Tower healing own Walls |
+| CP-31 | WP-11 | Hunter sword swing animation |
+
 ---
 
 ## CP-01 — Project and session skeleton
