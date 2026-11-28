@@ -268,11 +268,16 @@ func _test_tower_shot_damages_a_hunter() -> void:
 	holder.add_child(hunter)
 	hunter.global_position = Vector2(100.0, 0.0)
 	var max_hp := hunter.health.current
-	var expected := maxf(
-		0.0,
-		tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE)
-			- hunter.stats.final_value(StatBlock.Stat.DEFENSE) * 0.25
-	)
+	## Give the Hunter 100 defense so the shot exercises the defense formula (-50 %).
+	var armor := StatModifier.new()
+	armor.stat = StatBlock.Stat.DEFENSE
+	armor.kind = StatModifier.Kind.FLAT
+	armor.value = 100.0
+	hunter.stats.add_modifier(armor)
+	## WP-23 diminishing returns: raw * K / (K + defense), K = 100.
+	var defense := maxf(hunter.stats.final_value(StatBlock.Stat.DEFENSE), 0.0)
+	var expected := tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE) * 100.0 / (100.0 + defense)
+	_near(expected, 6.0, "a 12-damage shot into 100 defense lands for 6")
 
 	tower.server_tick(0.1)
 	var shot := _projectile_aimed_at(hunter)
@@ -281,7 +286,7 @@ func _test_tower_shot_damages_a_hunter() -> void:
 	if shot != null:
 		for _i in 10:
 			shot.advance(0.1)
-	_near(hunter.health.current, max_hp - expected, "the landed shot applies ranged damage minus defense")
+	_near(hunter.health.current, max_hp - expected, "the landed shot applies ranged damage reduced by defense")
 	_near(hunter.sync_health, hunter.health.current, "the hit updates the Hunter's replicated health")
 
 	tower.server_tick(0.1)

@@ -168,11 +168,11 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 
 | Piece | Configuration |
 | --- | --- |
-| Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel |
+| Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel; audio overlay opens to the gear's left, top-aligned |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
 | Match map | `game/maps/arena_plateau.tscn` (lava / tiles v3), not space |
-| Sandbox | Action bar top-left; Tests top-right; status bottom-right; headless default **on** |
-| Match HUD status | Top-center, under the sandbox action bar |
+| Sandbox | All god-mode chrome in the **left half** (`game/sandbox/sandbox_layout.gd`, top-left anchored): column A = action bar + status / game log + Tests (left of the HUD status, above the match timer); column B = Stats + SandboxControls (below the HUD status); headless default **on** |
+| Match HUD status | Top-center (not offset for the sandbox) |
 
 ### Camera (`MatchCamera`)
 
@@ -184,7 +184,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | `zoom_factor` | `1.0` | Sets `Camera2D.zoom` |
 | `bound_padding` | `360` | Screen px overscroll so map corners stay inset; converted with `/ zoom` |
 
-Also: no edge scroll over blocking UI; no auto-recenter on eliminations; minimap LMB → `center_on`; `C` still centers on own unit.
+Also: no edge scroll over blocking UI; no auto-recenter on eliminations; minimap LMB → `center_on`; `C` no longer moves the camera (Crystal Mine hotkey only); `F` tap centers on own unit, `F` hold follows it (edge scroll / MMB drag paused, ignored while typing).
 
 ### Match HUD / styles (CP-13)
 

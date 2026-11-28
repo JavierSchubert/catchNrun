@@ -34,8 +34,9 @@ def test_building_panel_layout_polish() -> None:
     assert "_upgrade_delta_text" in gd
     assert 'Manage selected' not in gd
     assert "Select a structure to build" not in gd
-    assert '"%s [%d]"' in gd or "%s [%d]" in gd
-    assert "_upgrade_cost_row.visible = true" in gd
+    ## WP-21: captions are `[Hotkey] Name` via HotkeyActionButton; cost lives in its cost row.
+    assert "hotkey_action_button.tscn" in tscn
+    assert "set_cost(" in gd
 
 
 def test_seek_nested_in_selection() -> None:
@@ -70,10 +71,13 @@ def test_mine_upgrade_delta_no_hp() -> None:
 
 def test_upgrade_button_keeps_height() -> None:
     gd = _read("ui/hud/building_panel/building_panel.gd")
-    assert "custom_minimum_size = Vector2(0, 72)" in gd
-    assert '"Upgrading…\\nto Lv %d"' in gd or "Upgrading…\\nto Lv %d" in gd
+    ## WP-21: fixed height comes from the widget's min_height; "Upgrading…" moves to the
+    ## name + detail line instead of a two-line caption.
+    assert '"Upgrading…"' in gd and '"to Lv %d"' in gd
     tscn = _read("ui/hud/building_panel/building_panel.tscn")
-    assert "Vector2(0, 72)" in tscn
+    upgrade = tscn.split('[node name="UpgradeButton"')[1].split("[node")[0]
+    assert "custom_minimum_size = Vector2(0, 72)" in upgrade
+    assert "min_height = 72.0" in upgrade
 
 
 def test_seek_caster_only() -> None:
@@ -104,13 +108,16 @@ def test_match_timer_above_minimap() -> None:
 def test_manage_upgrade_hotkeys_and_destroy_confirm() -> None:
     panel = _read("ui/hud/building_panel/building_panel.gd")
     assert "_handle_manage_hotkey" in panel
-    assert "_arm_tower_upgrade_hotkey" in panel
+    ## WP-21: tower picks 1-4 act directly (no T/U arming), destroy confirms inline.
+    assert "_arm_tower_upgrade_hotkey" not in panel
     assert "_request_destroy_confirm" in panel
-    assert "ConfirmationDialog" in panel
+    assert "ConfirmationDialog" not in panel
     assert "_upgrade_hotkey_label" in panel
     assert 'return "W"' in panel
     assert 'return "C"' in panel
-    assert "KEY_U or code == KEY_T" in panel
+    ## The U upgrade key is gone; T (tower) / H (heal tower) are swallowed no-ops.
+    assert "KEY_U" not in panel
+    assert "code == KEY_T" in panel and "code == KEY_H" in panel
 
 
 def main() -> int:

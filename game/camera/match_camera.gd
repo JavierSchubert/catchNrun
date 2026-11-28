@@ -2,6 +2,8 @@ extends Camera2D
 ## Free match camera. Edge scrolling moves the view.
 ## Middle-mouse drag pans until the button is released.
 ## C always centers on the local player's own unit (never on a foreign selection).
+## F taps the same snap; holding F follows the local unit every frame (edge scroll and MMB
+## drag are suspended while following). Release leaves the camera where it is (WP-20 C).
 ## Dead local players keep this camera as observers.
 ##
 ## Bound padding lets the view scroll a bit past the map edge so map corners are never
@@ -25,6 +27,8 @@ extends Camera2D
 var _follow_peer_id := -1
 var _mmb_dragging := false
 var _mmb_last_screen := Vector2.ZERO
+## True while F is held and a local living unit exists (WP-20 C).
+var _f_following := false
 
 
 func _ready() -> void:
@@ -43,12 +47,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not enabled:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if (event as InputEventKey).physical_keycode == KEY_C:
-			## While the Runner build panel is in UNIT_BUILD, C arms Crystal Mine instead.
-			if _runner_build_mode_active():
+		if (event as InputEventKey).physical_keycode == KEY_F:
+			## F: tap = center on own unit, hold = follow (see _process). Never while typing.
+			## C is NOT a camera key (it is the Crystal Mine build / upgrade hotkey only).
+			if _text_input_focused():
 				return
-			# Ignore current selection — always the local controllable unit.
+			if _local_unit() == null:
+				return
 			_snap_to_local_unit()
+			_f_following = true
 			get_viewport().set_input_as_handled()
 
 
@@ -71,6 +78,10 @@ func _input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		var delta_screen := motion.position - _mmb_last_screen
 		_mmb_last_screen = motion.position
+		## Holding F locks the view on the local unit — no MMB pan while following.
+		if _f_following:
+			get_viewport().set_input_as_handled()
+			return
 		var zoom_x := maxf(absf(zoom.x), 0.001)
 		var zoom_y := maxf(absf(zoom.y), 0.001)
 		## Drag the map with the cursor (camera moves opposite to mouse delta).
@@ -82,12 +93,37 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not enabled:
 		return
+	if _update_follow():
+		return
 	if _mmb_dragging:
 		return
 	var direction := _edge_direction()
 	if direction != Vector2.ZERO:
 		global_position += direction * camera_speed * delta
 		_clamp_to_bounds()
+
+
+## F-hold follow: re-centers on the local unit while F stays pressed. Returns true while
+## following so _process skips edge scroll. Stops on release, typing, or no living unit.
+func _update_follow() -> bool:
+	if not _f_following:
+		return false
+	if not Input.is_physical_key_pressed(KEY_F) or _text_input_focused():
+		_f_following = false
+		return false
+	if _local_unit() == null:
+		_f_following = false
+		return false
+	_snap_to_local_unit()
+	return true
+
+
+func _text_input_focused() -> bool:
+	var viewport := get_viewport()
+	if viewport == null:
+		return false
+	var focus := viewport.gui_get_focus_owner()
+	return focus is LineEdit or focus is TextEdit
 
 
 func center_on(world_pos: Vector2) -> void:
@@ -123,7 +159,7 @@ func _edge_direction() -> Vector2:
 
 func _on_roster_changed() -> void:
 	## Keep tracking who we are; never auto-recenter on eliminations or roster noise.
-	## Explicit recenter: C key, minimap click, or the initial _ready snap.
+	## Explicit recenter: C / F key, minimap click, or the initial _ready snap.
 	_follow_peer_id = GameManager.local_peer_id()
 
 
@@ -149,21 +185,6 @@ func _local_unit() -> Node2D:
 				return null
 			return node as Node2D
 	return null
-
-
-func _runner_build_mode_active() -> bool:
-	var tree := get_tree()
-	if tree == null:
-		return false
-	var manager := SelectionQueries.manager(tree)
-	if manager == null:
-		return false
-	var local_id := GameManager.local_peer_id()
-	if not HudMode.is_active_runner(local_id):
-		return false
-	var mode := HudMode.resolve(manager.selected, local_id, true)
-	return HudMode.can_build(mode)
-
 
 func _clamp_to_bounds() -> void:
 	var viewport := get_viewport()

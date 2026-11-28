@@ -188,7 +188,7 @@ func _test_sandbox_action_bar() -> void:
 	sandbox.free()
 
 
-## The action bar and the log stack top-left; each panel minimizes, and G folds / unfolds all.
+## The action bar and the log share the center-column stack; each panel minimizes, and G folds / unfolds all.
 func _test_sandbox_panels_minimize() -> void:
 	var stack := VBoxContainer.new()
 	add_child(stack)
@@ -203,7 +203,7 @@ func _test_sandbox_panels_minimize() -> void:
 	sandbox.call("_build_action_bar", stack)
 	sandbox.call("_build_status_panel", stack)
 
-	_check(stack.get_child_count() == 2, "the action bar and the log share one top-left stack")
+	_check(stack.get_child_count() == 2, "the action bar and the log share one center-column stack")
 	var skip := _button_with_text(stack, "Skip")
 	## Index 1 = directly under the action bar (index 0).
 	var log_panel := stack.get_child(1) as Control

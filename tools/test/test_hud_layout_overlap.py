@@ -35,7 +35,8 @@ def test_building_panel_keeps_minimize_after_layout() -> None:
 def test_upgrade_default_above_selection_band() -> None:
     tscn = _read("game/match/hud.tscn")
     assert "offset_bottom = -228.0" in tscn
-    assert "offset_top = -478.0" in tscn
+    assert "offset_top = -568.0" in tscn
+    assert "offset_left = -666.0" in tscn
 
 
 def test_layout_math_no_overlaps() -> None:
@@ -44,7 +45,7 @@ def test_layout_math_no_overlaps() -> None:
     minimap_w, minimap_h = 220.0, 146.0
     sel_max_w, sel_h = 640.0, 200.0
     build_w, build_h = 420.0, 600.0
-    up_w, up_h = 430.0, 250.0
+    up_w, up_h = 650.0, 340.0
 
     def layout(width: float, height: float, runner: bool, hunter: bool) -> dict[str, tuple[float, float, float, float]]:
         bottom = height - margin
@@ -59,6 +60,13 @@ def test_layout_math_no_overlaps() -> None:
         rects = {
             "Minimap": (margin, bottom - minimap_h, margin + minimap_w, bottom),
             "Selection": (cluster_left, bottom - sel_h, cluster_left + sel_w, bottom),
+            ## Match timer sits directly above the minimap (TIMER_SIZE 220x36).
+            "Timer": (
+                margin,
+                bottom - minimap_h - gap - 36.0,
+                margin + minimap_w,
+                bottom - minimap_h - gap,
+            ),
         }
         if hunter:
             upgrade_bottom = bottom - sel_h - gap

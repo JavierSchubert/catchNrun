@@ -268,6 +268,21 @@ func _bind_building_stat_values(building: Building) -> void:
 			_stat_icons[2].tooltip_text = "Crystal output"
 			_stat_values[2].text = rate
 			_set_stat_row(4, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level")
+		BuildingDef.Kind.HEAL_TOWER:
+			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
+			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
+			var interval := building.current_heal_interval()
+			_set_stat_row(1, StatBlock.Stat.HEALTH_REGENERATION, "%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()), "Wall heal per pulse")
+			_set_stat_row(2, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level")
+			_set_stat_row(3, StatBlock.Stat.ATTACK_SPEED, _heal_interval_text(interval), "Heal interval (pulses per second)")
+			_set_stat_row(5, StatBlock.Stat.ATTACK_RANGE, StatIcons.short_number(building.def.heal_radius), "Heal radius")
+
+
+## "0.83s (1.2/s)": seconds between Heal Tower pulses and pulses per second.
+func _heal_interval_text(interval: float) -> String:
+	if interval <= 0.0:
+		return "—"
+	return "%ss (%s/s)" % [StatIcons.two_decimals(interval), StatIcons.two_decimals(1.0 / interval)]
 
 
 func _set_stat_row(index: int, stat: StatBlock.Stat, text: String, tooltip_override: String) -> void:
@@ -297,6 +312,12 @@ func _bind_stat_values(sheet: StatSheet) -> void:
 	var count := mini(PANEL_STATS.size(), _stat_values.size())
 	for i in count:
 		_stat_values[i].text = StatIcons.format_value(sheet, PANEL_STATS[i])
+		if PANEL_STATS[i] == StatBlock.Stat.DEFENSE and i < _stat_icons.size():
+			## WP-23: show the effective diminishing-returns reduction next to defense.
+			var reduction := CombatDamage.defense_reduction(sheet.final_value(StatBlock.Stat.DEFENSE))
+			_stat_icons[i].tooltip_text = "Defense — %d%% less damage taken" % int(
+				roundf(reduction * 100.0)
+			)
 
 
 func _bind_health(unit: Unit) -> void:

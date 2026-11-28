@@ -12,7 +12,8 @@ const SEEK_SIZE := Vector2(120.0, 150.0)
 ## Includes in-panel skill slot (LoL-style) so Seek no longer sits beside the strip.
 const SELECTION_SIZE := Vector2(640.0, 200.0)
 const BUILDING_SIZE := Vector2(420.0, 600.0)
-const UPGRADE_SIZE := Vector2(430.0, 250.0)
+## WP-22: three 200x260 StatUpgradeCards + title / hint.
+const UPGRADE_SIZE := Vector2(650.0, 340.0)
 const STATUS_TOP := 72.0
 const STATUS_HEIGHT := 56.0
 const RESOURCE_CLEARANCE := 280.0

@@ -10,11 +10,13 @@ extends Node2D
 ## ignore them. The layer sits at Building depth under the world fog, so ghosts are dimmed
 ## by the fog like the ground around them. Structures never discovered are not drawn at all.
 
-## Fill colors mirror the structure scenes (wall.tscn / tower.tscn / crystal_mine.tscn).
+## Fill colors mirror the structure scenes (wall.tscn / tower.tscn / crystal_mine.tscn /
+## heal_tower.tscn).
 const KIND_COLORS := {
 	BuildingDef.Kind.WALL: Color(0.55, 0.52, 0.48),
 	BuildingDef.Kind.TOWER: Color(0.5, 0.22, 0.2),
 	BuildingDef.Kind.CRYSTAL_MINE: Color(0.25, 0.7, 0.8),
+	BuildingDef.Kind.HEAL_TOWER: Color(0.3, 0.75, 0.4),
 }
 const FALLBACK_COLOR := Color(0.35, 0.7, 0.95)
 ## Ghosts look washed out so they read as "remembered", not live.

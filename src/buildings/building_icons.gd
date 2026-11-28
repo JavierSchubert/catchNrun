@@ -23,6 +23,14 @@ const BUILDING_TEXTURES := {
 		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_02.png"),
 		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_03.png"),
 	],
+	## Placeholder until the AI art from WP-21 B lands: the gold tower set reads as "support"
+	## next to the blue combat tower.
+	"heal_tower": [
+		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_01.png"),
+		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_02.png"),
+		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_03.png"),
+		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_04.png"),
+	],
 }
 
 static var _crystal_cache: Texture2D
@@ -38,6 +46,8 @@ static func key_for_kind(kind: BuildingDef.Kind) -> String:
 			return "tower"
 		BuildingDef.Kind.CRYSTAL_MINE:
 			return "crystal_mine"
+		BuildingDef.Kind.HEAL_TOWER:
+			return "heal_tower"
 	return "wall"
 
 

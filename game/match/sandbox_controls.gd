@@ -1,11 +1,16 @@
 class_name SandboxControls
 extends PanelContainer
-## Top-right panel of the start-menu sandbox (GameManager.sandbox_mode). Lets the one local
+## Start-menu sandbox panel (GameManager.sandbox_mode). Lets the one local
 ## player hop between the Runner and the Hunter, restart the scene, or leave. Clicking a
 ## character in the world does the same as its button (SelectionManager follows the click).
 ## Pure presentation: character ownership lives in GameManager, nothing here is gameplay.
+## Placed by SandboxLayout (left half, column B under the debug Stats panel), so it never meets
+## the other god-mode panels or the match HUD.
+
+const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
 
 const BORDER_COLOR := Color(0.95, 0.82, 0.35, 0.55)
+const PANEL_WIDTH := SandboxLayout.DOCK_WIDTH
 
 var _runner_button: Button
 var _hunter_button: Button
@@ -14,14 +19,8 @@ var _hint: Label
 
 func _ready() -> void:
 	name = "SandboxControls"
-	set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	## The debug "Tests" panel (sandbox_panel.gd) sits at the very top right when it exists.
-	var top := 160.0 if LaunchOptions.sandbox_enabled and not OS.has_feature("web") else 12.0
-	offset_left = -250.0
-	offset_right = -16.0
-	offset_top = top
-	offset_bottom = top + 150.0
-	grow_vertical = Control.GROW_DIRECTION_END
+	## Column B, under Stats (top-left anchored).
+	SandboxLayout.apply(self, SandboxLayout.Slot.CONTROLS)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_theme_stylebox_override("panel", _panel_style())
 

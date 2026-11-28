@@ -92,7 +92,8 @@ def test_build_hotkeys_and_destroy_d() -> None:
     assert "_request_destroy_confirm" in panel
     assert "_managed_buildings" in panel
     cam = _read("game/camera/match_camera.gd")
-    assert "_runner_build_mode_active" in cam
+    # Since 2026-11-28 C never moves the camera, so no context check is needed.
+    assert "KEY_C" not in cam
 
 
 def test_multi_select_double_click() -> None:
