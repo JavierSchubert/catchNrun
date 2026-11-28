@@ -7,6 +7,7 @@ const SANDBOX_CONTROLS := preload("res://game/match/sandbox_controls.gd")
 const MARGIN := 16.0
 const GAP := 12.0
 const MINIMAP_SIZE := Vector2(220.0, 146.0)
+const TIMER_SIZE := Vector2(220.0, 36.0)
 const SEEK_SIZE := Vector2(120.0, 150.0)
 ## Includes in-panel skill slot (LoL-style) so Seek no longer sits beside the strip.
 const SELECTION_SIZE := Vector2(640.0, 200.0)
@@ -20,6 +21,7 @@ const RESOURCE_CLEARANCE := 280.0
 @onready var _status: Label = %Status
 @onready var _selection_panel: SelectionPanel = %SelectionPanel
 @onready var _minimap: MatchMinimap = %Minimap
+@onready var _match_timer: Control = %MatchTimer
 @onready var _building_panel: Control = %BuildingPanel
 @onready var _hunter_seek_panel: Control = %HunterSeekPanel
 @onready var _hunter_upgrade_panel: Control = %HunterUpgradePanel
@@ -157,6 +159,17 @@ func _layout_chrome(force: bool) -> void:
 		bottom_inset + MINIMAP_SIZE.y,
 		bottom_inset,
 		MINIMAP_SIZE
+	)
+	## Elapsed-match clock sits directly above the minimap (same width).
+	var timer_bottom := bottom_inset + MINIMAP_SIZE.y + GAP
+	_place_anchored(
+		_match_timer,
+		Control.PRESET_BOTTOM_LEFT,
+		MARGIN,
+		MARGIN + TIMER_SIZE.x,
+		timer_bottom + TIMER_SIZE.y,
+		timer_bottom,
+		TIMER_SIZE
 	)
 	_place_anchored(
 		_selection_panel,

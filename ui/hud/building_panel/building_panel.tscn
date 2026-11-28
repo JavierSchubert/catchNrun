@@ -348,7 +348,7 @@ text = "0"
 
 [node name="UpgradeButton" type="Button" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 50)
+custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 theme_override_constants/icon_max_width = 24
 theme_override_font_sizes/font_size = 18
@@ -356,7 +356,7 @@ expand_icon = true
 theme_override_styles/normal = ExtResource("3_button")
 theme_override_styles/hover = ExtResource("4_button_hover")
 theme_override_styles/disabled = ExtResource("3_button")
-text = "Upgrade [U]"
+text = "Upgrade [U]\n"
 
 [node name="PickGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea"]
 unique_name_in_owner = true

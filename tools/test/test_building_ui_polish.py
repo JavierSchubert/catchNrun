@@ -47,8 +47,70 @@ def test_seek_nested_in_selection() -> None:
 
 def test_settings_dock_top() -> None:
     settings = _read("ui/widgets/settings_menu/settings_menu.tscn")
-    assert "offset_top = 12.0" in settings
-    assert "offset_bottom = 92.0" in settings
+    dock = settings.split('[node name="ButtonDock"')[1].split("[node")[0]
+    assert "offset_top = 12.0" in dock
+    assert "offset_bottom = 92.0" in dock
+    assert "anchor_top = 0.0" in dock
+    assert "anchor_bottom = 0.0" in dock
+    assert "anchors_preset = 1" in dock
+    assert "anchor_top = 0.5" not in dock
+    gd = _read("ui/widgets/settings_menu/settings_menu.gd")
+    assert "_dock_top_right" in gd
+    assert "PRESET_TOP_RIGHT" in gd
+
+
+def test_mine_upgrade_delta_no_hp() -> None:
+    gd = _read("ui/hud/building_panel/building_panel.gd")
+    delta_fn = gd.split("func _upgrade_delta_text")[1].split("func ")[0]
+    mine_branch = delta_fn.split("BuildingDef.Kind.CRYSTAL_MINE:")[1].split("_:")[0]
+    assert "+%s / %ss" in mine_branch
+    assert "HP" not in mine_branch
+    assert "hp_for_level" not in mine_branch
+
+
+def test_upgrade_button_keeps_height() -> None:
+    gd = _read("ui/hud/building_panel/building_panel.gd")
+    assert "custom_minimum_size = Vector2(0, 72)" in gd
+    assert '"Upgrading…\\nto Lv %d"' in gd or "Upgrading…\\nto Lv %d" in gd
+    tscn = _read("ui/hud/building_panel/building_panel.tscn")
+    assert "Vector2(0, 72)" in tscn
+
+
+def test_seek_caster_only() -> None:
+    seek = _read("src/skills/seek_presentation.gd")
+    assert "caster_peer_id" in seek
+    assert "visible_for_local_peer" in seek
+    dots = _read("ui/hud/minimap/minimap_dots.gd")
+    assert "visible_for_local_peer" in dots
+    unit = _read("src/units/unit/unit.gd")
+    assert "SeekPresentation.begin(duration, cooldown, peer_id)" in unit
+
+
+def test_match_timer_above_minimap() -> None:
+    assert (ROOT / "ui/hud/match_timer/match_timer.tscn").is_file()
+    assert (ROOT / "ui/hud/match_timer/match_timer.gd").is_file()
+    gd = _read("ui/hud/match_timer/match_timer.gd")
+    assert "match_elapsed_clock" in gd
+    hud = _read("game/match/hud.gd")
+    assert "TIMER_SIZE" in hud
+    assert "_match_timer" in hud
+    tscn = _read("game/match/hud.tscn")
+    assert "match_timer.tscn" in tscn
+    gm = _read("autoloads/game_manager.gd")
+    assert "match_elapsed" in gm
+    assert "match_elapsed_clock" in gm
+
+
+def test_manage_upgrade_hotkeys_and_destroy_confirm() -> None:
+    panel = _read("ui/hud/building_panel/building_panel.gd")
+    assert "_handle_manage_hotkey" in panel
+    assert "_arm_tower_upgrade_hotkey" in panel
+    assert "_request_destroy_confirm" in panel
+    assert "ConfirmationDialog" in panel
+    assert "_upgrade_hotkey_label" in panel
+    assert 'return "W"' in panel
+    assert 'return "C"' in panel
+    assert "KEY_U or code == KEY_T" in panel
 
 
 def main() -> int:

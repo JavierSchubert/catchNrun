@@ -1342,15 +1342,18 @@ func _push_seek_targets() -> void:
 
 func _deliver_seek_started(duration: float, cooldown: float) -> void:
 	if peer_id == GameManager.local_peer_id():
-		SeekPresentation.begin(duration, cooldown)
+		SeekPresentation.begin(duration, cooldown, peer_id)
 		return
 	if not _has_connected_seek_owner():
 		return
-	_rpc_seek_started.rpc_id(peer_id, duration, cooldown)
+	_rpc_seek_started.rpc_id(peer_id, duration, cooldown, peer_id)
 
 
 func _deliver_seek_targets(from: Vector2, positions: Array[Vector2]) -> void:
 	if peer_id == GameManager.local_peer_id():
+		## Ignore stale FX if this machine is no longer the caster (sandbox role switch).
+		if SeekPresentation.caster_peer_id != peer_id:
+			return
 		SeekPresentation.update_targets(from, positions)
 		return
 	if not _has_connected_seek_owner():
@@ -1363,7 +1366,8 @@ func _deliver_seek_targets(from: Vector2, positions: Array[Vector2]) -> void:
 
 func _deliver_seek_ended() -> void:
 	if peer_id == GameManager.local_peer_id():
-		SeekPresentation.end_active()
+		if SeekPresentation.caster_peer_id == peer_id:
+			SeekPresentation.end_active()
 		return
 	if not _has_connected_seek_owner():
 		return
@@ -1375,12 +1379,21 @@ func _has_connected_seek_owner() -> bool:
 
 
 @rpc("authority", "reliable")
-func _rpc_seek_started(duration: float, cooldown: float) -> void:
-	SeekPresentation.begin(duration, cooldown)
+func _rpc_seek_started(duration: float, cooldown: float, caster: int = -1) -> void:
+	## Only the casting Hunter peer applies local Seek FX.
+	if caster != GameManager.local_peer_id() and caster != -1:
+		return
+	if GameManager.local_peer_id() != peer_id:
+		return
+	SeekPresentation.begin(duration, cooldown, peer_id)
 
 
 @rpc("authority", "unreliable")
 func _rpc_seek_targets(from: Vector2, positions: PackedVector2Array) -> void:
+	if GameManager.local_peer_id() != peer_id:
+		return
+	if SeekPresentation.caster_peer_id != peer_id:
+		return
 	var list: Array[Vector2] = []
 	for point in positions:
 		list.append(point)
@@ -1389,7 +1402,10 @@ func _rpc_seek_targets(from: Vector2, positions: PackedVector2Array) -> void:
 
 @rpc("authority", "reliable")
 func _rpc_seek_ended() -> void:
-	SeekPresentation.end_active()
+	if GameManager.local_peer_id() != peer_id:
+		return
+	if SeekPresentation.caster_peer_id == peer_id:
+		SeekPresentation.end_active()
 
 
 @rpc("any_peer", "reliable")

@@ -93,8 +93,8 @@ Helper: `SettingsMenu.attach(parent)`
 
 Layout:
 
-- Gear button (`AnimatedButton` 64px) on the **right** edge (slightly below vertical center so it clears the sandbox Tests panel).
-- Opens an audio overlay with Music + SFX rows (`audio_control_v2`), mute icons from `assets/sprites/buttons/sound.png` atlases.
+- Gear button (`AnimatedButton` 64px) docks **top-right** (`anchors` top-right, ~12–92 px from the top) so it stays clear of the bottom-right build/manage panel and the sandbox Tests panel.
+- Opens an audio overlay with Music + SFX rows (`audio_control_v2`), mute icons from `assets/sprites/buttons/sound.png` atlases, placed near the gear (not inside the build UI).
 
 Attached from:
 
@@ -130,7 +130,7 @@ Visible when `LaunchOptions.sandbox_enabled` (debug builds, `--sandbox`, or brow
 
 Every panel has a **Minimize / Expand** button in its header; a minimized panel shrinks to its header and keeps its anchor corner. `G` (god mode) minimizes all panels at once, or expands them all again when everything is already minimized. `G` is ignored while the Godot-path field has focus.
 
-Match HUD status sits **top-center under** the action bar so it does not collide with sandbox chrome. The log stacks under the action bar (a minimized bar pulls it up). Bottom chrome is laid out at runtime in `game/match/hud.gd`: minimap bottom-left (220×146), selection strip (~640×200) with Hunter Seek nested in an in-panel skill slot, Runner building/manage panel bottom-right (~420×600) with a pinned Upgrade/Destroy footer and 2-column structure stats, Hunter level-up rewards bottom-right **above** the selection band (~430×250). Settings gear docks **top-right** (not inside the build panel). Editor menu shells: `ui/hud/menus/{build,manage,selection}_menu.tscn`. Build vs manage visibility is gated by `HudMode`. Shared HUD widget: `ui/hud/widgets/stat_icon_row.tscn`. Sandbox hosts a top-right **Stats (active)** panel for combat FX testing.
+Match HUD status sits **top-center under** the action bar so it does not collide with sandbox chrome. The log stacks under the action bar (a minimized bar pulls it up). Bottom chrome is laid out at runtime in `game/match/hud.gd`: minimap bottom-left (220×146) with an elapsed-match timer tile directly above it (220×36), selection strip (~640×200) with Hunter Seek nested in an in-panel skill slot, Runner building/manage panel bottom-right (~420×600) with a pinned Upgrade/Destroy footer and 2-column structure stats, Hunter level-up rewards bottom-right **above** the selection band (~430×250). Settings gear docks **top-right** (not inside the build panel). Editor menu shells: `ui/hud/menus/{build,manage,selection}_menu.tscn`. Build vs manage visibility is gated by `HudMode`. Shared HUD widget: `ui/hud/widgets/stat_icon_row.tscn`. Sandbox hosts a top-right **Stats (active)** panel for combat FX testing.
 
 ### 6.1. Start-menu Sandbox (Runner + Hunter)
 

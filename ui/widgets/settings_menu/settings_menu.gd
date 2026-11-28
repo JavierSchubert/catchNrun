@@ -1,11 +1,13 @@
 extends Control
 class_name SettingsMenu
-## Right-edge settings button that toggles the audio overlay.
+## Top-right settings gear that toggles the audio overlay.
+## Kept clear of the bottom-right Runner build/manage panel.
 
 const SETTINGS_SCENE := "res://ui/widgets/settings_menu/settings_menu.tscn"
 
 @onready var settings: AnimatedButton = %settings
 @onready var audio_overlay: Control = %audio_overlay
+@onready var _button_dock: Control = $ButtonDock
 
 var _open := false
 
@@ -19,9 +21,27 @@ static func attach(parent: Node) -> SettingsMenu:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dock_top_right()
 	settings.activated.connect(_on_settings_activated)
 	audio_overlay.visible = false
 	_open = false
+
+
+## Force top-right even if a stale .tscn still had mid-right anchors.
+func _dock_top_right() -> void:
+	if _button_dock == null:
+		return
+	_button_dock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_button_dock.anchor_left = 1.0
+	_button_dock.anchor_top = 0.0
+	_button_dock.anchor_right = 1.0
+	_button_dock.anchor_bottom = 0.0
+	_button_dock.offset_left = -88.0
+	_button_dock.offset_top = 12.0
+	_button_dock.offset_right = -16.0
+	_button_dock.offset_bottom = 92.0
+	_button_dock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_button_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
 func _on_settings_activated(_sender: AnimatedButton) -> void:
@@ -41,10 +61,13 @@ func _place_overlay() -> void:
 	if btn_rect.size == Vector2.ZERO or overlay_size == Vector2.ZERO:
 		call_deferred("_place_overlay")
 		return
-	var screen_w := get_viewport_rect().size.x
+	var screen := get_viewport_rect().size
 	var margin := 16.0
-	var overlay_x := screen_w - margin - overlay_size.x - 72.0
-	var overlay_y := btn_rect.position.y + btn_rect.size.y * 0.5 - overlay_size.y * 0.5
+	## Sit below the top-right gear, flush toward the right edge.
+	var overlay_x := screen.x - margin - overlay_size.x
+	var overlay_y := btn_rect.position.y + btn_rect.size.y + 8.0
+	if overlay_y + overlay_size.y > screen.y - margin:
+		overlay_y = maxf(margin, btn_rect.position.y - overlay_size.y - 8.0)
 	audio_overlay.global_position = Vector2(overlay_x, overlay_y)
 
 

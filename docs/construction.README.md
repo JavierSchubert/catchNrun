@@ -16,7 +16,7 @@ Construction rules are separate from economy, combat, stats, and UI presentation
 
 Selecting a structure to build enters placement mode.
 
-**Build UI gating (`HudMode`, WP-17):** placement buttons arm only while the local controllable unit is selected (`UNIT_BUILD`). Upgrade / Destroy / tower picks appear only while an owned structure is selected (`BUILDING_MANAGE`). The two modes are mutually exclusive — never both at once. Rules live in `src/hud/hud_mode.gd`; the bottom-right panel is `ui/hud/building_panel/` (`is_armed` + `"building_ui"` group).
+**Build UI gating (`HudMode`, WP-17):** placement buttons arm only while the local controllable unit is selected (`UNIT_BUILD`). Upgrade / Destroy / tower picks appear only while an owned structure is selected (`BUILDING_MANAGE`). The two modes are mutually exclusive — never both at once. Rules live in `src/hud/hud_mode.gd`; the bottom-right panel is `ui/hud/building_panel/` (`is_armed` + `"building_ui"` group). Editor shells: `ui/hud/menus/build_menu.tscn` and `manage_menu.tscn`. Manage mode shows structure stats in a **2-column** grid; Upgrade / Destroy stay in a pinned footer (cost row keeps height while upgrading). Wall/mine upgrade buttons show numeric deltas (`+HP` / `+Shield`, mine `+crystals/s` only). Hotkey labels use `Label [Key]`. Settings gear is **not** part of this panel (top-right dock).
 
 Placement is **grid-based**. Footprint size in cells defines the structure hitbox. Live match cell size is **48 px** (`ConstructionManager.CELL_SIZE`). Collision layers, snap rules, and blocker checks are specified in `building.README.md`.
 
@@ -42,7 +42,7 @@ Placement validation must at least consider:
 - **At most one Crystal Mine per player** (`ConstructionManager.owns_crystal_mine`).
 - Other gameplay-specific restrictions (spacing, ownership) as the map design develops.
 
-Hotkeys while `UNIT_BUILD`: `W` Wall, `T` Tower, `C` Crystal Mine. While `BUILDING_MANAGE`: `D` Destroy (all selected). Double-click an owned building to select all of that kind and upgrade / destroy them together.
+Hotkeys while `UNIT_BUILD`: Wall `[W]`, Tower `[T]`, Mine `[C]`. While `BUILDING_MANAGE`: upgrade with the same build key — Wall `[W]`, Mine `[C]`; Tower `[T]`/`[U]` then path `[1]`–`[4]`. Destroy `[D]` opens a confirmation dialog. Double-click an owned building to select all of that kind and upgrade / destroy them together. No prose hint labels in the panel — buttons carry the hotkeys.
 
 ## 3. Crystal Mine
 

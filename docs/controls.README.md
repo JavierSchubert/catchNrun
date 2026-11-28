@@ -72,7 +72,7 @@ Own-group green takes priority over the Hunter red when the local player is the 
 
 #### Double-click type select (own buildings)
 
-Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy / tower-pick actions apply to the whole group. Press **U** to upgrade (for Towers, then press **1–4** to choose a stat path); press **D** to destroy. Single-click and drag-box selection remain single-entity.
+Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy / tower-pick actions apply to the whole group. Upgrade uses the same key as build (**W** wall, **C** mine); for Towers press **T** or **U** then **1–4** for the stat path. Press **D** to destroy (asks for confirmation). Single-click and drag-box selection remain single-entity.
 
 #### Drag-box selection
 
@@ -269,7 +269,7 @@ Eliminations and other roster updates must **not** auto-recenter the camera. A f
 
 ### 1.5. Hunter Seek (`Q`)
 
-While the local Hunter is selected and controllable, `Q` (or the Seek skill button next to the selection panel) casts **Seek**: for 10 seconds the minimap shows direction arrows from the Hunter toward every other living player unit. Cooldown is 30 seconds. Host-authoritative; arrows bypass fog for that window only and do not leave unit ghosts.
+While the local Hunter is selected and controllable, `Q` (or the Seek skill button in the selection-panel skill slot) casts **Seek**: for 10 seconds the **casting Hunter's** minimap shows direction arrows toward every other living player unit. Cooldown is 30 seconds. Host-authoritative; arrows are **caster-only** (Runners and other peers never see them), bypass fog for that window only, and do not leave unit ghosts.
 
 ### 1.5.1. Item Shop (RMB)
 
@@ -289,7 +289,12 @@ While an owned structure is selected (`BUILDING_MANAGE`):
 
 | Key | Action |
 | --- | --- |
-| `D` | Destroy the selected structure(s) |
+| `W` | Upgrade selected Wall(s) |
+| `C` | Upgrade selected Crystal Mine(s) |
+| `T` / `U` | Arm Tower upgrade (then press `1`–`4` for the stat path) |
+| `1`–`4` | Choose Tower upgrade path (only after `T` / `U`) |
+| `D` | Destroy selected structure(s) — confirmation dialog first |
+| `Esc` | Cancel a pending Tower path choice |
 
 Double-clicking an owned structure selects **all** of the player's buildings of that kind (StarCraft-style type select). Upgrade / Destroy / tower picks then apply to the whole group.
 

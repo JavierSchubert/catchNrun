@@ -77,6 +77,7 @@ var _is_minimized := false
 var _pick_buttons: Array[Button] = []
 var _mode: HudMode.Mode = HudMode.Mode.NONE
 var _tower_upgrade_hotkey_pending := false
+var _destroy_dialog: ConfirmationDialog
 
 
 func _ready() -> void:
@@ -84,6 +85,7 @@ func _ready() -> void:
 	_expanded_top_offset = offset_top
 	_expanded_minimum_height = custom_minimum_size.y
 	_minimize_button.pressed.connect(_on_minimize_pressed)
+	_ensure_destroy_dialog()
 	_build_buttons = {"wall": _wall_button, "tower": _tower_button, "crystal_mine": _mine_button}
 	_build_cost_labels = {
 		"wall": _wall_cost_label,
@@ -209,6 +211,22 @@ func _handle_build_hotkey(key: InputEventKey) -> bool:
 	if key.echo or not key.pressed:
 		return false
 	var code := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
+	if _destroy_dialog != null and _destroy_dialog.visible:
+		return false
+	if HudMode.can_manage_building(_mode):
+		return _handle_manage_hotkey(code)
+	if not HudMode.can_build(_mode):
+		return false
+	if not BUILD_HOTKEYS.has(code):
+		return false
+	var build_key: String = BUILD_HOTKEYS[code]
+	_on_build_button_pressed(build_key)
+	get_viewport().set_input_as_handled()
+	return true
+
+
+## Manage-mode keys mirror build keys: Wall W, Mine C; Tower needs U/T then 1–4.
+func _handle_manage_hotkey(code: Key) -> bool:
 	if _tower_upgrade_hotkey_pending:
 		if code == KEY_ESCAPE:
 			_tower_upgrade_hotkey_pending = false
@@ -218,22 +236,28 @@ func _handle_build_hotkey(key: InputEventKey) -> bool:
 			_on_pick_pressed(TOWER_PICK_HOTKEYS[code])
 			get_viewport().set_input_as_handled()
 			return true
-	if code == KEY_D and HudMode.can_manage_building(_mode):
-		_on_destroy_pressed()
+	if code == KEY_D:
+		_request_destroy_confirm()
 		get_viewport().set_input_as_handled()
 		return true
-	if code == KEY_U and HudMode.can_manage_building(_mode):
-		_on_upgrade_hotkey_pressed()
+	if code == KEY_U or code == KEY_T:
+		if _primary_managed_is_tower():
+			_arm_tower_upgrade_hotkey()
+			get_viewport().set_input_as_handled()
+			return true
+		## T while a non-tower is selected does nothing in manage mode.
+		if code == KEY_U:
+			get_viewport().set_input_as_handled()
+			return true
+	if code == KEY_W and _primary_managed_kind() == BuildingDef.Kind.WALL:
+		_on_upgrade_pressed()
 		get_viewport().set_input_as_handled()
 		return true
-	if not HudMode.can_build(_mode):
-		return false
-	if not BUILD_HOTKEYS.has(code):
-		return false
-	var build_key: String = BUILD_HOTKEYS[code]
-	_on_build_button_pressed(build_key)
-	get_viewport().set_input_as_handled()
-	return true
+	if code == KEY_C and _primary_managed_kind() == BuildingDef.Kind.CRYSTAL_MINE:
+		_on_upgrade_pressed()
+		get_viewport().set_input_as_handled()
+		return true
+	return false
 
 
 func _on_build_button_pressed(key: String) -> void:
@@ -270,6 +294,27 @@ func _on_pick_pressed(path: int) -> void:
 
 
 func _on_destroy_pressed() -> void:
+	_request_destroy_confirm()
+
+
+func _request_destroy_confirm() -> void:
+	if not HudMode.can_manage_building(_mode):
+		return
+	_tower_upgrade_hotkey_pending = false
+	var buildings := _managed_buildings()
+	if buildings.is_empty():
+		return
+	_ensure_destroy_dialog()
+	var count := buildings.size()
+	if count == 1:
+		var kind_name := SHORT_NAMES.get(_build_key_for_kind(buildings[0].def.kind), "structure")
+		_destroy_dialog.dialog_text = "Destroy this %s?" % kind_name
+	else:
+		_destroy_dialog.dialog_text = "Destroy %d selected structures?" % count
+	_destroy_dialog.popup_centered()
+
+
+func _confirm_destroy() -> void:
 	if not HudMode.can_manage_building(_mode):
 		return
 	_tower_upgrade_hotkey_pending = false
@@ -285,6 +330,17 @@ func _on_destroy_pressed() -> void:
 	_selected_section.visible = false
 
 
+func _ensure_destroy_dialog() -> void:
+	if _destroy_dialog != null:
+		return
+	_destroy_dialog = ConfirmationDialog.new()
+	_destroy_dialog.title = "Destroy"
+	_destroy_dialog.ok_button_text = "Destroy"
+	_destroy_dialog.cancel_button_text = "Cancel"
+	_destroy_dialog.confirmed.connect(_confirm_destroy)
+	add_child(_destroy_dialog)
+
+
 func _disarm() -> void:
 	_armed_key = ""
 	_tower_upgrade_hotkey_pending = false
@@ -292,20 +348,40 @@ func _disarm() -> void:
 		_ghost.visible = false
 
 
-func _on_upgrade_hotkey_pressed() -> void:
+func _arm_tower_upgrade_hotkey() -> void:
 	var buildings := _managed_buildings()
-	if buildings.is_empty():
+	if buildings.is_empty() or not buildings[0].is_tower():
 		return
 	var building := buildings[0]
-	if not building.is_tower():
-		_on_upgrade_pressed()
-		return
 	if not building.can_upgrade():
 		return
 	if GameManager.crystals_for(_local_peer_id()) < building.next_upgrade_cost():
 		return
 	_tower_upgrade_hotkey_pending = true
 	## Path choice is shown on the pick buttons themselves (`Label [Key]`).
+
+
+func _primary_managed_kind() -> BuildingDef.Kind:
+	var buildings := _managed_buildings()
+	if buildings.is_empty() or buildings[0].def == null:
+		return BuildingDef.Kind.WALL
+	return buildings[0].def.kind
+
+
+func _primary_managed_is_tower() -> bool:
+	var buildings := _managed_buildings()
+	return not buildings.is_empty() and buildings[0].is_tower()
+
+
+func _build_key_for_kind(kind: BuildingDef.Kind) -> String:
+	match kind:
+		BuildingDef.Kind.WALL:
+			return "wall"
+		BuildingDef.Kind.TOWER:
+			return "tower"
+		BuildingDef.Kind.CRYSTAL_MINE:
+			return "crystal_mine"
+	return ""
 
 
 func _refresh_build_buttons() -> void:
@@ -418,7 +494,7 @@ func _refresh_selected_building() -> void:
 	_refresh_upgrade_area(building)
 	var group_count := buildings.size()
 	_destroy_button.text = "Destroy [D]" if group_count <= 1 else "Destroy all [D]"
-	_destroy_button.tooltip_text = "Destroy selected structure(s) (D)"
+	_destroy_button.tooltip_text = "Destroy selected structure(s) — asks for confirmation (D)"
 
 
 func _has_repairable_building(buildings: Array[Building]) -> bool:
@@ -513,14 +589,18 @@ func _refresh_upgrade_area(building: Building) -> void:
 			pick_button.disabled = not can_pick or building.state == Building.State.UPGRADING
 		return
 	_upgrade_button.icon = _upgrade_icon_for(def.kind)
+	## Fixed height: never let one-line "Upgrading…" shrink the footer button.
+	_upgrade_button.custom_minimum_size = Vector2(0, 72)
+	var hotkey := _upgrade_hotkey_label(def.kind)
 	var delta := _upgrade_delta_text(building)
 	if building.state == Building.State.UPGRADING:
-		_upgrade_button.text = "Upgrading to Lv %d…" % (building.level + 1)
+		## Two real lines (not trailing whitespace — Godot trims that).
+		_upgrade_button.text = "Upgrading…\nto Lv %d" % (building.level + 1)
 	elif _managed_buildings().size() > 1:
-		_upgrade_button.text = "Upgrade all [U]\n%s" % delta
+		_upgrade_button.text = "Upgrade all [%s]\n%s" % [hotkey, delta]
 	else:
-		_upgrade_button.text = "Upgrade [U]\n%s" % delta
-	_upgrade_button.tooltip_text = "%s [%s]" % [_upgrade_tooltip_for(def.kind), "U"]
+		_upgrade_button.text = "Upgrade [%s]\n%s" % [hotkey, delta]
+	_upgrade_button.tooltip_text = "%s [%s]" % [_upgrade_tooltip_for(def.kind), hotkey]
 	_upgrade_button.disabled = not building.can_upgrade() or not affordable
 
 
@@ -558,6 +638,18 @@ func _upgrade_icon_for(kind: BuildingDef.Kind) -> Texture2D:
 			return StatIcons.icon(StatBlock.Stat.MELEE_DAMAGE)
 
 
+func _upgrade_hotkey_label(kind: BuildingDef.Kind) -> String:
+	match kind:
+		BuildingDef.Kind.WALL:
+			return "W"
+		BuildingDef.Kind.CRYSTAL_MINE:
+			return "C"
+		BuildingDef.Kind.TOWER:
+			return "T/U"
+		_:
+			return ""
+
+
 func _upgrade_tooltip_for(kind: BuildingDef.Kind) -> String:
 	match kind:
 		BuildingDef.Kind.WALL:
@@ -587,11 +679,9 @@ func _upgrade_delta_text(building: Building) -> String:
 		BuildingDef.Kind.CRYSTAL_MINE:
 			var cur_out := def.mine_output_for_level(building.level)
 			var next_out := def.mine_output_for_level(next_level)
-			var hp_gain := def.hp_for_level(next_level) - def.hp_for_level(building.level)
-			return "+%s / %ss · +%s HP" % [
+			return "+%s / %ss" % [
 				StatIcons.short_number(next_out - cur_out),
 				StatIcons.short_number(def.mine_interval),
-				StatIcons.short_number(hp_gain),
 			]
 		_:
 			return ""

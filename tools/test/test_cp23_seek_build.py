@@ -49,9 +49,12 @@ def test_seek_presentation_and_minimap_arrows() -> None:
     pres = _read("src/skills/seek_presentation.gd")
     assert "class_name SeekPresentation" in pres
     assert "func begin" in pres
+    assert "caster_peer_id" in pres
+    assert "visible_for_local_peer" in pres
     dots = _read("ui/hud/minimap/minimap_dots.gd")
     assert "_draw_seek_arrows" in dots
     assert "SeekPresentation" in dots
+    assert "visible_for_local_peer" in dots
 
 
 def test_hunter_seek_panel_wired() -> None:
@@ -85,6 +88,8 @@ def test_build_hotkeys_and_destroy_d() -> None:
     assert "KEY_C" in panel
     assert "KEY_D" in panel
     assert "_handle_build_hotkey" in panel
+    assert "_handle_manage_hotkey" in panel
+    assert "_request_destroy_confirm" in panel
     assert "_managed_buildings" in panel
     cam = _read("game/camera/match_camera.gd")
     assert "_runner_build_mode_active" in cam

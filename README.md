@@ -168,7 +168,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 
 | Piece | Configuration |
 | --- | --- |
-| Settings gear | Right edge on lobby, role selection, and match (`SettingsMenu.attach`) |
+| Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
 | Match map | `game/maps/arena_plateau.tscn` (lava / tiles v3), not space |
 | Sandbox | Action bar top-left; Tests top-right; status bottom-right; headless default **on** |

@@ -237,7 +237,8 @@ func _draw_units(
 
 
 func _draw_seek_arrows(minimap: MatchMinimap) -> void:
-	if not SeekPresentation.active or SeekPresentation.targets.is_empty():
+	## Runners / other peers must never see Seek arrows — caster only.
+	if not SeekPresentation.visible_for_local_peer():
 		return
 	var from := minimap.world_to_minimap(SeekPresentation.origin)
 	var color := SelectionCircle.COLOR_RUNNER_TEAM
