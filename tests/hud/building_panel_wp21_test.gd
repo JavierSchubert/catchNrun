@@ -55,7 +55,7 @@ func _test_captions() -> void:
 		"HealTowerButton": "[H] Heal Tower",
 		"UpgradeButton": "[W] Upgrade",
 		"DestroyButton": "[D] Destroy",
-		"YesButton": "[Y] Yes",
+		"YesButton": "[D] Yes",
 		"NoButton": "[N] No",
 		"PickDamageButton": "[1] Damage",
 		"PickSpeedButton": "[2] Speed",
@@ -106,10 +106,20 @@ func _test_inline_destroy_confirm() -> void:
 	_panel._no_button.pressed.emit()
 	_check(not _panel.is_destroy_confirm_open(), "the No button cancels")
 
-	_unhandled_key(KEY_D)
+	## One real D key event runs _input first (question not open yet: ignored) and then
+	## _unhandled_input (opens it): the opening D must not confirm on its own.
+	var d_press := _key(KEY_D)
+	_panel._input(d_press)
+	_panel._unhandled_input(d_press)
+	_refresh()
+	_check(_panel.is_destroy_confirm_open(), "the first D opens the confirmation")
+	_check(not wall.is_queued_for_deletion(), "the first D alone destroys nothing")
 	_input_key(KEY_Y)
-	_check(not _panel.is_destroy_confirm_open(), "Y closes the confirmation")
-	_check(wall.is_queued_for_deletion(), "Y destroys the wall")
+	_check(_panel.is_destroy_confirm_open() and not wall.is_queued_for_deletion(),
+		"Y no longer confirms (swallowed while the question shows)")
+	_input_key(KEY_D)
+	_check(not _panel.is_destroy_confirm_open(), "the second D closes the confirmation")
+	_check(wall.is_queued_for_deletion(), "D, D destroys the wall")
 	_selection.clear_selection()
 	_refresh()
 
@@ -170,8 +180,8 @@ func _test_minimized_panel_never_confirms() -> void:
 	_check(not _panel.is_destroy_confirm_open(), "minimizing cancels an open confirmation")
 	_unhandled_key(KEY_D)
 	_check(not _panel.is_destroy_confirm_open(), "D does nothing while the panel is minimized")
-	_input_key(KEY_Y)
-	_check(not wall.is_queued_for_deletion(), "Y while minimized destroys nothing")
+	_input_key(KEY_D)
+	_check(not wall.is_queued_for_deletion(), "D while minimized destroys nothing")
 	_panel._on_minimize_pressed()
 	_check(not _panel._is_minimized, "the panel expands again")
 	_free(wall)

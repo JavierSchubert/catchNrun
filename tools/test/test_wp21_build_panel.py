@@ -30,7 +30,7 @@ EXPECTED_CAPTIONS = {
     "HealTowerButton": "[H] Heal Tower",
     "UpgradeButton": "[W] Upgrade",
     "DestroyButton": "[D] Destroy",
-    "YesButton": "[Y] Yes",
+    "YesButton": "[D] Yes",
     "NoButton": "[N] No",
     "PickDamageButton": "[1] Damage",
     "PickSpeedButton": "[2] Speed",
@@ -149,7 +149,7 @@ def test_panel_uses_widget_for_every_action() -> None:
         assert f"[{hotkey}] {action}" == caption, f"{name}: [{hotkey}] {action} != {caption}"
     ## The script re-applies the same captions at _ready (configure()).
     gd = _read(PANEL_GD)
-    for snippet in ('configure("W", "Upgrade")', 'configure("D", "Destroy")', 'configure("Y", "Yes")', 'configure("N", "No")'):
+    for snippet in ('configure("W", "Upgrade")', 'configure("D", "Destroy")', 'configure("D", "Yes")', 'configure("N", "No")'):
         assert snippet in gd, snippet
     assert 'PICK_NAMES := ["Damage", "Speed", "Crit", "Range"]' in gd
     ## Old captions are gone.
@@ -208,9 +208,10 @@ def test_inline_destroy_confirm() -> None:
     assert "func _confirm_destroy" in gd
     assert "func _cancel_destroy_confirm" in gd
     assert "func is_destroy_confirm_open" in gd
-    ## Y / Enter confirm, N / Esc cancel, swallowed in _input while open.
+    ## D / Enter confirm (D, D destroys), N / Esc cancel, swallowed in _input while open.
     input_fn = gd[gd.index("func _input("):gd.index("func _unhandled_input(")]
-    for key in ("KEY_Y", "KEY_ENTER", "KEY_KP_ENTER", "KEY_N", "KEY_ESCAPE"):
+    assert "KEY_Y" not in _read("ui/hud/building_panel/building_panel.gd"), "Y no longer confirms"
+    for key in ("KEY_D", "KEY_ENTER", "KEY_KP_ENTER", "KEY_N", "KEY_ESCAPE"):
         assert key in input_fn, key
     assert "set_input_as_handled" in input_fn
     ## Selection / mode change cancel.
@@ -277,7 +278,7 @@ def test_docs() -> None:
     controls = _read("docs/controls.README.md")
     construction = _read("docs/construction.README.md")
     for text in (controls, construction):
-        assert "[Y] Yes" in text or "`Y`" in text
+        assert "[D] Yes" in text
         assert "Are you sure?" in text
         assert "HotkeyActionButton" in text
     assert "1`–`4" in controls or "1–4" in controls

@@ -50,7 +50,7 @@ Size **128×128** each (shown at 56 px on build slots, 28 px inline on footer ac
 | `build_heal_tower_icon.png` | `[H] Heal Tower` | "Support tower of pale basalt with a floating green-and-cyan healing crystal on top, soft green light rings pulsing outward, three-quarter top-down view, transparent background" |
 | `upgrade_icon.png` | `[W] Upgrade` (Wall) / `[C] Upgrade` (Crystal Mine) | "Upward-pointing faceted gold crystal arrow with cyan inner glow, centered, transparent background" |
 | `destroy_icon.png` | `[D] Destroy` | "Cracking basalt block splitting apart with orange lava glow in the cracks and small debris, centered, transparent background" |
-| `confirm_yes_icon.png` | `[Y] Yes` | "Bright cyan crystal check mark with gold edge highlights, centered, transparent background" |
+| `confirm_yes_icon.png` | `[D] Yes` | "Bright cyan crystal check mark with gold edge highlights, centered, transparent background" |
 | `confirm_no_icon.png` | `[N] No` | "Dark red-orange lava crystal X shape with basalt edges, centered, transparent background" |
 | `pick_damage_icon.png` | `[1] Damage` | "Sharp glowing cyan crystal shard projectile with a short motion trail, centered, transparent background" |
 | `pick_speed_icon.png` | `[2] Speed` | "Three stacked cyan crystal chevrons pointing right with speed streaks, centered, transparent background" |

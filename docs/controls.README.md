@@ -305,8 +305,8 @@ While an owned structure is selected (`BUILDING_MANAGE`):
 | `1`–`4` | `[1] Damage` `[2] Speed` `[3] Crit` `[4] Range` | Upgrade selected Tower(s) with that stat path — works directly, no `T` first |
 | `1` / `2` | `[1] Amount` `[2] Frequency` | Upgrade selected Heal Tower(s) with that heal pick (+20 % heal per pulse / +20 % pulse rate) — works directly; no plain Upgrade button |
 | `T` / `H` | — | No-op while a Tower / Heal Tower is selected (their levels come from the picks) |
-| `D` | `[D] Destroy` | Swap the footer to the inline **"Are you sure?"** row with `[Y] Yes` / `[N] No` |
-| `Y` / `Enter` | `[Y] Yes` | Confirm: destroy every selected structure |
+| `D` | `[D] Destroy` | Swap the footer to the inline **"Are you sure?"** row with `[D] Yes` / `[N] No` (so `D`, `D` destroys) |
+| `D` / `Enter` (while the question shows) | `[D] Yes` | Confirm: destroy every selected structure. The `D` press that opened the question does not count; `Y` does nothing. |
 | `N` / `Esc` | `[N] No` | Cancel the confirmation |
 
 While "Are you sure?" is showing, every other key is swallowed (no other hotkey fires behind the question). A selection change or a HudMode change cancels it. The Runner `A`+LMB destroy (§1.3) stays instant — it is already a deliberate two-step input.

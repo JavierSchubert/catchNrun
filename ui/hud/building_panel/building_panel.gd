@@ -9,7 +9,7 @@ extends Control
 ## Modes are mutually exclusive. Gameplay rules stay in ConstructionManager / BuildingDef.
 ##
 ## Every action is a HotkeyActionButton captioned `[Hotkey] Name` (WP-21). Destroy asks
-## inline ("Are you sure?" + [Y] Yes / [N] No) instead of a popup dialog.
+## inline ("Are you sure?" + [D] Yes / [N] No) instead of a popup dialog. D twice destroys.
 
 ## Preloaded instead of the class_name so the panel never depends on the global class cache.
 const ActionButton := preload("res://ui/hud/widgets/hotkey_action_button.gd")
@@ -140,8 +140,8 @@ func _ready() -> void:
 	_upgrade_button.pressed.connect(_on_upgrade_pressed)
 	_destroy_button.configure("D", "Destroy")
 	_destroy_button.pressed.connect(_on_destroy_pressed)
-	_yes_button.configure("Y", "Yes")
-	_yes_button.tooltip_text = "Destroy the selected structure(s) (Y / Enter)"
+	_yes_button.configure("D", "Yes")
+	_yes_button.tooltip_text = "Destroy the selected structure(s) (D / Enter)"
 	_yes_button.pressed.connect(_confirm_destroy)
 	_no_button.configure("N", "No")
 	_no_button.tooltip_text = "Keep the selected structure(s) (N / Esc)"
@@ -229,7 +229,8 @@ func _refresh_mode() -> void:
 		_info_label.text = ""
 
 
-## While the inline destroy confirmation is showing it owns the keyboard: Y / Enter confirm,
+## While the inline destroy confirmation is showing it owns the keyboard: D / Enter confirm
+## (so D, D destroys — the D press that opened the question is not seen here again),
 ## N / Esc cancel, and every other key press is swallowed here (before GUI and the
 ## unhandled pass), so no other hotkey fires behind the question. Mouse input is untouched.
 func _input(event: InputEvent) -> void:
@@ -247,7 +248,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var code := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
 	match code:
-		KEY_Y, KEY_ENTER, KEY_KP_ENTER:
+		KEY_D, KEY_ENTER, KEY_KP_ENTER:
 			_confirm_destroy()
 		KEY_N, KEY_ESCAPE:
 			_cancel_destroy_confirm()
