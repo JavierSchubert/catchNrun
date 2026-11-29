@@ -500,6 +500,15 @@ func _on_peer_left(peer_id: int) -> void:
 	_sync_players.rpc(players)
 	player_removed.emit(peer_id)
 	_check_all_loaded()
+	if is_session_abandoned(phase, players.size()):
+		GameLog.info("MATCH", "every player left during %s; returning to the lobby" % _phase_name(phase))
+		reset_match()
+
+
+## A server whose last player left outside the lobby can never be joined again
+## (registration requires LOBBY), so it must return to the lobby on its own.
+static func is_session_abandoned(current_phase: int, player_count: int) -> bool:
+	return player_count == 0 and current_phase != Phase.LOBBY
 
 
 func _on_disconnected() -> void:

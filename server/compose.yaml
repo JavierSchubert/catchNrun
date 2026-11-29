@@ -5,7 +5,14 @@ services:
       dockerfile: server/Dockerfile
       pull: false
     ports:
-      - "9082:9082"
+      - "${PARTYBOX_GAME_BIND:-0.0.0.0}:${PARTYBOX_CATCHNRUN_PORT:-9082}:9082"
     init: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    networks:
+      - partybox
+
+networks:
+  partybox:
+    name: ${PARTYBOX_NETWORK_NAME:-partybox}
+    external: true

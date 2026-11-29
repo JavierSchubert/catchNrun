@@ -16,6 +16,7 @@ func _ready() -> void:
 func _run() -> void:
 	_test_hunter_choice()
 	_test_session_host_permissions()
+	_test_abandoned_session()
 	_test_browser_bot_request_policy()
 	_test_chain_modifiers()
 	_test_sandbox_action_bar()
@@ -96,6 +97,27 @@ func _test_session_host_permissions() -> void:
 	_check(
 		GameManager.is_session_host_peer(1, true, false, 1),
 		"a native listen-server host keeps lobby controls"
+	)
+
+
+func _test_abandoned_session() -> void:
+	for current_phase in [
+		GameManager.Phase.ROLE_SELECTION,
+		GameManager.Phase.RUNNER_PREPARATION,
+		GameManager.Phase.HUNTER_ACTIVE,
+		GameManager.Phase.ENDED,
+	]:
+		_check(
+			GameManager.is_session_abandoned(current_phase, 0),
+			"an empty server in %s returns to the lobby" % GameManager._phase_name(current_phase)
+		)
+		_check(
+			not GameManager.is_session_abandoned(current_phase, 1),
+			"a server in %s with a remaining player keeps its match" % GameManager._phase_name(current_phase)
+		)
+	_check(
+		not GameManager.is_session_abandoned(GameManager.Phase.LOBBY, 0),
+		"an empty lobby is not reset again"
 	)
 
 
