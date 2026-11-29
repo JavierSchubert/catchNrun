@@ -11,6 +11,8 @@ extends Node
 const RUNNER_SCENE := preload("res://src/units/runner/runner.tscn")
 const HUNTER_SCENE := preload("res://src/units/hunter/hunter.tscn")
 const WALL_SCENE := preload("res://src/buildings/wall.tscn")
+const ITEM_SHOP_SCENE := preload("res://src/buildings/item_shop/item_shop.tscn")
+const MINIMAP_DOTS := preload("res://ui/hud/minimap/minimap_dots.gd")
 
 ## The local player (peer 1) only decides which team is viewing. Every spawned entity gets
 ## another number, so it never counts as the local player's own unit.
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_test_structure_last_known()
 	_test_units_leave_no_last_known()
 	_test_destroyed_structure_is_purged_on_re_reveal()
+	_test_item_shop_marker_once_seen()
 	_test_viewer_team_switch_discards_knowledge()
 	_test_fog_disabled()
 	_test_presentation_follows_vision()
@@ -519,6 +522,34 @@ func _set_viewer_role(role: int) -> void:
 	var entry: Dictionary = GameManager.players[LOCAL_PEER_ID]
 	entry["role"] = role
 	GameManager.players[LOCAL_PEER_ID] = entry
+
+
+## The neutral Item Shop is marked (yellow) on the minimap for every viewer from the moment
+## any part of it was seen, and stays marked afterwards (minimap.README.md).
+func _test_item_shop_marker_once_seen() -> void:
+	_begin(RoleConfig.Role.RUNNER)
+	var runner := _spawn_unit(RUNNER_SCENE, ALLY_PEER_A, Vector2.ZERO)
+	var reach := runner.get_vision_range()
+	var shop := ITEM_SHOP_SCENE.instantiate() as ItemShop
+	_world.add_child(shop)
+	shop.global_position = Vector2(_far_distance(reach), 0.0)
+	_vision.update_vision()
+	_check(MINIMAP_DOTS.neutral_marker_rects(get_tree(), _vision).is_empty(),
+		"a never-seen Item Shop is not on the minimap")
+	_place(runner, shop.global_position + Vector2(-reach * 0.5, 0.0))
+	_vision.update_vision()
+	var rects: Array[Rect2] = MINIMAP_DOTS.neutral_marker_rects(get_tree(), _vision)
+	_check(rects.size() == 1 and rects[0] == shop.world_rect(), "a seen Item Shop is marked on the minimap")
+	_place(runner, Vector2.ZERO)
+	_vision.update_vision()
+	_check(not _vision.knowledge.rect_has_visible(shop.world_rect()), "the shop is out of sight again")
+	_check(MINIMAP_DOTS.neutral_marker_rects(get_tree(), _vision).size() == 1,
+		"once seen, the Item Shop stays marked")
+	_vision.set_fog_enabled(false)
+	_check(_vision.has_explored_rect(Rect2(Vector2(1.0e5, 1.0e5), Vector2.ONE)),
+		"with fog off everything counts as seen")
+	_vision.set_fog_enabled(true)
+	_end()
 
 
 func _spawn_unit(scene: PackedScene, peer_id: int, at: Vector2) -> Unit:

@@ -35,6 +35,10 @@ Until minimap fog lands, living units are always shown on the minimap as small e
 
 Own and other units use the same pixel size. Selection circles may still use team affinity colors separately.
 
+### 2.2. Neutral structures (Item Shop)
+
+The central **Item Shop** is neutral and drawn **yellow** (`NEUTRAL_COLOR` in `ui/hud/minimap/minimap_dots.gd`) for every viewer — Hunter and Runners alike — as a footprint rect like other structures. It appears as soon as any part of its footprint has been seen by the viewer's team (`VisionSystem.has_explored_rect`) and then stays for good: the shop never moves, changes or dies, so it has no last-known / ghost state. With fog disabled it is always shown. Test: `tests/vision/vision_test.tscn` (`_test_item_shop_marker_once_seen`).
+
 ### 2.1.1. Match elapsed timer
 
 A compact clock tile (`ui/hud/match_timer/`) sits **directly above** the minimap (same width, ~36 px tall). It shows `GameManager.match_elapsed` as `m:ss` (or `h:mm:ss` after an hour), counted from preparation / sandbox start through the active match. Layout is applied at runtime in `game/match/hud.gd`.
