@@ -40,6 +40,9 @@ var sync_current_shield := 0.0
 var stats := StatSheet.new()
 ## One counter per BuildingDef.TowerPath, replicated so clients show the same tower.
 var tower_picks := PackedInt32Array([0, 0, 0, 0])
+## Heal Tower: one counter per BuildingDef.HealPath, replicated like tower_picks. The heal
+## amount / interval are derived from these (BuildingDef.heal_*_for_picks), never the level.
+var heal_picks := PackedInt32Array([0, 0])
 
 var _build_seconds := 0.0
 var _build_elapsed := 0.0
@@ -47,12 +50,15 @@ var _mine_timer := 0.0
 var _target_level := 1
 ## Copy of tower_picks the sheet was last built from, so clients rebuild only on change.
 var _applied_picks := PackedInt32Array()
-## Host-only. TowerPath paid for with the running upgrade; -1 when none is pending.
+## Host-only. TowerPath (Tower) or HealPath (Heal Tower) paid for with the running upgrade;
+## -1 when none is pending.
 var _pending_pick := -1
 var _selection_circle: SelectionCircle
 var _selection_hovered := false
 var _selection_selected := false
 var _attack_flash_remaining := 0.0
+## Heal Tower, host-only: seconds accumulated towards the next heal pulse.
+var _heal_pulse_timer := 0.0
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var visual: Polygon2D = $Visual
@@ -276,7 +282,7 @@ func queue_tower_pick(path: int) -> void:
 
 ## The pick waiting for the running upgrade to finish, or -1.
 func pending_tower_pick() -> int:
-	return _pending_pick
+	return _pending_pick if is_tower() else -1
 
 
 ## Test / tooling only. Records one pick immediately, bypassing the upgrade queue, so it can
@@ -286,6 +292,78 @@ func apply_tower_pick(path: int) -> void:
 		return
 	tower_picks[path] += 1
 	_rebuild_tower_stats()
+
+
+func is_heal_tower() -> bool:
+	return def != null and def.kind == BuildingDef.Kind.HEAL_TOWER
+
+
+## True for the BuildingDef.HealPath values. ConstructionManager rejects anything else on a
+## Heal Tower upgrade before spending a single Crystal.
+static func is_valid_heal_pick(path: int) -> bool:
+	return path >= 0 and path < BuildingDef.HealPath.size()
+
+
+## Number of times `path` has been taken on this Heal Tower.
+func heal_pick_count(path: int) -> int:
+	if path < 0 or path >= heal_picks.size():
+		return 0
+	return heal_picks[path]
+
+
+## Host-only. Heal Tower counterpart of queue_tower_pick(): applied on upgrade completion.
+func queue_heal_pick(path: int) -> void:
+	if not is_heal_tower() or not is_valid_heal_pick(path):
+		return
+	_pending_pick = path
+
+
+## The heal pick waiting for the running upgrade to finish, or -1.
+func pending_heal_pick() -> int:
+	return _pending_pick if is_heal_tower() else -1
+
+
+## Test / tooling only. Records one heal pick immediately, bypassing the upgrade queue.
+func apply_heal_pick(path: int) -> void:
+	if not is_heal_tower() or not is_valid_heal_pick(path) or path >= heal_picks.size():
+		return
+	heal_picks[path] += 1
+
+
+## True for the kinds whose every upgrade must carry a stat pick (Tower, Heal Tower).
+func upgrade_requires_pick() -> bool:
+	return is_tower() or is_heal_tower()
+
+
+## Whether `pick` is a valid stat pick for this building's kind (TowerPath / HealPath).
+func is_valid_upgrade_pick(pick: int) -> bool:
+	if is_tower():
+		return is_valid_tower_pick(pick)
+	if is_heal_tower():
+		return is_valid_heal_pick(pick)
+	return false
+
+
+## Host-only. Queues `pick` for the kind's pick table; no-op for kinds without picks.
+func queue_upgrade_pick(pick: int) -> void:
+	if is_tower():
+		queue_tower_pick(pick)
+	elif is_heal_tower():
+		queue_heal_pick(pick)
+
+
+## Heal Tower HP per pulse with the current AMOUNT picks. 0.0 for every other kind.
+func current_heal_amount() -> float:
+	if not is_heal_tower():
+		return 0.0
+	return def.heal_amount_for_picks(heal_pick_count(BuildingDef.HealPath.AMOUNT))
+
+
+## Heal Tower seconds between pulses with the current FREQUENCY picks. 0.0 for other kinds.
+func current_heal_interval() -> float:
+	if not is_heal_tower():
+		return 0.0
+	return def.heal_interval_for_picks(heal_pick_count(BuildingDef.HealPath.FREQUENCY))
 
 
 func is_damaged() -> bool:
@@ -378,8 +456,10 @@ func _complete_construction() -> void:
 		max_shield = _shield_for_level(level)
 		shield.set_maximum(max_shield)
 		sync_current_shield = shield.current
-		if _pending_pick >= 0 and _pending_pick < tower_picks.size():
+		if is_tower() and _pending_pick >= 0 and _pending_pick < tower_picks.size():
 			tower_picks[_pending_pick] += 1
+		elif is_heal_tower() and _pending_pick >= 0 and _pending_pick < heal_picks.size():
+			heal_picks[_pending_pick] += 1
 		_pending_pick = -1
 		_rebuild_tower_stats()
 	state = State.IDLE
@@ -394,6 +474,8 @@ func _tick_active(delta: float) -> void:
 			_tick_mine(delta)
 		BuildingDef.Kind.TOWER:
 			_tick_tower(delta)
+		BuildingDef.Kind.HEAL_TOWER:
+			_tick_heal(delta)
 		_:
 			pass
 
@@ -419,6 +501,50 @@ func _tick_tower(delta: float) -> void:
 		return
 	attack.mark_swung()
 	_perform_tower_attack(target as Unit)
+
+
+## Host-only (called from server_tick). Pulse model: every current_heal_interval() seconds,
+## heals every own, finished, damaged Wall whose center is within def.heal_radius by
+## current_heal_amount() through Building.repair() — HP only, the shield recharges on its
+## own. Ownership mirrors RepairSkill.can_repair (owner_peer_id match). Several Heal Towers on
+## one wall stack. One REGEN floating number per healed wall per pulse (>= 1 HP).
+func _tick_heal(delta: float) -> void:
+	var interval := current_heal_interval()
+	var amount := current_heal_amount()
+	if interval <= 0.0 or amount <= 0.0 or def.heal_radius <= 0.0:
+		return
+	_heal_pulse_timer += delta
+	while _heal_pulse_timer >= interval:
+		_heal_pulse_timer -= interval
+		_heal_pulse(amount)
+
+
+func _heal_pulse(amount: float) -> void:
+	for wall in heal_targets():
+		var healed := wall.repair(amount)
+		if healed >= 1.0:
+			_spawn_floating_number_on(wall, healed, FloatingNumber.Kind.REGEN)
+
+
+## Walls this Heal Tower would heal right now. Empty for every other kind.
+func heal_targets() -> Array[Building]:
+	var result: Array[Building] = []
+	if def == null or def.kind != BuildingDef.Kind.HEAL_TOWER or not is_inside_tree():
+		return result
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var wall := node as Building
+		if wall == null or wall == self or wall.def == null:
+			continue
+		if wall.def.kind != BuildingDef.Kind.WALL or wall.owner_peer_id != owner_peer_id:
+			continue
+		if wall.state == State.UNDER_CONSTRUCTION or not wall.is_damaged():
+			continue
+		if wall.is_queued_for_deletion():
+			continue
+		if global_position.distance_to(wall.global_position) > def.heal_radius:
+			continue
+		result.append(wall)
+	return result
 
 
 func _hunter_candidates() -> Array[Node2D]:
@@ -648,7 +774,7 @@ func _on_died() -> void:
 func _notify_selection_cleared() -> void:
 	if not is_inside_tree():
 		return
-	var manager := get_tree().get_first_node_in_group("selection_manager") as SelectionManager
+	var manager := SelectionQueries.manager(get_tree())
 	if manager != null and manager.has_method("notify_entity_removed"):
 		manager.call("notify_entity_removed", self)
 

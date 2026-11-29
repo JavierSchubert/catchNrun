@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3 uid="uid://b5un4h7dglmme"]
+[gd_scene format=3 uid="uid://b5un4h7dglmme"]
 
 [ext_resource type="Script" uid="uid://dcw1xxn706g7c" path="res://game/match/hud.gd" id="1_hud"]
 [ext_resource type="PackedScene" uid="uid://deivbpbqgk4u3" path="res://ui/hud/minimap/minimap.tscn" id="2_minimap"]
@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://ui/hud/hunter_upgrade_panel.tscn" id="6_hunter_upgrades"]
 [ext_resource type="PackedScene" path="res://ui/hud/hunter_seek_panel.tscn" id="7_hunter_seek"]
 [ext_resource type="PackedScene" path="res://ui/hud/item_shop_panel/item_shop_panel.tscn" id="8_item_shop"]
+[ext_resource type="PackedScene" path="res://ui/hud/match_timer/match_timer.tscn" id="9_timer"]
 
 [node name="HUD" type="CanvasLayer" unique_id=502979574]
 script = ExtResource("1_hud")
@@ -62,8 +63,21 @@ offset_right = 236.0
 offset_bottom = -16.0
 grow_vertical = 0
 
+[node name="MatchTimer" parent="Root" unique_id=1595046475 instance=ExtResource("9_timer")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -210.0
+offset_right = 236.0
+offset_bottom = -174.0
+grow_vertical = 0
+
 [node name="SelectionPanel" parent="Root" unique_id=426094020 instance=ExtResource("3_selection")]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(640, 200)
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
@@ -92,7 +106,7 @@ offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
 
-[node name="HunterSeekPanel" parent="Root" instance=ExtResource("7_hunter_seek")]
+[node name="HunterSeekPanel" parent="Root" unique_id=1519747546 instance=ExtResource("7_hunter_seek")]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
@@ -107,7 +121,7 @@ offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
 
-[node name="HunterUpgradePanel" parent="Root" instance=ExtResource("6_hunter_upgrades")]
+[node name="HunterUpgradePanel" parent="Root" unique_id=1407036735 instance=ExtResource("6_hunter_upgrades")]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 3
@@ -115,18 +129,13 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -446.0
-offset_top = -478.0
+offset_left = -666.0
+offset_top = -568.0
 offset_right = -16.0
 offset_bottom = -228.0
 grow_horizontal = 0
 grow_vertical = 0
 
-[node name="ItemShopPanel" parent="Root" instance=ExtResource("8_item_shop")]
+[node name="ItemShopPanel" parent="Root" unique_id=2137754348 instance=ExtResource("8_item_shop")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2

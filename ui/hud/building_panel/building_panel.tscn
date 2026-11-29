@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3 uid="uid://dcechj3pvu0hw"]
+[gd_scene load_steps=7 format=3 uid="uid://dcechj3pvu0hw"]
 
 [ext_resource type="Script" path="res://ui/hud/building_panel/building_panel.gd" id="1_script"]
 [ext_resource type="StyleBox" path="res://ui/hud/minimap/minimap_frame_style.tres" id="2_frame"]
 [ext_resource type="StyleBox" path="res://ui/styles/button_normal_style.tres" id="3_button"]
 [ext_resource type="StyleBox" path="res://ui/styles/button_hover_style.tres" id="4_button_hover"]
 [ext_resource type="PackedScene" path="res://ui/hud/widgets/stat_icon_row.tscn" id="5_stat_row"]
+[ext_resource type="PackedScene" path="res://ui/hud/widgets/hotkey_action_button.tscn" id="6_action"]
 
 [node name="BuildingPanel" type="Control"]
 custom_minimum_size = Vector2(420, 600)
@@ -70,10 +71,11 @@ theme_override_constants/separation = 6
 
 [node name="InfoLabel" type="Label" parent="Margin/VBox/Content"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.78, 0.84, 1)
 theme_override_font_sizes/font_size = 18
-text = "Select your Runner to build"
+text = ""
 autowrap_mode = 2
 
 [node name="BuildSection" type="VBoxContainer" parent="Margin/VBox/Content"]
@@ -89,131 +91,53 @@ theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 8
 columns = 2
 
-[node name="WallOption" type="VBoxContainer" parent="Margin/VBox/Content/BuildSection/Buttons"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 2
-
-[node name="WallButton" type="Button" parent="Margin/VBox/Content/BuildSection/Buttons/WallOption"]
+[node name="WallButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
+custom_minimum_size = Vector2(0, 128)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/icon_max_width = 72
-theme_override_font_sizes/font_size = 18
-icon_alignment = 1
-vertical_icon_alignment = 0
-expand_icon = true
-autowrap_mode = 3
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/pressed = ExtResource("4_button_hover")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
 toggle_mode = true
-text = "Wall"
+hotkey = "W"
+action_name = "Wall"
+icon_on_top = true
+icon_px = 56
+min_height = 128.0
+art_key = "build_wall"
 
-[node name="WallCost" type="HBoxContainer" parent="Margin/VBox/Content/BuildSection/Buttons/WallOption"]
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 4
-
-[node name="WallCostIcon" type="TextureRect" parent="Margin/VBox/Content/BuildSection/Buttons/WallOption/WallCost"]
+[node name="TowerButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(0, 128)
 layout_mode = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="WallCostLabel" type="Label" parent="Margin/VBox/Content/BuildSection/Buttons/WallOption/WallCost"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "0"
-
-[node name="TowerOption" type="VBoxContainer" parent="Margin/VBox/Content/BuildSection/Buttons"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 2
-
-[node name="TowerButton" type="Button" parent="Margin/VBox/Content/BuildSection/Buttons/TowerOption"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/icon_max_width = 72
-theme_override_font_sizes/font_size = 18
-icon_alignment = 1
-vertical_icon_alignment = 0
-expand_icon = true
-autowrap_mode = 3
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/pressed = ExtResource("4_button_hover")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
 toggle_mode = true
-text = "Tower"
+hotkey = "T"
+action_name = "Tower"
+icon_on_top = true
+icon_px = 56
+min_height = 128.0
+art_key = "build_tower"
 
-[node name="TowerCost" type="HBoxContainer" parent="Margin/VBox/Content/BuildSection/Buttons/TowerOption"]
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 4
-
-[node name="TowerCostIcon" type="TextureRect" parent="Margin/VBox/Content/BuildSection/Buttons/TowerOption/TowerCost"]
+[node name="MineButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(0, 128)
 layout_mode = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="TowerCostLabel" type="Label" parent="Margin/VBox/Content/BuildSection/Buttons/TowerOption/TowerCost"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "0"
-
-[node name="MineOption" type="VBoxContainer" parent="Margin/VBox/Content/BuildSection/Buttons"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 2
-
-[node name="MineButton" type="Button" parent="Margin/VBox/Content/BuildSection/Buttons/MineOption"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/icon_max_width = 72
-theme_override_font_sizes/font_size = 18
-icon_alignment = 1
-vertical_icon_alignment = 0
-expand_icon = true
-autowrap_mode = 3
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/pressed = ExtResource("4_button_hover")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
 toggle_mode = true
-text = "Mine"
+hotkey = "C"
+action_name = "Mine"
+icon_on_top = true
+icon_px = 56
+min_height = 128.0
+art_key = "build_mine"
 
-[node name="MineCost" type="HBoxContainer" parent="Margin/VBox/Content/BuildSection/Buttons/MineOption"]
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 4
-
-[node name="MineCostIcon" type="TextureRect" parent="Margin/VBox/Content/BuildSection/Buttons/MineOption/MineCost"]
+[node name="HealTowerButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(0, 128)
 layout_mode = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="MineCostLabel" type="Label" parent="Margin/VBox/Content/BuildSection/Buttons/MineOption/MineCost"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "0"
+toggle_mode = true
+hotkey = "H"
+action_name = "Heal Tower"
+icon_on_top = true
+icon_px = 56
+min_height = 128.0
+art_key = "build_heal_tower"
 
 [node name="SelectedSection" type="VBoxContainer" parent="Margin/VBox/Content"]
 unique_name_in_owner = true
@@ -262,23 +186,35 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.72, 0.9, 0.82, 1)
 theme_override_font_sizes/font_size = 18
-text = "RMB to repair damaged structure"
+text = "Repair [RMB]"
 
-[node name="StatHp" parent="Margin/VBox/Content/SelectedSection" instance=ExtResource("5_stat_row")]
+[node name="StatsGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection"]
 unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 4
+columns = 2
 
-[node name="StatSecondary" parent="Margin/VBox/Content/SelectedSection" instance=ExtResource("5_stat_row")]
+[node name="StatHp" parent="Margin/VBox/Content/SelectedSection/StatsGrid" instance=ExtResource("5_stat_row")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
-[node name="StatTertiary" parent="Margin/VBox/Content/SelectedSection" instance=ExtResource("5_stat_row")]
+[node name="StatSecondary" parent="Margin/VBox/Content/SelectedSection/StatsGrid" instance=ExtResource("5_stat_row")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
-[node name="StatQuaternary" parent="Margin/VBox/Content/SelectedSection" instance=ExtResource("5_stat_row")]
+[node name="StatTertiary" parent="Margin/VBox/Content/SelectedSection/StatsGrid" instance=ExtResource("5_stat_row")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StatQuaternary" parent="Margin/VBox/Content/SelectedSection/StatsGrid" instance=ExtResource("5_stat_row")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="MaxLevelLabel" type="Label" parent="Margin/VBox/Content/SelectedSection"]
 unique_name_in_owner = true
@@ -287,51 +223,43 @@ theme_override_colors/font_color = Color(0.95, 0.82, 0.35, 1)
 theme_override_font_sizes/font_size = 18
 text = "Max level reached"
 
-[node name="UpgradeArea" type="VBoxContainer" parent="Margin/VBox/Content/SelectedSection"]
+[node name="FooterSpacer" type="Control" parent="Margin/VBox/Content/SelectedSection"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="ActionsFooter" type="VBoxContainer" parent="Margin/VBox/Content/SelectedSection"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="UpgradeArea" type="VBoxContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="UpgradeHint" type="Label" parent="Margin/VBox/Content/SelectedSection/UpgradeArea"]
+[node name="UpgradeHint" type="Label" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.78, 0.84, 1)
 theme_override_font_sizes/font_size = 18
 autowrap_mode = 2
 
-[node name="UpgradeCostRow" type="HBoxContainer" parent="Margin/VBox/Content/SelectedSection/UpgradeArea"]
+[node name="UpgradeButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea" instance=ExtResource("6_action")]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
-theme_override_constants/separation = 4
+hotkey = "W"
+action_name = "Upgrade"
+icon_px = 28
+min_height = 72.0
+art_key = "upgrade"
 
-[node name="UpgradeCostIcon" type="TextureRect" parent="Margin/VBox/Content/SelectedSection/UpgradeArea/UpgradeCostRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
-layout_mode = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="UpgradeCostLabel" type="Label" parent="Margin/VBox/Content/SelectedSection/UpgradeArea/UpgradeCostRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "0"
-
-[node name="UpgradeButton" type="Button" parent="Margin/VBox/Content/SelectedSection/UpgradeArea"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 50)
-layout_mode = 2
-theme_override_constants/icon_max_width = 24
-theme_override_font_sizes/font_size = 18
-expand_icon = true
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
-text = "Upgrade"
-
-[node name="PickGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection/UpgradeArea"]
+[node name="PickGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
@@ -339,63 +267,124 @@ theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
 columns = 2
 
-[node name="PickDamageButton" type="Button" parent="Margin/VBox/Content/SelectedSection/UpgradeArea/PickGrid"]
+[node name="PickDamageButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+hotkey = "1"
+action_name = "Damage"
+icon_px = 28
+min_height = 72.0
+art_key = "pick_damage"
+
+[node name="PickSpeedButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+hotkey = "2"
+action_name = "Speed"
+icon_px = 28
+min_height = 72.0
+art_key = "pick_speed"
+
+[node name="PickCritButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+hotkey = "3"
+action_name = "Crit"
+icon_px = 28
+min_height = 72.0
+art_key = "pick_crit"
+
+[node name="PickRangeButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+hotkey = "4"
+action_name = "Range"
+icon_px = 28
+min_height = 72.0
+art_key = "pick_range"
+
+[node name="HealPickGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="PickHealAmountButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/HealPickGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/icon_max_width = 24
-theme_override_font_sizes/font_size = 18
-expand_icon = true
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
-text = "Damage"
+hotkey = "1"
+action_name = "Amount"
+icon_px = 28
+min_height = 72.0
+art_key = "pick_heal_amount"
 
-[node name="PickSpeedButton" type="Button" parent="Margin/VBox/Content/SelectedSection/UpgradeArea/PickGrid"]
+[node name="PickHealFrequencyButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/HealPickGrid" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/icon_max_width = 24
-theme_override_font_sizes/font_size = 18
-expand_icon = true
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
-text = "Atk Speed"
+hotkey = "2"
+action_name = "Frequency"
+icon_px = 28
+min_height = 72.0
+art_key = "pick_heal_frequency"
 
-[node name="PickCritButton" type="Button" parent="Margin/VBox/Content/SelectedSection/UpgradeArea/PickGrid"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/icon_max_width = 24
-theme_override_font_sizes/font_size = 18
-expand_icon = true
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
-text = "Crit"
-
-[node name="PickRangeButton" type="Button" parent="Margin/VBox/Content/SelectedSection/UpgradeArea/PickGrid"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 58)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/icon_max_width = 24
-theme_override_font_sizes/font_size = 18
-expand_icon = true
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/hover = ExtResource("4_button_hover")
-theme_override_styles/disabled = ExtResource("3_button")
-text = "Range"
-
-[node name="DestroyButton" type="Button" parent="Margin/VBox/Content/SelectedSection"]
+[node name="DestroyButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter" instance=ExtResource("6_action")]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
+hotkey = "D"
+action_name = "Destroy"
+icon_px = 28
+min_height = 50.0
+art_key = "destroy"
+
+[node name="ConfirmRow" type="VBoxContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="ConfirmLabel" type="Label" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/ConfirmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.82, 0.35, 1)
 theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = ExtResource("3_button")
-theme_override_styles/hover = ExtResource("4_button_hover")
-text = "Destroy"
+text = "Are you sure?"
+horizontal_alignment = 1
+text_overrun_behavior = 3
+
+[node name="ConfirmButtons" type="HBoxContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/ConfirmRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="YesButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/ConfirmRow/ConfirmButtons" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+hotkey = "Y"
+action_name = "Yes"
+icon_px = 28
+min_height = 50.0
+art_key = "confirm_yes"
+
+[node name="NoButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/ConfirmRow/ConfirmButtons" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+hotkey = "N"
+action_name = "No"
+icon_px = 28
+min_height = 50.0
+art_key = "confirm_no"

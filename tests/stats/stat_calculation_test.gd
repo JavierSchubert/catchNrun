@@ -15,6 +15,8 @@ func _ready() -> void:
 	_test_hunter_upgrade_rolls()
 	_test_hunter_survivability_balance()
 	_test_hunter_reward_icons()
+	_test_shop_price_scaling()
+	_test_shared_bonus_format()
 	if _failures.is_empty():
 		print("PASS: stat calculation")
 		get_tree().quit(0)
@@ -150,6 +152,48 @@ func _test_hunter_reward_icons() -> void:
 	for stat in HunterUpgradeProgression.OPTION_STATS:
 		if StatIcons.icon(stat) == null:
 			_failures.append("Hunter reward stat %s has a shared icon" % StatIcons.display_name(stat))
+
+
+## WP-23: cost_for = round(cost * cost_growth^level); refund = price of the last level.
+func _test_shop_price_scaling() -> void:
+	var entry := ShopCatalog.item_by_id("shop_defense")
+	_near(ShopCatalog.cost_growth_of(entry), 1.35, "shop items default to x1.35 cost growth")
+	_near(ShopCatalog.cost_for(entry, 0), 35.0, "level 0 shop price is the base cost")
+	_near(ShopCatalog.cost_for(entry, 1), 47.0, "level 1 shop price is round(35 * 1.35)")
+	_near(ShopCatalog.cost_for(entry, 2), 64.0, "level 2 shop price is round(35 * 1.35^2)")
+	var inventory := PackedStringArray(["shop_defense", "shop_melee", "shop_defense"])
+	if ShopCatalog.level_of(inventory, "shop_defense") != 2:
+		_failures.append("level_of counts owned copies of an item")
+	if ShopCatalog.level_of(inventory, "shop_crit") != 0:
+		_failures.append("level_of is 0 for an item not owned")
+	var paid := ShopCatalog.cost_for(entry, ShopCatalog.level_of(inventory, "shop_defense"))
+	inventory.append("shop_defense")
+	_near(
+		ShopCatalog.refund_for(entry, ShopCatalog.level_of(inventory, "shop_defense")),
+		paid,
+		"selling refunds exactly the price paid for the last level"
+	)
+	_near(ShopCatalog.refund_for(entry, 0), 0.0, "nothing to refund at level 0")
+
+
+## WP-22: one formatter shared by level-up rewards and shop items.
+func _test_shared_bonus_format() -> void:
+	_check_text(StatIcons.format_bonus(StatBlock.Stat.DEFENSE, 12.0, false), "+12 Defense", "flat bonus")
+	_check_text(StatIcons.format_bonus(StatBlock.Stat.MELEE_DAMAGE, 0.08, true), "+8% Damage", "percent bonus")
+	_check_text(StatIcons.format_amount(StatBlock.Stat.CRITICAL_CHANCE, 0.03, false), "+3%", "chance amount")
+	_check_text(
+		StatIcons.format_range(StatBlock.Stat.DEFENSE, Vector2(2.0, 5.0), false), "(2 – 5)", "flat range"
+	)
+	_check_text(
+		ShopCatalog.format_bonus(ShopCatalog.item_by_id("shop_melee")),
+		HunterUpgradeProgression.format_bonus(StatBlock.Stat.MELEE_DAMAGE, 0.08),
+		"shop and level-up format the same bonus identically"
+	)
+
+
+func _check_text(actual: String, expected: String, message: String) -> void:
+	if actual != expected:
+		_failures.append("%s (got %s, expected %s)" % [message, actual, expected])
 
 
 func _sheet(melee_damage: float) -> StatSheet:

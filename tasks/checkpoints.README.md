@@ -4,7 +4,7 @@ Status of work that already exists in the repository, relative to `docs/` and th
 
 Use this file together with `working_packages.README.md` to compare done vs open work.
 
-Last reviewed: **2026-11-28** (CP-24 Map Scale, HP Bars, Crystal Icon + Central Item Shop).
+Last reviewed: **2026-11-28** (feedback batch CP-25 … CP-31, headless-tested in Godot 4.7.2).
 
 ---
 
@@ -49,8 +49,18 @@ Last reviewed: **2026-11-28** (CP-24 Map Scale, HP Bars, Crystal Icon + Central 
 | 2026-11-28 | **CP-23** Hunter Seek + Runner build hotkeys / multi-select | **Code-reviewed only — not yet run in Godot.** Hunter Seek skill (30s CD / 10s minimap direction arrows, Q + skill button); Runner build hotkeys W/T/C (context-sensitive C vs camera); Destroy `D`; double-click type-select own buildings + mass upgrade/destroy; one Crystal Mine per player; confirmed Hunter damage→crystals already wired (WP-03 checkbox); docs + `tools/test/test_cp23_seek_build.py`. |
 | 2026-11-28 | CP-23 follow-up (regen / tower / icons) | Hunter out-of-combat regen delay; Tower base damage / upgrade tuning; shared stat/skill icons on level-up and Seek/Repair; Seek RPCs skip disconnected peers. |
 | 2026-11-28 | **CP-24** Map Scale, HP Bars, Crystal Icon + Central Item Shop | **Code-reviewed only — not yet run in Godot.** Map 40×28 tiles (5120×3584); `CELL_SIZE` 48; unit/building HP bars raised above sprites; `BuildingIcons.crystal_icon` uses `crystal_currency_128.png`; central `ItemShop` (3×3, `shop_128.png`) with RMB open, Hunter buy/sell catalog (`ShopCatalog` → `StatModifier`, 100% Crystal refund); HUD `ItemShopPanel`; hunter spawn off-center; docs + `tools/test/test_cp24_shop_scale.py`. |
+| 2026-11-28 | Safe cleanup (WP-07 / WP-12 subset) | Empty legacy dirs removed; unused WASD/attack input dropped; dead `item_weapon.gd` + unused `arena_plateau2.tscn` removed; `SelectionQueries` for selection/issue/local-unit; shop/seek/upgrade process tighten; icon fallback caches; stale WP/CP checkboxes synced; `tools/test/test_cleanup_dry.py`. |
+| 2026-11-28 | **CP-26** HUD quick fixes (WP-20) | **Headless-loaded in Godot 4.7.2; not visually checked.** Sandbox Tests / Stats / SandboxControls right edge `SettingsMenu.DOCK_RESERVED_RIGHT` (−100) clear of the gear; audio overlay left of the gear; `F` tap = center, hold = follow; `C` removed as camera key; `test_wp20_hud.py` |
+| 2026-11-28 | **CP-27** Build panel rework (WP-21) | **Headless-tested in Godot 4.7.2; not visually checked.** `HotkeyActionButton` (`[Hotkey] Name` + icon + cost) for Wall/Tower/Mine/Heal Tower/Upgrade/Destroy/Yes/No/picks; inline "Are you sure?" Y/N confirm replaces `ConfirmationDialog`; tower picks 1–4 direct; AI art slots + `assets/sprites/buttons/ai/PROMPTS.md`; `building_panel_wp21_test` + `test_wp21_build_panel.py` |
+| 2026-11-28 | **CP-28** Unified stat upgrade card (WP-22) | **Headless-tested in Godot 4.7.2; not visually checked.** `StatUpgradeCard` 200×260 for level-up (color-only rarity, big `+X`, `(X – Y)` range) and shop (scaled cost + `Lv N`); `StatIcons.format_bonus`; `stat_upgrade_card_test` + `test_wp22_cards.py` |
+| 2026-11-28 | **CP-29** Defense fix + shop scaling (WP-23) | **Headless-tested in Godot 4.7.2.** Defense `raw * K / (K + def)` (`K` 100 in `src/combat/combat_config.tres`); structure melee via `CombatDamage.resolve_melee_vs_structure`; shop cost `cost * 1.35^level`, refund = last level price; melee / tower / stat tests updated + `test_wp23_balance.py` |
+| 2026-11-28 | **CP-30** Heal Tower (WP-24) | **Headless-tested in Godot 4.7.2.** `BuildingDef.Kind.HEAL_TOWER` (appended), `heal_tower_def.tres` / `heal_tower.tscn`; host `_tick_heal` repairs own finished Walls in 220 px radius at 6 HP/s ×1.18/level; `[H]` build slot; selection rows; `heal_tower_test` + `test_wp24_heal_tower.py` |
+| 2026-11-28 | **CP-31** Hunter sword swing (WP-11) | **Headless-tested in Godot 4.7.2 (offline swing); multiplayer not tested.** `WeaponPivot` + `Weapon_sword.png` on `hunter.tscn`; Tween arc ≤ `attack_interval`; unreliable `_rpc_play_swing` from `_perform_melee`; cosmetic only; `test_wp11_swing.py` |
+| 2026-11-28 | CP-26 / CP-27 / CP-30 follow-up (user feedback) | **Headless-tested in Godot 4.7.2.** `C` no longer centers the camera (`F` only); Upgrade hotkey = build key (`[W] Upgrade` Wall, `[C] Upgrade` Mine), `U` removed; Heal Tower upgrades only via picks `[1] Amount` / `[2] Frequency` (`BuildingDef.HealPath`, pulse model 6 HP / 1.0 s, +20 % per pick, host requires a pick); all sandbox / god-mode chrome in the **left** screen half (first right, then moved left on request) via shared `game/sandbox/sandbox_layout.gd`, top-left anchored (`test_sandbox_left_half.py`) |
 
 Older CP-01 … CP-07 rows without a date above were already present before this tracking file existed; the 2026-11-19 audit only recorded their status, not their original land date.
+
+**Known pre-existing test failures (fail identically on HEAD `777f192`, not caused by CP-25 … CP-31):** `lobby_and_selection_test` (5: runner spawn elevated base ×4, Runner team listing), `repair_skill_test` (unlocked shield shows its bar), `vision_test` (3 fog checks), `tools/test/test_cp23_seek_build.py` (regen 2.0 vs config 3.0), `tools/test/test_cleanup_dry.py` (`tests/multiplayer` still present).
 
 ---
 
@@ -133,7 +143,7 @@ Older CP-01 … CP-07 rows without a date above were already present before this
 | Right-click move marker (pop + fade; blue move / red attack) | Done | `src/fx/move_click_marker.gd` (local only) |
 | Shift-click move / attack-move chain (green + red, mixable) | Done | `MoveChainVisual`; chain path outranks in-range auto-attack |
 | Move-marker automated tests | Done | `tests/fx/move_click_marker_test.gd` |
-| Straight-line paths (no obstacles) | Partial | `navigation_paths.gd` stub; no walls yet |
+| Straight-line movement | Done | `NavigationPaths.to_point` returns the destination as a single waypoint |
 | Move-command automated tests | Done | `tests/navigation/move_command_test.gd` |
 
 **Doc owners:** `controls.README.md` §1.2 / §1.3 / §2 camera subset, `minimap.README.md` §2.3, `project_architecture.README.md` § navigation
@@ -205,7 +215,7 @@ Older CP-01 … CP-07 rows without a date above were already present before this
 | Stat values as colored final | Done | White at base, green above, red below (`StatIcons.format_value`) |
 | Health bar under stats + regen `+X` when not full | Done | Fill = current / max; regen label for units only; **no level caption** beside the bar (level is on the portrait badge — CP-19) |
 | Building kind rows in the same strip | Done | Tower / Wall / Mine rows via `_show_building` (CP-17); structure level on badge |
-| `C` always centers on local own unit (ignores foreign selection) | Done | `game/camera/match_camera.gd`, `controls.README.md` §1.4 |
+| `C` always centers on local own unit (ignores foreign selection) | Superseded (CP-26) | `F` now centers / follows (`game/camera/match_camera.gd`); `C` is Crystal Mine only |
 | Bottom-left minimap with current map asset | Done | `ui/hud/minimap/minimap.tscn` + frame StyleBox `.tres` |
 | Unit pixels at relative world positions | Done | Mapped via `Unit.MAP_BOUNDS` |
 | Viewer-relative pixel colors (own green; enemies red; allied runners blue) | Done | `Unit.minimap_marker_color` — Hunter sees Runners as red |
@@ -367,7 +377,7 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 | Replicated to clients | Done | `unit.tscn` MultiplayerSynchronizer paths `.:level`, `.:xp` (on-change) |
 | Hunter gains XP from applied melee damage | Done | `Unit.grant_xp(applied)` after crystals on `_perform_melee_on_unit` and `_perform_melee_on_building` (1 XP per damage point) |
 | Overflow level-ups | Done | `XpProgress.apply_gain` carries remainder into the next level(s); logs `XP` on level-up |
-| Level-up stat rewards | Open | Documented as deferred — no `StatModifier` on level-up yet |
+| Level-up stat rewards | Done | CP-21 — `HunterUpgradeProgression` + `HunterUpgradePanel` |
 | Runners do not earn XP | Done | `grant_xp` no-ops unless role is Hunter; `xp_fill_ratio()` always `1.0` for Runners |
 
 ### Selection-panel chrome
@@ -467,6 +477,93 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 
 ---
 
+## CP-25 … CP-31 — Feedback batch 2026-11-28
+
+**Verification:** first batch **run in Godot 4.7.2 headless** (full `--import`, then every `scripts/test/*.ps1` scene + new scenes; all new tests PASS). Not yet checked visually in the editor / a real multiplayer match. Owning WPs: WP-19 … WP-24, WP-11 in `working_packages.README.md`.
+
+**Independent review (2026-11-28):** no blockers, no multiplayer-authority bugs. Three issues found and fixed, then re-tested:
+
+- Destroy confirm could open in a **minimized** build panel and invisibly swallow all keys → minimize cancels it, D is a no-op while minimized, `_input` ignores keys while minimized or while a `LineEdit` / `TextEdit` has focus (`building_panel.gd`; new check in `building_panel_wp21_test`).
+- **Audio overlay** opened under the sandbox Tests panel / SandboxControls → overlay now lives on its own `CanvasLayer` 110, above the sandbox layer 100 (`settings_menu.gd`).
+
+### CP-25 — Grid pathfinding around structures (WP-19) — reverted
+
+The NavGrid implementation was removed because multiplayer units stopped moving. Movement now uses the straight-line implementation again.
+
+### CP-26 — HUD quick fixes (WP-20)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Gear dock offsets as constants + `DOCK_RESERVED_RIGHT` (−100) | Done | `ui/widgets/settings_menu/settings_menu.gd` |
+| Tests / Stats / SandboxControls clear of the gear (also collapsed); **all god-mode chrome in the left screen half** (column A: action bar + log + Tests; column B: Stats + SandboxControls; clear of HUD status, timer / minimap, lobby card) | Done | `game/sandbox/sandbox_layout.gd`, `sandbox_panel.gd`, `game/match/sandbox_controls.gd`; `tools/test/test_sandbox_left_half.py` (7/7) + headless rect check |
+| Audio overlay opens left of the gear, top-aligned, clamped | Done | `SettingsMenu._place_overlay` |
+| `F` tap = center, hold = follow; stops on release / text focus / death; `C` no longer centers (Crystal Mine hotkey only, user decision 2026-11-28) | Done | `game/camera/match_camera.gd` |
+| Tests + docs | Done | `tools/test/test_wp20_hud.py` (11/11); `ui_audio.README.md`, `controls.README.md` §1.4 / §1.6.1 / §2.1.2, root `README.md` |
+
+**Open:** Stats panel and SandboxControls can still overlap each other (pre-existing, both clear of the gear).
+
+### CP-27 — Build panel rework (WP-21)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| `HotkeyActionButton` (`[Hotkey] Name`, icon, detail, cost row, armed state) | Done | `ui/hud/widgets/hotkey_action_button.{gd,tscn}` |
+| Used for Wall / Tower / Mine / Heal Tower / Upgrade / Destroy / Yes / No / 4 picks; 2×2 build grid; no overflow | Done | `ui/hud/building_panel/building_panel.{gd,tscn}`; rect check in headless test |
+| Inline "Are you sure?" `[Y] Yes` / `[N] No`; `ConfirmationDialog` removed; A+LMB destroy stays instant | Done | `building_panel.gd` |
+| Tower picks 1–4 directly (no `T` arming); Upgrade hotkey = build key (`[W] Upgrade` Wall, `[C] Upgrade` Mine), no `U` | Done | `building_panel.gd` |
+| AI art prompts + texture slots with fallback | Done | `assets/sprites/buttons/ai/PROMPTS.md`; exported textures on the widget |
+| `is_armed()` + `"building_ui"` contract unchanged | Done | `building_panel.gd` |
+| Tests + docs | Done | `tests/hud/building_panel_wp21_test.*`, `tools/test/test_wp21_build_panel.py` (13/13), updated `test_hud_wp17.py` / `test_building_ui_polish.py`; `controls.README.md` §1.6, `construction.README.md` §2 / §6.1 |
+
+**Open:** AI images still to be generated; confirm row swallows all keys (incl. camera) like the old modal dialog.
+
+### CP-28 — Unified stat upgrade card (WP-22)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| `StatUpgradeCard` (icon, name, big `+X`, `(X – Y)`, cost / `Lv N` footer, color-only rarity, Legendary glow) | Done | `ui/hud/widgets/stat_upgrade_card.{gd,tscn}` |
+| Shared formatter `StatIcons.format_bonus` / `format_range`; old helpers as wrappers | Done | `src/stats/stat_icons.gd`, `hunter_upgrade_progression.gd`, `shop_catalog.gd` |
+| Level-up panel: 3 cards 200×260, no rarity text; RPC flow unchanged | Done | `ui/hud/hunter_upgrade_panel.{gd,tscn}`, `game/match/hud.tscn` (650×340) |
+| Shop buy cards with scaled cost + level; sell cards show real refund | Done | `ui/hud/item_shop_panel/item_shop_panel.{gd,tscn}` (820×700) |
+| UI kit preview | Done | `ui/widgets/ui_kit/ui_kit.tscn` |
+| Tests | Done | `tests/hud/stat_upgrade_card_test.*`, `tools/test/test_wp22_cards.py` (9/9), `test_hud_layout_overlap.py` (4/4) |
+
+### CP-29 — Defense fix + shop price scaling (WP-23)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Defense `raw * K / (K + max(def, 0))`, never 0; `K` configurable (100) | Done | `src/combat/damage.gd`, `src/combat/combat_config.{gd,tres}` |
+| Hunter melee vs structures routed through `CombatDamage` | Done | `resolve_melee_vs_structure` / `roll_lifesteal`; `unit.gd` `_perform_melee_on_building` |
+| Defense tooltip shows effective reduction | Done | `ui/hud/selection_panel/selection_panel.gd` |
+| Shop `level_of` / `cost_for` (`cost * 1.35^level`) / `refund_for`; host charges scaled cost | Done | `src/shop/shop_catalog.gd`; `unit.gd` `_server_shop_buy` / `_server_shop_sell` |
+| Tests + docs | Done | `melee_damage_test` (defense curve), `tower_projectile_test` (+100 def → 6 dmg), `stat_calculation_test` (cost curve, buy/sell neutral), `tools/test/test_wp23_balance.py` (11/11); `stats.README.md` §2.3, `economy.README.md` §4.1 |
+
+### CP-30 — Heal Tower (WP-24)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| `Kind.HEAL_TOWER` appended; pulse model `heal_amount` / `heal_interval` / `heal_radius` + per-pick bonuses; `HealPath { AMOUNT, FREQUENCY }` (append-only) | Done | `src/buildings/building_def.gd` |
+| Def + scene (cost 30 ×1.8, HP 300, 220 px, 6 HP every 1.0 s; level-ups raise HP / cost / build time only) | Done | `src/buildings/defs/heal_tower_def.tres`, `src/buildings/heal_tower.tscn` |
+| Host `_tick_heal` pulses → `Building.repair` on own finished damaged Walls; stacks; REGEN number per pulse | Done | `src/buildings/building.gd` |
+| Upgrades only via picks `[1] Amount` (+20 % heal) / `[2] Frequency` (+20 % pulse rate); host rejects upgrade without valid pick; replicated `heal_picks` | Done | `building.gd` (`upgrade_requires_pick` / `queue_upgrade_pick`), `construction_manager.gd` `_server_upgrade`, `building_panel.{gd,tscn}` `HealPickGrid` |
+| Construction / icons / build slot `[H]` / selection rows / last-known color | Done | `construction_manager.gd`, `building_icons.gd`, `building_panel.gd`, `selection_panel.gd`, `last_known_building_layer.gd` |
+| Tests + docs | Done | `tests/construction/heal_tower_test.*`, `scripts/test/heal_tower_test.ps1`, `tools/test/test_wp24_heal_tower.py` (11/11); `construction.README.md` §5.1, `economy.README.md` |
+
+**Open:** optional range ring not done; placeholder icon (gold tower set).
+
+### CP-31 — Hunter sword swing (WP-11)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| `WeaponPivot` + `Sword` (`Weapon_sword.png`) on Hunter | Done | `src/units/hunter/hunter.tscn`, `src/units/hunter/hunter_weapon.gd` |
+| Tween arc aimed at target, duration `min(0.2, attack_interval)` | Done | `hunter_weapon.gd` |
+| Host plays locally + unreliable `_rpc_play_swing` to connected peers; units without weapon skip | Done | `unit.gd` `_perform_melee` / `_broadcast_swing` |
+| Damage timing / authority unchanged | Done | swing call only, no combat changes |
+| Tests + docs | Done | `tools/test/test_wp11_swing.py` (9/9); `gameplay.README.md` §5.1 |
+
+**Open:** no sprite flip when aiming left; not tested with real connected peers; optional impact flash not done.
+
+---
+
 ## CP-06 — Sandbox, bots, tests
 
 | Item | Status | Evidence |
@@ -551,4 +648,4 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 
 Per `docs/instructions.README.md` Definition of Done, the **session + multiplayer technical skeleton is largely complete**. Basic melee combat, attack-move, shift-click move/attack chains, hunter-bot hunting, elimination/observer, free camera (edge-scroll + MMB drag), editor-previewable HUD shells (CP-13), and persistent UI/audio settings are also in.
 
-Still open in `working_packages.README.md`: Hunter shop passive income, Runner shop catalog, fog of war (minimap FoW), cursors, SelectionPanel context-action buttons. Grid building foundation is CP-11; UI/audio/settings presentation is CP-12; editor-preview scenes are CP-13; attack/chain UX is CP-14; match-integrated construction + Crystal economy is CP-15; crystal rebalance / tower projectiles / wall shield / repair is CP-16 (editor pass open); HUD overhaul (HudMode, building selection, Runner A-destroy) is CP-17 (editor pass open); Hunter structure melee polish + floating numbers is CP-18 (editor pass open); Hunter XP + portrait XP ring is CP-19; HUD / combat presentation polish is CP-20; Hunter Seek + Runner build hotkeys / multi-select / one-mine limit is CP-23 (editor pass open); map scale + central Item Shop buy/sell is CP-24 (editor pass open).
+Still open in `working_packages.README.md`: Hunter shop passive income, Runner shop catalog, minimap structure icons, cursors, SelectionPanel context-action buttons, deeper sandbox tools, CI/export, remaining WP-12 combat-resume DRY. FoW core is WP-05 (editor run still open). Grid building foundation is CP-11; UI/audio/settings presentation is CP-12; editor-preview scenes are CP-13; attack/chain UX is CP-14; match-integrated construction + Crystal economy is CP-15; crystal rebalance / tower projectiles / wall shield / repair is CP-16 (editor pass open); HUD overhaul is CP-17 (editor pass open); Hunter structure melee + floating numbers is CP-18 (editor pass open); Hunter XP + portrait XP ring is CP-19; level-up rewards CP-21; Seek + build hotkeys CP-23; map scale + Item Shop CP-24; safe leftover/DRY cleanup landed (this pass).

@@ -32,7 +32,7 @@ Use this file together with `checkpoints.README.md` to compare open topics again
 - [x] Acquisition range vs attack range (melee)
 - [x] Minimal melee attack path (instant swing, no hitbox scene yet)
 - [x] Crit / lifesteal / defense hooks in `CombatDamage` (role defaults currently 0 for clear fights)
-- [x] Health regeneration tick (role defaults currently 0)
+- [x] Health regeneration tick (Hunter has non-zero regen + damage delay; Runner still 0)
 - [x] Runner / Hunter elimination when health ≤ 0
 - [x] Dead Runners become observers (free camera + HUD)
 - [x] Enter `Phase.ENDED` and resolve win / loss
@@ -46,8 +46,7 @@ Use this file together with `checkpoints.README.md` to compare open topics again
 
 - [ ] Hitbox / hurtbox scenes for wind-up / projectile contact
 - [ ] Ranged / magic attack execution paths
-- [ ] Structure health (needs WP-02 buildings)
-- [ ] Tune non-zero crit / lifesteal / regen / defense for playtests
+- [ ] Tune non-zero crit / lifesteal / defense for playtests (Hunter regen already non-zero)
 
 ### Depends on
 
@@ -81,7 +80,7 @@ Use this file together with `checkpoints.README.md` to compare open topics again
 
 ### Open
 
-- [ ] Navigation path recalculation when walls appear / disappear (still straight-line paths — pre-existing CP-04 limitation, more visible now that Walls exist)
+- [ ] Navigation path recalculation when walls appear / disappear (WP-19) — reverted; straight-line movement remains the pre-existing limitation
 
 ### Depends on
 
@@ -134,7 +133,7 @@ Use this file together with `checkpoints.README.md` to compare open topics again
 - [x] Edge-scrolling camera (normalized diagonals)
 - [x] Edge-scroll exports tuned (`camera_speed` 1600, `edge_margin` 48)
 - [x] Middle-mouse camera drag pan
-- [x] `C` centers camera on controlled character (while alive)
+- [x] `C` centers camera on controlled character (while alive) — superseded: `F` since CP-26, `C` no longer moves the camera
 - [x] Observer keeps free camera after death
 - [x] Camera overscroll padding (`bound_padding`, zoom-aware) so map corners stay inset
 - [x] No edge-scroll while cursor is over blocking UI; no auto-recenter on eliminations
@@ -144,7 +143,7 @@ Use this file together with `checkpoints.README.md` to compare open topics again
 - [x] Selectable vs controllable: only own control group accepts move/attack commands
 - [x] Selection system in `src/selection/` (state + circles)
 - [x] Selection Panel HUD: fixed-size strip, combat stats grid, health bar + regen (context actions later)
-- [x] `C` always centers on own unit regardless of selection
+- [x] `C` always centers on own unit regardless of selection — superseded by `F` (CP-26)
 - [x] Persistent settings dock + Music/SFX buses + playlist (CP-12)
 - [x] Blue move / red attack click markers; green/red shift-click chain visuals
 
@@ -235,19 +234,20 @@ Use this file together with `checkpoints.README.md` to compare open topics again
 
 ### Done
 
-- [x] `src/` folders landed with features: `components/health`, `buildings`, `combat`, `construction`, `selection` (+ `fx`, `logging`, `navigation`, `stats`, `units`, `match`)
-- [x] HUD folders under `ui/hud/`: `selection_panel`, `minimap`, `health_bar`
+- [x] `src/` folders landed with features: `components/health`, `buildings`, `combat`, `construction`, `selection` (+ `fx`, `logging`, `navigation`, `stats`, `units`, `match`, `economy`, `vision`, `shop`, `skills`, `progression`)
+- [x] HUD folders under `ui/hud/`: `selection_panel`, `minimap`, `health_bar`, `resource_bar`, `building_panel`, `item_shop_panel`
 - [x] Dedicated camera module: `game/camera/match_camera.gd`
 - [x] GodotSteam / unused Steam paths removed (ENet-only)
+- [x] Empty legacy shells removed (`addons/`, root `components/`, `common/`, `data/`, `entities/`, `game/player/`, `game/arena/`, empty test shells)
+- [x] Unused WASD / attack input map leftovers removed
 
 ### Open
 
-- [ ] Create remaining `src/` folders as features land: `economy`, `inventory`, `items`, `vision`
-- [ ] HUD folders still missing: `resources`, `stats` (if needed beyond selection panel)
+- [ ] Create remaining `src/` folders as features land: `inventory`, `items`
+- [ ] HUD folders still missing: `stats` (if needed beyond selection panel)
 - [ ] Real `game/arena/` (optional split from current match/maps layout)
-- [ ] Remove or document empty legacy shells (`components/`, `common/`, `data/`, `entities/`, `game/player/`) if any remain
-- [ ] Drop unused WASD / attack input map leftovers if mouse-only controls stay the standard
 - [ ] Keep scenes + primary scripts co-located per feature (ongoing)
+- [ ] Optional later: prune large orphan asset packs (colored building sets, unused tile pipelines)
 
 ---
 
@@ -327,10 +327,10 @@ Combat and regen feedback as rising world-space numbers that spawn near the enti
 
 ### Open
 
-- [ ] Hunter weapon (or swing) visual attached to the Hunter unit
-- [ ] Play a short attack animation when a melee swing connects (or when the swing starts — pick one and document it)
-- [ ] Animation does not change damage timing / server authority (cosmetic only unless later synced)
-- [ ] Placeholder art OK; keep sprite / AnimationPlayer (or AnimatedSprite) co-located with Hunter scene
+- [x] Hunter weapon (or swing) visual attached to the Hunter unit
+- [x] Play a short attack animation when a melee swing connects — chosen: when the swing starts (CP-31, `gameplay.README.md` §5.1)
+- [x] Animation does not change damage timing / server authority (cosmetic only unless later synced)
+- [x] Placeholder art OK; keep sprite / AnimationPlayer (or AnimatedSprite) co-located with Hunter scene
 - [ ] Optional: subtle impact FX on the target when the hit lands
 
 ### Depends on
@@ -345,11 +345,15 @@ Combat and regen feedback as rising world-space numbers that spawn near the enti
 
 Audit and refactor duplicated code so the game **behaves identically** after cleanup.
 
+### Done (safe pass — Option A)
+
+- [x] Inventory of high-value redundant paths (selection lookup, minimap issue wrappers, local unit scan, HUD `_process`)
+- [x] Extract `SelectionQueries` for manager / controllable / peer unit / issue_* helpers
+- [x] Route minimap + armed A-click + HUD panels through `SelectionQueries` (behavior-identical)
+- [x] Tighten idle `_process` (shop gated; seek/upgrade role early-out; icon fallback caches)
+
 ### Open
 
-- [ ] Inventory of redundant paths (duplicated clamp / marker host / selection lookup / multiplayer-ready guards / command issue helpers)
-- [ ] Extract shared helpers only where call sites stay behavior-identical
-- [ ] Deduplicate minimap vs world command issuance (move / chain / attack-move) behind one unit API where safe
 - [ ] Review combat tick / chain resume / attack-move resume for repeated “resume path” patterns
 - [ ] Review sandbox / GameLog / scene transition reset paths for duplicated lobby reset logic
 - [ ] No intentional gameplay changes; verify with existing headless tests + manual smoke (move, attack, chain, minimap, reset)
@@ -406,9 +410,12 @@ Per-player experience and leveling with selection-panel feedback.
 - [x] Sandbox **XP +50** button (Hunter only)
 - [x] Docs + offline `tools/test/test_wp14_xp.py`
 
+### Done (see CP-21)
+
+- [x] Level-up applies agreed rewards (`HunterUpgradeProgression` → `StatModifier`)
+
 ### Still open
 
-- [ ] Level-up applies agreed rewards (document first: e.g. stat bumps via `StatModifier`, or none until tuned)
 - [ ] Match / editor verification in Godot
 
 ### Depends on
@@ -686,6 +693,238 @@ Everything needed is in this section plus the files it names. Floating-number ch
 
 ---
 
+## Feedback batch 2026-11-28 — WP-19 … WP-24 (+ WP-11 refresh)
+
+Playtest feedback collected on 2026-11-28, split into packages. Each package names the **checkpoint (CP) it lands as** and the **acceptance checks** that must be written into `checkpoints.README.md` when it lands (changelog row + evidence table, same format as CP-16 … CP-24).
+
+**Environment update (2026-11-28): Godot 4.7.2 IS installed** (`Godot_v4.7.2-stable_win64_console.exe`). This batch was verified with a full `--import` plus every headless test scene (all new tests PASS); `[x]` = implemented + headless-tested, not yet checked visually in the editor or a real multiplayer match. The "Godot is not installed" notes in WP-16 / WP-17 are outdated. Hard invariants from WP-16 (§ "How to pick this package up") apply to every package below.
+
+| WP | Topic | Prio | Lands as |
+| --- | --- | --- | --- |
+| WP-19 | Grid pathfinding around structures | P0 | Reverted |
+| WP-20 | HUD quick fixes: Tests vs Settings, audio popup side, `F` center / follow | P1 | CP-26 |
+| WP-21 | Build panel rework: `[Hotkey] Name` buttons, inline destroy confirm, direct tower picks, AI button art | P1 | CP-27 |
+| WP-22 | Unified `StatUpgradeCard` (level-up + shop) | P1 | CP-28 |
+| WP-23 | Defense formula fix + shop price scaling / stat levels | P0 | CP-29 |
+| WP-24 | Heal Tower (heals own Walls) | P1 | CP-30 |
+| WP-11 | Hunter sword attack animation (existing package, refreshed below) | P1 | CP-31 |
+
+Suggested order: **WP-23** (balance bug, small) → **WP-20** (small, isolated) → **WP-19** → **WP-21** → **WP-22** (needs WP-23 data for shop levels) → **WP-24** (uses the 4th build slot from WP-21) → **WP-11**.
+
+---
+
+## WP-19 — Grid pathfinding around structures (P0) — reverted
+
+NavGrid grid pathfinding was removed after it caused multiplayer movement failures. `NavigationPaths.to_point(from, to)` again returns a single straight-line waypoint. No NavGrid implementation or tests remain.
+
+---
+
+## WP-20 — HUD quick fixes: Tests panel, audio popup, `F` camera (P1)
+
+**Owning docs:** `ui_audio.README.md`, `controls.README.md` §2, `project_architecture.README.md` §8 (sandbox)
+
+### A — Sandbox Tests panel overlaps the Settings gear
+
+Gear dock: top-right, offsets L −88 / T 12 / R −16 / B 92 (`ui/widgets/settings_menu/settings_menu.gd` `_dock_top_right`). Sandbox Tests panel: `PRESET_TOP_RIGHT` L −250 / T 12 / R −16 / B 150 on `CanvasLayer` 100 (`game/sandbox/sandbox_panel.gd` `_build_tests_panel`) — fully covers the gear and swallows its clicks. `SandboxControls` (`game/match/sandbox_controls.gd`) can sit at the same place when the Tests panel is absent.
+
+- [x] Move Tests / Stats / `SandboxControls` right edge to `-(88 + 12)` (left of the gear) **or** push their top below the gear (`top ≥ 104`); pick one and use a shared constant (e.g. `SettingsMenu.DOCK_RESERVED_RECT`) so the panels never re-overlap
+- [x] Collapsed state (`COLLAPSED_HEIGHT` 48, `G`) must also stay clear of the gear
+- [x] Update `ui_audio.README.md` sandbox chrome layout + root `README.md` runtime table
+
+### B — Audio settings open to the left of the gear
+
+`SettingsMenu._place_overlay` currently puts the overlay **under** the gear, right-aligned to the screen.
+
+- [x] Overlay anchored to the gear's left edge: `x = btn_rect.position.x - overlay_size.x - 8`, `y = btn_rect.position.y` (top-aligned with the gear); clamp into the screen
+- [x] Outside-click close (`_input`) unchanged
+- [x] Doc line in `ui_audio.README.md`
+
+### C — `F`: center on own character, hold = follow
+
+Today only `C` snaps (`game/camera/match_camera.gd` `_unhandled_input` → `_snap_to_local_unit`), and `C` is context-sensitive (Crystal Mine hotkey in build mode). `F` is unused anywhere.
+
+- [x] `F` press → `_snap_to_local_unit()` (same as `C`)
+- [x] `F` held → follow: every `_process` while `Input.is_physical_key_pressed(KEY_F)` re-centers on `_local_unit()` (smooth or hard lock); edge scroll / MMB drag paused while following; release → free camera stays where it is
+- [x] Dead / observer: `F` does nothing (same as `C`)
+- [x] Not while typing in a `LineEdit` (future chat, WP-10)
+- [x] Docs: `controls.README.md` §1.4 / §2, root `README.md` camera line
+
+### Checkpoint on landing → CP-26
+
+Tests / Stats / SandboxControls clear of gear · audio overlay left of gear · `F` tap center + hold follow · docs updated · `tools/test/test_wp20_hud.py` (offsets, key wiring).
+
+### Open decisions
+
+- [x] Keep `C` as camera key next to `F`, or make `C` Mine-only? **Decided 2026-11-28: `C` is Mine-only, `F` is the only center / follow key.**
+
+---
+
+## WP-21 — Build panel rework: `[Hotkey] Name` layout, inline destroy confirm, direct tower picks (P1)
+
+**Owning docs:** `construction.README.md` §2–§3, `controls.README.md` §1.6, `ui_audio.README.md`
+
+Current state (working tree, `ui/hud/building_panel/building_panel.{gd,tscn}`): build options are icon buttons captioned `"Wall [W]"` with a separate cost row; Upgrade `"Upgrade [W]\n+X HP"`; tower picks `"+10% Dmg [1]"`; Destroy `"Destroy [D]"` opens a floating `ConfirmationDialog` (`_ensure_destroy_dialog`). Tower pick **buttons** are already clickable once a tower is selected, but the **number keys 1–4 only work after pressing `T`/`U`** (`_tower_upgrade_hotkey_pending`), with no visual cue.
+
+### A — Uniform action buttons
+
+- [x] One reusable button scene `ui/hud/widgets/hotkey_action_button.tscn` (`HotkeyActionButton`): left badge `[W]` (hotkey), then name, optional icon + cost row underneath; states normal / hover / disabled / armed
+- [x] Used for **Wall, Tower, Mine, Upgrade, Destroy, Yes, No** (and the 4 tower picks) — caption format `[Hotkey] Name`, e.g. `[W] Wall`, `[T] Tower`, `[C] Mine`, `[U] Upgrade`, `[D] Destroy`, `[Y] Yes`, `[N] No`
+- [x] Build grid 2×2: Wall · Tower / Mine · (free slot for Heal Tower, WP-24)
+- [x] Fixes the WP-16 open decision "build-button row overflows horizontally"
+- [x] `BuildingPanel.is_armed()` + `"building_ui"` group contract unchanged
+
+### B — AI-generated button art
+
+- [x] Write image prompts (one per button kind + shared frame) into `assets/sprites/buttons/ai/PROMPTS.md`: consistent style, size (e.g. 256×96 frame, 128×128 icons), transparent background, crystal / lava palette matching `crystal_assets_128`
+- [ ] Generate externally, drop PNGs into `assets/sprites/buttons/ai/`; until then `HotkeyActionButton` falls back to existing `BuildingIcons` / `StatIcons` + `ui/styles/button_*_style.tres`
+- [x] Wire textures via exported `Texture2D` on the widget (no code change needed when art arrives)
+
+### C — Inline destroy confirmation
+
+- [x] `[D] Destroy` (button or key) swaps the footer to an inline row: **"Are you sure?"** + `[Y] Yes` / `[N] No`
+- [x] `Y` / Enter confirms → `ConstructionManager.request_destroy` for all `_managed_buildings`; `N` / Esc / selection change / mode change cancels
+- [x] Remove `ConfirmationDialog` (`_ensure_destroy_dialog`, `_destroy_dialog_open` guard) — other hotkeys stay blocked while the inline confirm is shown
+- [x] Runner `A`+LMB destroy path (`HudMode.can_runner_a_destroy`) — decide: keep instant, or route through the same confirm (see Open decisions)
+
+### D — Tower upgrades usable as soon as a tower is selected
+
+- [x] Number keys `1`–`4` act directly in `BUILDING_MANAGE` with a tower selected (drop the `_tower_upgrade_hotkey_pending` gate); `T`/`U` become no-ops or just focus the pick grid
+- [x] Pick buttons show their hotkey via `HotkeyActionButton` (`[1] Damage`, `[2] Speed`, `[3] Crit`, `[4] Range`) and the cost row
+- [x] Works for group-selected towers (mass pick, existing `_on_pick_pressed` loop)
+
+### Checkpoint on landing → CP-27
+
+`HotkeyActionButton` used for all panel actions · inline Yes/No destroy confirm (dialog removed) · 1–4 picks without `T` · prompts file + art slots · docs (`construction.README.md`, `controls.README.md` hotkey table) · `tools/test/test_wp21_build_panel.py`.
+
+### Open decisions
+
+- [ ] `A`+LMB destroy: instant (today) vs same Yes/No confirm. Default: keep instant (it is already a deliberate two-step input).
+
+---
+
+## WP-22 — Unified stat upgrade card: level-up rework + shop (P1)
+
+**Owning docs:** `stats.README.md` §1.3.1 (level-up rewards), `economy.README.md` §4 (shop), `ui_audio.README.md`
+
+Today two separate ad-hoc card builds:
+- Level-up: `ui/hud/hunter_upgrade_panel.{gd,tscn}` — three `Button`s 128×150, font 12, one text blob `"<Rarity>\n\n+X Stat\n\nRange: a–b"`, rarity-tinted `StyleBoxFlat` (`_apply_rarity_style`)
+- Shop: `ui/hud/item_shop_panel/item_shop_panel.gd` `_make_buy_card` — `Button` 150×118, `"+X Stat\nN Crystals"`
+
+### Open
+
+- [x] `ui/hud/widgets/stat_upgrade_card.{tscn,gd}` (`StatUpgradeCard`): inputs `stat`, `value`, `is_percent`, optional `range: Vector2`, optional `accent_color`, optional `cost` + `affordable`, optional `level`; emits `pressed`
+- [x] Layout (top → bottom): stat icon (large, `StatIcons.icon`) · stat name (`StatIcons.display_name`) · **big** bonus line `+X` (e.g. `+12 Defense`, `+8 %`) · range in brackets below `(X – Y)` · footer slot (cost or level)
+- [x] Single formatting helper for both callers (merge the two `format_bonus` variants in `HunterUpgradeProgression` / `ShopCatalog` into e.g. `StatIcons.format_bonus(stat, value, is_percent)`)
+- [x] Level-up panel: cards **noticeably larger** (target ~200×260, font ≥ 16), **no rarity text** — rarity shown only by border / background color (`RARITY_COLORS`), optional subtle glow for Legendary
+- [x] Level-up: range shown as `(min – max)` under the bonus (`HunterUpgradeProgression.format_range`)
+- [x] Shop buy cards use the same widget: footer = cost (green / red by affordability) + **current level** of that stat item (`Lv 3`, from WP-23)
+- [x] Panel sizes in `hunter_upgrade_panel.tscn` / `item_shop_panel.tscn` grown to fit; no overlap with BuildingPanel / minimap
+- [x] Add the card to `ui/widgets/ui_kit/ui_kit.tscn`
+- [x] `tools/test/test_wp22_cards.py` (widget exists, both panels instance it, no rarity name in card text)
+
+### Checkpoint on landing → CP-28
+
+`StatUpgradeCard` shared by level-up + shop · larger color-only rarity cards · `+X Stat` emphasized · `(X – Y)` range line · shop shows level + cost · docs.
+
+### Depends on
+
+- WP-23 (shop level / scaled price data) for the shop footer
+
+---
+
+## WP-23 — Defense formula fix + shop price scaling (P0)
+
+**Owning docs:** `stats.README.md` (defense), `economy.README.md` §4 (shop)
+
+### A — Defense is broken
+
+`CombatDamage._resolve` (`src/combat/damage.gd:28-29`): `damage = max(0, raw - defense * 0.25)` — flat subtraction. At 100 defense every hit loses 25; Tower shots deal 12 (`tower_def.tres`), so the Hunter is **immune from ~48 defense on**. Defense sources stack uncapped: shop `+4` per buy (`ShopCatalog`), level-up `2–5 × rarity` (up to 17.5).
+
+- [x] Replace with diminishing returns: `damage = raw * K / (K + defense)` with `K` configurable (default `100` → 100 def = −50 %, 300 def = −75 %, never 0)
+- [x] Put `K` (`defense_constant`) in a resource (e.g. `src/combat/combat_config.tres` or `StatBlock`-adjacent config), not hard-coded
+- [x] Negative defense (if ever possible) → clamp to 0 or amplify — document the choice
+- [x] Route Hunter melee vs structures through `CombatDamage` (closes WP-16 open decision "bypasses CombatDamage") — structures keep defense 0 for now
+- [x] Selection panel tooltip / stat display: show effective reduction `%` next to defense
+- [x] Update `tests/combat/melee_damage_test.gd` / `tower_projectile_test.gd` expectations; `docs/stats.README.md` defense formula row
+
+### B — Shop stats get more expensive + show level
+
+`ShopCatalog.ITEMS` has fixed costs 35–50; `Unit._server_shop_buy` always charges `entry.cost`; level = only derivable by counting ids in `Unit.shop_inventory`.
+
+- [x] `ShopCatalog.level_of(inventory, id)` = count of that id; `ShopCatalog.cost_for(entry, level)` = `round(cost * cost_growth^level)` with `cost_growth` configurable per item (default `1.35`)
+- [x] `_server_shop_buy` validates + charges the scaled cost (host-authoritative); client UI only displays it
+- [x] Sell refunds the price paid for the **last** level (so buy → sell is still neutral)
+- [x] Expose current level + next cost to the panel (feeds WP-22 footer)
+- [x] Tests: cost curve + buy/sell neutrality (`tools/test/test_wp23_balance.py`, headless shop test if feasible)
+- [x] `docs/economy.README.md` §4 cost table
+
+### Checkpoint on landing → CP-29
+
+Diminishing-returns defense with configurable `K` · structure melee through `CombatDamage` · scaled shop prices + per-item level + matching refund · tests + docs.
+
+### Open decisions
+
+- [ ] Formula / `K` value (default `raw * 100 / (100 + def)`); alternative: flat with minimum 20 % damage
+- [ ] `cost_growth` per item (default 1.35) — confirm in playtest
+
+---
+
+## WP-24 — Heal Tower (heals own Walls) (P1)
+
+**Owning docs:** `construction.README.md`, `building.README.md`, `economy.README.md` (cost)
+
+### Open
+
+- [x] Append `BuildingDef.Kind.HEAL_TOWER` (append only — stored kind ints in `.tres` / `vision_knowledge.gd` must stay valid)
+- [x] New `BuildingDef` fields: `heal_radius`, `heal_per_second`, `heal_growth` (per level); new def `src/buildings/defs/heal_tower_def.tres` (2×2, placeholder cost / HP, ×1.8 cost growth like the others)
+- [x] Scene `src/buildings/heal_tower.tscn` (instance of `building.tscn`, like `tower.tscn`)
+- [x] `Building._tick_active` new arm `_tick_heal`: host-only, every tick heal own **finished Walls** within `heal_radius` via existing `Building.repair(amount)` (HP only, not shield; skips `UNDER_CONSTRUCTION`; respects `is_damaged()`)
+- [x] Optional cosmetic: green beam / pulse + `FloatingNumber.Kind.REGEN` on healed walls (local-only, batched ≥ 1)
+- [x] `ConstructionManager`: `HEAL_TOWER_SCENE` / `_DEF` preloads, `scene_for` / `def_for` branches
+- [x] `BuildingIcons`: texture key + `key_for_kind` branch (placeholder: tinted tower until AI art from WP-21 B)
+- [x] `BuildingPanel`: 4th build slot (`[H] Heal Tower`), all kind matches (`_build_key_for_kind`, stat rows, upgrade caption); upgrades are plain level-ups (no picks)
+- [x] `SelectionPanel._show_building` / `_bind_building_stat_values`: heal/s + radius rows
+- [x] `last_known_building_layer.gd`: kind color
+- [ ] Range indicator ring while selected / placing (optional)
+- [x] Headless `tests/construction/heal_tower_test.gd`: heals damaged own wall in range, ignores foreign / out-of-range / shield / under-construction
+- [x] Docs: `construction.README.md` new structure section, `economy.README.md` cost row
+
+### Checkpoint on landing → CP-30
+
+Heal Tower kind + def + scene · host `_tick_heal` via `Building.repair` · build slot `[H]` · selection rows · tests + docs.
+
+### Open decisions
+
+- [ ] Targets: own Walls only (default, as requested) vs all own structures vs whole Runner team
+- [ ] Stacking: several Heal Towers on one wall — stack (default) or strongest only
+- [ ] Hotkey `H` (default) — check no conflict
+
+---
+
+### Follow-up 2026-11-28 (user feedback after first landing)
+
+- [x] `C` no longer centers the camera — `F` is the only center / follow key (CP-26)
+- [x] Upgrade hotkey = build key: `[W] Upgrade` for Walls, `[C] Upgrade` for Crystal Mines; `U` removed (CP-27)
+- [x] Heal Tower upgrades only heal **amount** or **frequency** (`[1] Amount` / `[2] Frequency`, `BuildingDef.HealPath`, +20 % per pick; level-up itself only raises HP / cost / build time) (CP-30)
+- [x] All god-mode / sandbox UI in the **left** screen half (`game/sandbox/sandbox_layout.gd`, top-left anchored; briefly right, moved left on request) (CP-26)
+- [ ] Layout relies on `canvas_items` / `keep` stretch (logical 1920×1080)
+
+---
+
+## WP-11 refresh (2026-11-28) — Hunter sword attack animation
+
+Concrete findings for the existing **WP-11** checklist above:
+
+- `assets/sprites/items/melee/Weapon_sword.png` (200×100) exists and is unused — use it as the sword sprite
+- `unit.tscn` / `hunter.tscn` have no `AnimationPlayer` / weapon node; melee resolves host-only in `Unit._perform_melee` → `_perform_melee_on_unit` / `_perform_melee_on_building`; clients only see floating numbers via `_rpc_floating_number`
+- [x] Add `Weapon` (`Sprite2D` pivot at the grip) + `AnimationPlayer` with a `swing` arc (~0.2 s) to `hunter.tscn`
+- [x] Unreliable `_rpc_swing(target_pos)` broadcast from `_perform_melee` (or piggy-back on the floating-number RPC) → every peer plays `swing` aimed at the target; cosmetic only, no change to damage timing
+- [x] Swing duration scales with `attack_interval` (never longer than the cooldown)
+- [ ] Optional: small impact flash on the target
+- [x] **Checkpoint on landing → CP-31:** weapon node + swing anim + RPC · `tools/test/test_wp11_swing.py` · docs (`gameplay.README.md` presentation note)
+
+---
+
 ## Suggested next milestones
 
 Compare against `checkpoints.README.md` (first milestone = session skeleton ≈ done).
@@ -722,6 +961,15 @@ Milestone D — Fog and map awareness
   WP-05 Vision doc + FoW + last-known structures + fogged minimap ✅ (headless `vision_test` written, not yet run);
          configurable minimap structure icons still open; sandbox FoW toggle is WP-06
          live minimap + command clicks ✅ (CP-10 / CP-14)
+
+Milestone F — Feedback batch 2026-11-28 (see section above)
+  WP-23 defense formula + shop price scaling        → CP-29 ✅
+  WP-20 Tests/Settings overlap, audio popup, F cam  → CP-26 ✅
+  WP-19 grid pathfinding around structures          → reverted
+  WP-21 build panel [Hotkey] Name + inline confirm  → CP-27 ✅
+  WP-22 unified StatUpgradeCard (level-up + shop)   → CP-28 ✅
+  WP-24 Heal Tower                                  → CP-30 ✅
+  WP-11 Hunter sword swing                          → CP-31 ✅
 
 Milestone E — Hardening
   WP-06 Sandbox basics / reset / log / hunter bot ✅; deeper tools still open

@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://buikitpreview01"]
+[gd_scene load_steps=11 format=3 uid="uid://buikitpreview01"]
 
 [ext_resource type="StyleBoxFlat" path="res://ui/styles/card_panel_style.tres" id="1_card"]
 [ext_resource type="StyleBoxFlat" path="res://ui/styles/button_accent_style.tres" id="2_accent"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://ui/hud/minimap/minimap.tscn" id="7_map"]
 [ext_resource type="PackedScene" path="res://ui/hud/building_panel/building_panel.tscn" id="8_build"]
 [ext_resource type="PackedScene" path="res://ui/hud/widgets/stat_icon_row.tscn" id="9_stat"]
+[ext_resource type="PackedScene" path="res://ui/hud/widgets/stat_upgrade_card.tscn" id="10_card"]
 
 [node name="UiKit" type="Control"]
 layout_mode = 3
@@ -108,6 +109,14 @@ layout_mode = 2
 
 [node name="StatIconRow" parent="Margin/Scroll/Content" instance=ExtResource("9_stat")]
 layout_mode = 2
+
+[node name="StatUpgradeCard" parent="Margin/Scroll/Content" instance=ExtResource("10_card")]
+layout_mode = 2
+size_flags_horizontal = 0
+preview_stat = 2
+preview_value = 12.0
+preview_range = Vector2(7, 17.5)
+preview_accent = Color(0.694118, 0.419608, 0.917647, 1)
 
 [node name="BuildingPanel" parent="Margin/Scroll/Content" instance=ExtResource("8_build")]
 custom_minimum_size = Vector2(420, 600)

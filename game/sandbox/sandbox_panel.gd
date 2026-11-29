@@ -2,20 +2,22 @@ extends Node
 ## Debug panel for local multiplayer and the dedicated-server browser host.
 ## Hidden for bots, headless runs, and non-host browser clients.
 ##
-## Layout: the action bar and, stacked directly below it, the status + game log panel sit
-## top-left (a minimized bar pulls the log up); native tests top-right. Match HUD corners
-## stay free — minimap BL, selection BC, building BR (WP-17). Every panel has a Minimize
-## button, and `G` (god mode) minimizes / expands all of them at once.
+## Layout: the panels are added into the slots of game/sandbox/sandbox_layout.tscn (see
+## game/sandbox/sandbox_layout.gd), one column flush with the left screen edge by default:
+## SandboxControls (sandbox match only), the action bar with the game log under it, Stats,
+## Tests. Move the slots in that scene to rearrange them by hand. Every panel has a Minimize
+## button, and `G` (god mode) minimizes / expands all of them at once; a minimized panel pulls
+## the ones below it up.
 
+const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
 const RUNNER_ICON := preload("res://assets/sprites/units/Player_1.png")
 const HUNTER_ICON := preload("res://assets/sprites/units/Enemy_1.png")
 
 ## Height of a minimized panel: just its header row plus the panel margins.
 const COLLAPSED_HEIGHT := 48.0
-## Expanded size of the action bar / log panel inside the top-left stack.
-## Keep the log compact so it does not collide with the bottom HUD strip.
-const ACTION_BAR_WIDTH := 640.0
-const LOG_PANEL_SIZE := Vector2(360.0, 220.0)
+## Expanded size of the action bar / log panel inside the center-column stack.
+const ACTION_BAR_WIDTH := SandboxLayout.COLUMN_WIDTH
+const LOG_PANEL_SIZE := Vector2(SandboxLayout.COLUMN_WIDTH, 220.0)
 
 var _status: Label
 var _state: Label
@@ -25,6 +27,7 @@ var _log_scroll: ScrollContainer
 var _bin_edit: LineEdit
 var _headless: CheckBox
 var _root: Control
+var _layout: Control
 var _runner_button: Button
 var _hunter_button: Button
 var _continue_button: Button
@@ -64,19 +67,23 @@ func _ready() -> void:
 	layer.add_child(root)
 	_root = root
 
-	## Top-left stack: the log lives right under the action bar and follows it when it folds.
+	## Hand-editable slot positions (game/sandbox/sandbox_layout.tscn). SandboxControls joins the
+	## same layout through the group, so the whole god-mode chrome shares one column.
+	_layout = SandboxLayout.instantiate()
+	_layout.add_to_group(SandboxLayout.GROUP)
+	root.add_child(_layout)
+
+	## Stack slot: the log lives right under the action bar and follows it when it folds.
 	var stack := VBoxContainer.new()
-	stack.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	stack.offset_left = 16.0
-	stack.offset_top = 12.0
-	stack.add_theme_constant_override("separation", 8)
+	stack.name = "SandboxStack"
+	stack.add_theme_constant_override("separation", int(SandboxLayout.STACK_SEPARATION))
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(stack)
+	SandboxLayout.place(stack, _layout, SandboxLayout.Slot.STACK)
 
 	_build_action_bar(stack)
 	if not _is_web_client:
-		_build_tests_panel(root)
-	_build_stats_panel(root)
+		_build_tests_panel()
+	_build_stats_panel()
 	_build_status_panel(stack)
 	_log_listener = _on_game_log_line
 	GameLog.add_listener(_log_listener)
@@ -110,6 +117,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build_action_bar(stack: Control) -> void:
 	var bar := PanelContainer.new()
+	bar.name = "SandboxActionBar"
 	bar.custom_minimum_size = Vector2(ACTION_BAR_WIDTH, 0.0)
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -129,24 +137,29 @@ func _build_action_bar(stack: Control) -> void:
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", Color(0.98, 0.9, 0.45))
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
-
-	if not _is_web_client:
-		_add_text_button(top, "Host", _host)
-	_runner_button = _add_icon_button(top, "Runner", RUNNER_ICON, _add_runner)
-	_hunter_button = _add_icon_button(top, "Hunter", HUNTER_ICON, _add_hunter)
-	_add_text_button(top, "1H+2R", _quick_start)
-	_continue_button = _add_text_button(top, "Continue", _continue_to_selection)
-	_skip_button = _add_text_button(top, "Skip", _skip_preparation)
-	_skip_button.tooltip_text = "Skip Runner preparation and spawn the Hunter."
-	_reset_button = _add_text_button(top, "Reset", _reset_match)
-
-	# Everything except the title folds away when minimized.
-	var hidden: Array[Control] = []
-	for child in top.get_children():
-		if child != title:
-			hidden.append(child as Control)
 	var toggle := _add_toggle_button(top)
+
+	## The buttons wrap inside the narrow center column.
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", 6)
+	actions.add_theme_constant_override("v_separation", 6)
+	col.add_child(actions)
+	if not _is_web_client:
+		_add_text_button(actions, "Host", _host)
+	_runner_button = _add_icon_button(actions, "Runner", RUNNER_ICON, _add_runner)
+	_hunter_button = _add_icon_button(actions, "Hunter", HUNTER_ICON, _add_hunter)
+	_add_text_button(actions, "1H+2R", _quick_start)
+	_continue_button = _add_text_button(actions, "Continue", _continue_to_selection)
+	_skip_button = _add_text_button(actions, "Skip", _skip_preparation)
+	_skip_button.tooltip_text = "Skip Runner preparation and spawn the Hunter."
+	_reset_button = _add_text_button(actions, "Reset", _reset_match)
+
+	# Everything except the header (title + toggle) folds away when minimized.
+	var hidden: Array[Control] = [actions]
+	for child in actions.get_children():
+		hidden.append(child as Control)
 
 	if not _is_web_client:
 		var bottom := HBoxContainer.new()
@@ -164,19 +177,16 @@ func _build_action_bar(stack: Control) -> void:
 		_bin_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bottom.add_child(_bin_edit)
 
-	_register_collapsible(bar, toggle, hidden, 200.0)
+	_register_collapsible(bar, toggle, hidden, SandboxLayout.COLLAPSED_WIDTH)
 
 
-func _build_tests_panel(root: Control) -> void:
+func _build_tests_panel() -> void:
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -250.0
-	panel.offset_top = 12.0
-	panel.offset_right = -16.0
-	panel.offset_bottom = 150.0
+	panel.name = "SandboxTests"
+	panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, 0.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.09, 0.12, 0.94)))
-	root.add_child(panel)
+	SandboxLayout.place(panel, _layout, SandboxLayout.Slot.TESTS)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -194,26 +204,29 @@ func _build_tests_panel(root: Control) -> void:
 	header.add_child(title)
 	var toggle := _add_toggle_button(header)
 
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	box.add_child(row)
 	var hidden: Array[Control] = [
-		_add_text_button(box, "Lobby", _test_lobby),
-		_add_text_button(box, "Roles", _test_selection),
-		_add_text_button(box, "Game", _test_game),
+		row,
+		_add_text_button(row, "Lobby", _test_lobby),
+		_add_text_button(row, "Roles", _test_selection),
+		_add_text_button(row, "Game", _test_game),
 	]
+	for button in hidden:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_register_collapsible(panel, toggle, hidden)
 
 
-## Top-right under Tests: bump crit / lifesteal / damage on the active sandbox character
-## so floating combat numbers are easy to verify without editing .tres files.
-func _build_stats_panel(root: Control) -> void:
+## Bump crit / lifesteal / damage on the active sandbox character so floating combat numbers
+## are easy to verify without editing .tres files.
+func _build_stats_panel() -> void:
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -280.0
-	panel.offset_top = 168.0
-	panel.offset_right = -16.0
-	panel.offset_bottom = 430.0
+	panel.name = "SandboxStats"
+	panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, 0.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.09, 0.12, 0.94)))
-	root.add_child(panel)
+	SandboxLayout.place(panel, _layout, SandboxLayout.Slot.STATS)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -236,23 +249,30 @@ func _build_stats_panel(root: Control) -> void:
 	_stats_readout.text = "Select a unit in the match"
 	box.add_child(_stats_readout)
 
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
 	var hidden: Array[Control] = [
 		_stats_readout,
-		_add_text_button(box, "Crit +25%", _sandbox_add_crit_chance),
-		_add_text_button(box, "Crit dmg +50%", _sandbox_add_crit_damage),
-		_add_text_button(box, "Lifesteal +25%", _sandbox_add_lifesteal_chance),
-		_add_text_button(box, "LS amount +10", _sandbox_add_lifesteal_amount),
-		_add_text_button(box, "Damage +15", _sandbox_add_damage),
-		_add_text_button(box, "Regen +5/s", _sandbox_add_regen),
-		_add_text_button(box, "XP +50", _sandbox_add_xp),
-		_add_text_button(box, "Reset stats", _sandbox_clear_stat_mods),
+		grid,
+		_add_text_button(grid, "Crit +25%", _sandbox_add_crit_chance),
+		_add_text_button(grid, "Crit dmg +50%", _sandbox_add_crit_damage),
+		_add_text_button(grid, "Lifesteal +25%", _sandbox_add_lifesteal_chance),
+		_add_text_button(grid, "LS amount +10", _sandbox_add_lifesteal_amount),
+		_add_text_button(grid, "Damage +15", _sandbox_add_damage),
+		_add_text_button(grid, "Regen +5/s", _sandbox_add_regen),
+		_add_text_button(grid, "XP +50", _sandbox_add_xp),
+		_add_text_button(grid, "Reset stats", _sandbox_clear_stat_mods),
 	]
 	_register_collapsible(panel, toggle, hidden)
 
 
 func _build_status_panel(stack: Control) -> void:
-	# Directly under the action bar; bottom-left stays free for the minimap.
+	# Directly under the action bar in the Stack slot.
 	var panel := PanelContainer.new()
+	panel.name = "SandboxLog"
 	panel.custom_minimum_size = LOG_PANEL_SIZE
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -302,7 +322,9 @@ func _build_status_panel(stack: Control) -> void:
 	_log_view.add_theme_color_override("default_color", Color(0.78, 0.86, 0.92))
 	_log_scroll.add_child(_log_view)
 
-	_register_collapsible(panel, toggle, [_state, _peers, _status, _log_scroll], 200.0)
+	_register_collapsible(
+		panel, toggle, [_state, _peers, _status, _log_scroll], SandboxLayout.COLLAPSED_WIDTH
+	)
 
 
 func _add_toggle_button(parent: Node) -> Button:
@@ -315,12 +337,12 @@ func _add_toggle_button(parent: Node) -> Button:
 
 
 ## Makes `panel` minimizable. `hidden` are the nodes that fold away; the header (with the
-## toggle button) stays. A panel inside a Container (the top-left stack) shrinks through its
-## minimum size, so the panels below it move up. A free-floating panel keeps its anchor corner
+## toggle button) stays. A panel inside a Container (a layout slot / the stack) shrinks through
+## its minimum size, so the panels below it move up. A free-floating panel keeps its anchor corner
 ## and shrinks toward it, to COLLAPSED_HEIGHT tall. Either way it becomes `collapsed_width`
 ## wide (or keeps its width when 0).
 func _register_collapsible(
-	panel: Control, button: Button, hidden: Array, collapsed_width := 0.0
+	panel: Control, button: Button, hidden: Array, collapsed_width: float = 0.0
 ) -> void:
 	var entry := {
 		"panel": panel,

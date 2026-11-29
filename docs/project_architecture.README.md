@@ -190,7 +190,11 @@ Contains Runner Crystal income, Hunter damage-based income, passive income, upgr
 
 ### `src/navigation/`
 
-Contains movement commands, path creation, path following, moving-target pursuit, and path updates when structures change navigation.
+Contains movement commands, path creation, path following, and moving-target pursuit.
+
+- `movement.gd` (`UnitMovement`): the order / direct-intent mover.
+- `navigation_paths.gd` (`NavigationPaths.to_point`): the single path entry point. It creates a one-waypoint straight-line path.
+- `path_follow.gd` (`PathFollow`): walks the waypoints (`ARRIVE_DISTANCE` 12 px).
 
 ### `src/selection/`
 

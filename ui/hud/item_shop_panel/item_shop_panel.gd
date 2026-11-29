@@ -1,10 +1,15 @@
 class_name ItemShopPanel
 extends Control
 ## Modal shop: Hunter upgrades (buy) + inventory grid (sell). Opened via RMB on ItemShop.
+## Buy cards are StatUpgradeCards: footer = scaled price (green / red) + current item level.
 
+## Preloaded so the panel does not depend on the global class cache for StatUpgradeCard.
+const StatUpgradeCardScript := preload("res://ui/hud/widgets/stat_upgrade_card.gd")
+const STAT_UPGRADE_CARD := preload("res://ui/hud/widgets/stat_upgrade_card.tscn")
+## Same colours as StatUpgradeCard's cost footer.
 const AFFORD_COLOR := Color(0.35, 0.9, 0.45, 1.0)
 const UNAFFORD_COLOR := Color(0.95, 0.35, 0.35, 1.0)
-const CARD_SIZE := Vector2(150, 118)
+const CARD_SIZE := Vector2(180, 250)
 const INV_CELL := Vector2(72, 72)
 
 @onready var _frame: Panel = %Frame
@@ -28,7 +33,7 @@ func _ready() -> void:
 	_buy_tab.pressed.connect(func() -> void: _showing_inventory = false; _refresh(true))
 	_inv_tab.pressed.connect(func() -> void: _showing_inventory = true; _refresh(true))
 	_leave_button.pressed.connect(close_shop)
-	set_process(true)
+	set_process(false)
 	set_process_unhandled_input(true)
 
 
@@ -38,12 +43,14 @@ func is_open() -> bool:
 
 func open_shop() -> void:
 	visible = true
+	set_process(true)
 	_showing_inventory = false
 	_refresh(true)
 
 
 func close_shop() -> void:
 	visible = false
+	set_process(false)
 	_last_crystals = -1.0
 	_last_inventory_sig = ""
 
@@ -81,7 +88,7 @@ func _refresh(force: bool) -> void:
 	_buy_grid.visible = not _showing_inventory
 	_inv_grid.visible = _showing_inventory
 	if _showing_inventory:
-		_hint.text = "Click an owned upgrade to sell it back for full Crystal refund"
+		_hint.text = "Click an owned upgrade to sell it back — refunds the price of its last level"
 		if force or inventory_sig != _last_inventory_sig:
 			_rebuild_inventory(unit)
 			_last_inventory_sig = inventory_sig
@@ -89,14 +96,14 @@ func _refresh(force: bool) -> void:
 		if role != RoleConfig.Role.HUNTER:
 			_hint.text = "Hunter upgrades only — Runner catalog coming later"
 		else:
-			_hint.text = "Click an upgrade to buy — cost shown in green if affordable"
+			_hint.text = "Click an upgrade to buy — each level costs more; green = affordable"
 		if force or not is_equal_approx(crystals, _last_crystals) or inventory_sig != _last_inventory_sig:
-			_rebuild_buy(role, crystals)
+			_rebuild_buy(role, crystals, unit)
 			_last_crystals = crystals
 			_last_inventory_sig = inventory_sig
 
 
-func _rebuild_buy(role: int, crystals: float) -> void:
+func _rebuild_buy(role: int, crystals: float, unit: Unit) -> void:
 	_clear_children(_buy_grid)
 	var entries := ShopCatalog.items_for_role(role)
 	if entries.is_empty():
@@ -105,8 +112,10 @@ func _rebuild_buy(role: int, crystals: float) -> void:
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_buy_grid.add_child(empty)
 		return
+	var inventory := unit.shop_inventory if unit != null else PackedStringArray()
 	for entry in entries:
-		_buy_grid.add_child(_make_buy_card(entry, crystals))
+		var level := ShopCatalog.level_of(inventory, str(entry.get("id", "")))
+		_buy_grid.add_child(_make_buy_card(entry, level, crystals))
 
 
 func _rebuild_inventory(unit: Unit) -> void:
@@ -119,32 +128,32 @@ func _rebuild_inventory(unit: Unit) -> void:
 	for index in unit.shop_inventory.size():
 		var item_id := str(unit.shop_inventory[index])
 		var entry := ShopCatalog.item_by_id(item_id)
-		_inv_grid.add_child(_make_inv_card(entry, index))
+		var refund := ShopCatalog.refund_for(entry, ShopCatalog.level_of(unit.shop_inventory, item_id))
+		_inv_grid.add_child(_make_inv_card(entry, index, refund))
 
 
-func _make_buy_card(entry: Dictionary, crystals: float) -> Button:
-	var cost := float(entry.get("cost", 0.0))
+func _make_buy_card(entry: Dictionary, level: int, crystals: float) -> Button:
+	## Display only — the host charges the same ShopCatalog.cost_for in _server_shop_buy.
+	var cost := ShopCatalog.cost_for(entry, level)
 	var affordable := crystals >= cost
-	var button := Button.new()
-	button.custom_minimum_size = CARD_SIZE
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.icon = StatIcons.icon(int(entry.get("stat", 0)))
-	button.expand_icon = true
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var cost_color := AFFORD_COLOR if affordable else UNAFFORD_COLOR
-	button.text = "%s\n%s" % [ShopCatalog.format_bonus(entry), _cost_line(cost)]
-	button.add_theme_color_override("font_color", cost_color)
-	button.add_theme_color_override("font_hover_color", cost_color)
-	button.tooltip_text = "%s — %d Crystals" % [ShopCatalog.format_bonus(entry), int(cost)]
-	button.disabled = not affordable
+	var card := STAT_UPGRADE_CARD.instantiate() as StatUpgradeCardScript
+	card.custom_minimum_size = CARD_SIZE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.disabled = not affordable
+	card.set_stat(
+		int(entry.get("stat", 0)), float(entry.get("value", 0.0)), bool(entry.get("percent", false))
+	)
+	card.set_cost(cost, affordable)
+	card.set_level(level)
+	card.set_custom_tooltip("%s — Lv %d → %d for %s" % [
+		ShopCatalog.format_bonus(entry), level, level + 1, _cost_line(cost)
+	])
 	var item_id := str(entry.get("id", ""))
-	button.pressed.connect(func() -> void: _buy(item_id))
-	return button
+	card.pressed.connect(func() -> void: _buy(item_id))
+	return card
 
 
-func _make_inv_card(entry: Dictionary, index: int) -> Button:
+func _make_inv_card(entry: Dictionary, index: int, refund: float) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = INV_CELL
 	if entry.is_empty():
@@ -153,11 +162,8 @@ func _make_inv_card(entry: Dictionary, index: int) -> Button:
 		return button
 	button.icon = StatIcons.icon(int(entry.get("stat", 0)))
 	button.expand_icon = true
-	button.text = "+%d" % int(float(entry.get("cost", 0.0)))
-	button.tooltip_text = "Sell %s for %d Crystals" % [
-		ShopCatalog.format_bonus(entry),
-		int(float(entry.get("cost", 0.0))),
-	]
+	button.text = "+%d" % int(refund)
+	button.tooltip_text = "Sell %s for %s" % [ShopCatalog.format_bonus(entry), _cost_line(refund)]
 	button.pressed.connect(func() -> void: _sell(index))
 	return button
 
@@ -181,14 +187,7 @@ func _sell(index: int) -> void:
 
 
 func _local_unit() -> Unit:
-	var tree := get_tree()
-	if tree == null:
-		return null
-	var local_id := GameManager.local_peer_id()
-	for node in tree.get_nodes_in_group("units"):
-		if node is Unit and (node as Unit).peer_id == local_id and (node as Unit).is_alive():
-			return node as Unit
-	return null
+	return SelectionQueries.unit_for_peer(get_tree(), GameManager.local_peer_id(), true)
 
 
 func _clear_children(host: Node) -> void:

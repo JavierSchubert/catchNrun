@@ -179,6 +179,12 @@ Find Runner Defenses
 
 The Hunter becomes stronger through active combat and purchases made with earned Crystals.
 
+### 5.1. Presentation: sword swing (WP-11)
+
+The Hunter carries a sword (`assets/sprites/items/melee/Weapon_sword.png`) as `WeaponPivot` → `Sword` in `src/units/hunter/hunter.tscn`, driven by `HunterWeapon` (`src/units/hunter/hunter_weapon.gd`). The swing plays **when the swing starts** (every host melee swing in `Unit._perform_melee`, against Runners and structures alike, whether or not it deals damage): the blade sweeps a ~126° arc centred on the target with a Tween, then returns to its resting pose. Duration is `min(0.2 s, attack_interval)`, so it never outlasts the attack cooldown.
+
+The host plays it locally and broadcasts an unreliable `Unit._rpc_play_swing(target_pos, duration)` so every client sees it (same pattern as floating numbers). It is **cosmetic only**: damage timing and server authority are unchanged, a dropped packet just skips one animation, and units without `WeaponPivot` (Runners) never swing.
+
 ## 6. Health and Destruction
 
 Runners, the Hunter, and destructible structures have health.

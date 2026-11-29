@@ -7,10 +7,13 @@ const SANDBOX_CONTROLS := preload("res://game/match/sandbox_controls.gd")
 const MARGIN := 16.0
 const GAP := 12.0
 const MINIMAP_SIZE := Vector2(220.0, 146.0)
-const SEEK_SIZE := Vector2(136.0, 150.0)
-const SELECTION_SIZE := Vector2(520.0, 200.0)
+const TIMER_SIZE := Vector2(220.0, 36.0)
+const SEEK_SIZE := Vector2(120.0, 150.0)
+## Includes in-panel skill slot (LoL-style) so Seek no longer sits beside the strip.
+const SELECTION_SIZE := Vector2(640.0, 200.0)
 const BUILDING_SIZE := Vector2(420.0, 600.0)
-const UPGRADE_SIZE := Vector2(430.0, 250.0)
+## WP-22: three 200x260 StatUpgradeCards + title / hint.
+const UPGRADE_SIZE := Vector2(650.0, 340.0)
 const STATUS_TOP := 72.0
 const STATUS_HEIGHT := 56.0
 const RESOURCE_CLEARANCE := 280.0
@@ -19,6 +22,7 @@ const RESOURCE_CLEARANCE := 280.0
 @onready var _status: Label = %Status
 @onready var _selection_panel: SelectionPanel = %SelectionPanel
 @onready var _minimap: MatchMinimap = %Minimap
+@onready var _match_timer: Control = %MatchTimer
 @onready var _building_panel: Control = %BuildingPanel
 @onready var _hunter_seek_panel: Control = %HunterSeekPanel
 @onready var _hunter_upgrade_panel: Control = %HunterUpgradePanel
@@ -37,13 +41,32 @@ func _ready() -> void:
 	GameManager.phase_changed.connect(_on_phase_changed)
 	if not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
 		get_viewport().size_changed.connect(_on_viewport_size_changed)
+	_nest_seek_into_selection()
 	_layout_chrome(true)
 	_refresh()
 
 
 func _process(_delta: float) -> void:
 	_refresh()
+	## Layout only when role / upgrade visibility / size signature changes.
 	_layout_chrome(false)
+
+
+func _nest_seek_into_selection() -> void:
+	if _hunter_seek_panel == null or _selection_panel == null:
+		return
+	var slot := _selection_panel.get_node_or_null("%SkillSlot") as Control
+	if slot == null:
+		return
+	if _hunter_seek_panel.get_parent() != slot:
+		_hunter_seek_panel.reparent(slot)
+	_hunter_seek_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hunter_seek_panel.offset_left = 0.0
+	_hunter_seek_panel.offset_top = 0.0
+	_hunter_seek_panel.offset_right = 0.0
+	_hunter_seek_panel.offset_bottom = 0.0
+	_hunter_seek_panel.custom_minimum_size = SEEK_SIZE
+	slot.visible = _local_role() == RoleConfig.Role.HUNTER
 
 
 func _on_viewport_size_changed() -> void:
@@ -69,9 +92,9 @@ func _refresh() -> void:
 		timer = " | hunter is in the match"
 	elif GameManager.phase == GameManager.Phase.ENDED:
 		timer = " | match over"
-	var controls := "LMB select | RMB command own unit | C centers on you"
+	var controls := "LMB select | RMB command own unit | F centers on you (hold to follow)"
 	if GameManager.sandbox_mode:
-		controls = "Click a character to play it | RMB command | C centers on it"
+		controls = "Click a character to play it | RMB command | F centers on it (hold to follow)"
 	if LaunchOptions.sandbox_enabled:
 		controls += " | G toggles the debug panels"
 	var lines := [
@@ -88,7 +111,7 @@ func _refresh() -> void:
 func _refresh_selection_panel() -> void:
 	if _selection_panel == null:
 		return
-	var manager := get_tree().get_first_node_in_group("selection_manager") as SelectionManager
+	var manager := SelectionQueries.manager(get_tree())
 	if manager == null:
 		_selection_panel.bind_selection(null, false)
 		return
@@ -116,7 +139,6 @@ func _layout_chrome(force: bool) -> void:
 		return
 	_layout_signature = signature
 
-	var reserve_seek := is_hunter
 	var reserve_building := is_runner
 	var bottom := view.y - MARGIN
 	var left_bound := MARGIN + MINIMAP_SIZE.x + GAP
@@ -125,11 +147,9 @@ func _layout_chrome(force: bool) -> void:
 		right_bound -= BUILDING_SIZE.x + GAP
 
 	var middle := maxf(right_bound - left_bound, 0.0)
-	var seek_slot := SEEK_SIZE.x + GAP if reserve_seek else 0.0
-	## Fill the middle band without crossing Minimap / Building reserves.
-	var selection_width := clampf(middle - seek_slot, 0.0, SELECTION_SIZE.x)
-	var cluster := selection_width + seek_slot
-	var cluster_left := left_bound + maxf((middle - cluster) * 0.5, 0.0)
+	## Selection strip owns the Seek skill slot internally (no side overlap).
+	var selection_width := clampf(middle, 0.0, SELECTION_SIZE.x)
+	var cluster_left := left_bound + maxf((middle - selection_width) * 0.5, 0.0)
 	var bottom_inset := MARGIN
 
 	_place_anchored(
@@ -141,6 +161,17 @@ func _layout_chrome(force: bool) -> void:
 		bottom_inset,
 		MINIMAP_SIZE
 	)
+	## Elapsed-match clock sits directly above the minimap (same width).
+	var timer_bottom := bottom_inset + MINIMAP_SIZE.y + GAP
+	_place_anchored(
+		_match_timer,
+		Control.PRESET_BOTTOM_LEFT,
+		MARGIN,
+		MARGIN + TIMER_SIZE.x,
+		timer_bottom + TIMER_SIZE.y,
+		timer_bottom,
+		TIMER_SIZE
+	)
 	_place_anchored(
 		_selection_panel,
 		Control.PRESET_BOTTOM_LEFT,
@@ -150,17 +181,11 @@ func _layout_chrome(force: bool) -> void:
 		bottom_inset,
 		Vector2(selection_width, SELECTION_SIZE.y)
 	)
-	if _hunter_seek_panel != null:
-		var seek_left := cluster_left + selection_width + GAP
-		_place_anchored(
-			_hunter_seek_panel,
-			Control.PRESET_BOTTOM_LEFT,
-			seek_left,
-			seek_left + SEEK_SIZE.x,
-			bottom_inset + SEEK_SIZE.y,
-			bottom_inset,
-			SEEK_SIZE
-		)
+	var skill_slot := _selection_panel.get_node_or_null("%SkillSlot") as Control
+	if skill_slot != null:
+		skill_slot.visible = is_hunter
+		if _hunter_seek_panel != null and _hunter_seek_panel.get_parent() != skill_slot:
+			_nest_seek_into_selection()
 
 	if _building_panel != null:
 		_place_anchored(
@@ -249,10 +274,8 @@ func _local_unit_text() -> String:
 	var player_name := str(entry.get("name", "Player"))
 	if GameManager.is_eliminated(id):
 		return "%s — %s eliminated (observing)" % [player_name, role_name]
-	for node in get_tree().get_nodes_in_group("units"):
-		if node.name != str(id) or not node is Unit:
-			continue
-		var unit := node as Unit
+	var unit := SelectionQueries.unit_for_peer(get_tree(), id, false)
+	if unit != null:
 		var maximum := unit.stats.final_value(StatBlock.Stat.MAX_HEALTH)
 		return "%s — %s | HP %.0f / %.0f" % [player_name, role_name, unit.health.current, maximum]
 	if role_id == RoleConfig.Role.HUNTER and GameManager.phase == GameManager.Phase.RUNNER_PREPARATION:

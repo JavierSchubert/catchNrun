@@ -12,6 +12,10 @@ const SNAP_DISTANCE := 200.0
 const MAP_BOUNDS := Rect2(-2560.0, -1792.0, 5120.0, 3584.0)
 const MAP_INSET := 20.0
 const SPRITE_COUNT := 5
+## Optional cosmetic weapon (HunterWeapon) — only hunter.tscn has it (WP-11).
+const WEAPON_NODE := ^"WeaponPivot"
+## Preloaded (not referenced by class_name) so unit.gd does not depend on the global class cache.
+const HUNTER_WEAPON_SCRIPT := preload("res://src/units/hunter/hunter_weapon.gd")
 const RUNNER_SPRITES := [
 	preload("res://assets/sprites/units/Player_1.png"),
 	preload("res://assets/sprites/units/Player_2.png"),
@@ -725,6 +729,8 @@ func _perform_melee(target: Node2D) -> void:
 	if target == null or not target.has_method("is_attackable") or not bool(target.call("is_attackable")):
 		attack.clear_target()
 		return
+	## WP-11: cosmetic sword swing on every peer (no effect on damage timing / authority).
+	_broadcast_swing(target.global_position)
 	if target is Unit:
 		_perform_melee_on_unit(target as Unit)
 	elif target is Building:
@@ -769,13 +775,12 @@ func _perform_melee_on_unit(target: Unit) -> void:
 
 func _perform_melee_on_building(target: Building) -> void:
 	attack.mark_swung()
-	var raw := stats.final_value(StatBlock.Stat.MELEE_DAMAGE)
+	## Structures have no StatSheet: CombatDamage resolves crit against defense 0.
+	var result := CombatDamage.resolve_melee_vs_structure(stats)
+	var raw := float(result.damage)
 	if raw <= 0.0:
 		return
-	var critical := false
-	if randf() < stats.final_value(StatBlock.Stat.CRITICAL_CHANCE):
-		raw *= stats.final_value(StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER)
-		critical = true
+	var critical := bool(result.critical)
 	var applied := target.apply_damage(raw)
 	if role() == RoleConfig.Role.HUNTER:
 		GameManager.award_damage_crystals(peer_id, applied)
@@ -792,8 +797,8 @@ func _perform_melee_on_building(target: Building) -> void:
 	if applied > 0.0:
 		var kind := FloatingNumber.Kind.CRIT if critical else FloatingNumber.Kind.DAMAGE
 		_spawn_floating_number_on(target, applied, kind)
-	if applied > 0.0 and randf() < stats.final_value(StatBlock.Stat.LIFESTEAL_CHANCE):
-		var lifesteal := stats.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT)
+	var lifesteal := CombatDamage.roll_lifesteal(stats) if applied > 0.0 else 0.0
+	if lifesteal > 0.0:
 		var own_max := stats.final_value(StatBlock.Stat.MAX_HEALTH)
 		var before := health.current
 		health.heal(lifesteal, own_max)
@@ -895,10 +900,7 @@ func _can_issue_commands() -> bool:
 
 
 func _selection_manager() -> SelectionManager:
-	var tree := get_tree()
-	if tree == null:
-		return null
-	return tree.get_first_node_in_group("selection_manager") as SelectionManager
+	return SelectionQueries.manager(get_tree())
 
 
 func _build_mode_armed() -> bool:
@@ -1068,6 +1070,31 @@ func _rpc_floating_number(target_path: NodePath, value: float, kind: int) -> voi
 	FloatingNumber.receive_rpc(self, target_path, value, kind)
 
 
+## WP-11: host plays the swing locally, then broadcasts it unreliably (same pattern as
+## FloatingNumber.spawn_replicated). Units without a WeaponPivot (Runners) do nothing.
+func _broadcast_swing(target_pos: Vector2) -> void:
+	var weapon := get_node_or_null(WEAPON_NODE)
+	if weapon == null or not weapon.has_method("play_swing"):
+		return
+	var duration := minf(HUNTER_WEAPON_SCRIPT.SWING_MAX_SECONDS, attack.attack_interval)
+	weapon.call("play_swing", target_pos, duration)
+	if not is_inside_tree() or multiplayer.multiplayer_peer == null:
+		return
+	if not multiplayer.is_server() or multiplayer.get_peers().is_empty():
+		return
+	_rpc_play_swing.rpc(target_pos, duration)
+
+
+@rpc("authority", "unreliable")
+func _rpc_play_swing(target_pos: Vector2, duration: float) -> void:
+	## The host already played it locally in _broadcast_swing.
+	if multiplayer.is_server():
+		return
+	var weapon := get_node_or_null(WEAPON_NODE)
+	if weapon != null and weapon.has_method("play_swing"):
+		weapon.call("play_swing", target_pos, duration)
+
+
 func _resume_attack_move_if_needed() -> void:
 	if not attack.attack_move_active:
 		return
@@ -1188,7 +1215,8 @@ func _server_shop_buy(item_id: String) -> void:
 	var entry := ShopCatalog.item_by_id(item_id)
 	if entry.is_empty():
 		return
-	var cost := float(entry.get("cost", 0.0))
+	## Scaled price: base cost * cost_growth^level, level = copies already owned.
+	var cost := ShopCatalog.cost_for(entry, ShopCatalog.level_of(shop_inventory, item_id))
 	if not GameManager.try_spend_crystals(peer_id, cost):
 		return
 	shop_inventory.append(item_id)
@@ -1221,15 +1249,17 @@ func _server_shop_sell(inventory_index: int) -> void:
 		shop_inventory.remove_at(inventory_index)
 		_rebuild_shop_modifiers_from_inventory()
 		return
+	## Refund the price paid for the last level so buy -> sell stays neutral.
+	var refund := ShopCatalog.refund_for(entry, ShopCatalog.level_of(shop_inventory, item_id))
 	shop_inventory.remove_at(inventory_index)
 	_rebuild_shop_modifiers_from_inventory()
-	GameManager.grant_crystals(peer_id, float(entry.get("cost", 0.0)))
+	GameManager.grant_crystals(peer_id, refund)
 	GameLog.info(
 		"SHOP",
 		"%s sold %s for %d" % [
 			name_label.text if name_label else str(peer_id),
 			ShopCatalog.format_bonus(entry),
-			int(float(entry.get("cost", 0.0))),
+			int(refund),
 		]
 	)
 
@@ -1345,15 +1375,18 @@ func _push_seek_targets() -> void:
 
 func _deliver_seek_started(duration: float, cooldown: float) -> void:
 	if peer_id == GameManager.local_peer_id():
-		SeekPresentation.begin(duration, cooldown)
+		SeekPresentation.begin(duration, cooldown, peer_id)
 		return
 	if not _has_connected_seek_owner():
 		return
-	_rpc_seek_started.rpc_id(peer_id, duration, cooldown)
+	_rpc_seek_started.rpc_id(peer_id, duration, cooldown, peer_id)
 
 
 func _deliver_seek_targets(from: Vector2, positions: Array[Vector2]) -> void:
 	if peer_id == GameManager.local_peer_id():
+		## Ignore stale FX if this machine is no longer the caster (sandbox role switch).
+		if SeekPresentation.caster_peer_id != peer_id:
+			return
 		SeekPresentation.update_targets(from, positions)
 		return
 	if not _has_connected_seek_owner():
@@ -1366,7 +1399,8 @@ func _deliver_seek_targets(from: Vector2, positions: Array[Vector2]) -> void:
 
 func _deliver_seek_ended() -> void:
 	if peer_id == GameManager.local_peer_id():
-		SeekPresentation.end_active()
+		if SeekPresentation.caster_peer_id == peer_id:
+			SeekPresentation.end_active()
 		return
 	if not _has_connected_seek_owner():
 		return
@@ -1378,12 +1412,21 @@ func _has_connected_seek_owner() -> bool:
 
 
 @rpc("authority", "reliable")
-func _rpc_seek_started(duration: float, cooldown: float) -> void:
-	SeekPresentation.begin(duration, cooldown)
+func _rpc_seek_started(duration: float, cooldown: float, caster: int = -1) -> void:
+	## Only the casting Hunter peer applies local Seek FX.
+	if caster != GameManager.local_peer_id() and caster != -1:
+		return
+	if GameManager.local_peer_id() != peer_id:
+		return
+	SeekPresentation.begin(duration, cooldown, peer_id)
 
 
 @rpc("authority", "unreliable")
 func _rpc_seek_targets(from: Vector2, positions: PackedVector2Array) -> void:
+	if GameManager.local_peer_id() != peer_id:
+		return
+	if SeekPresentation.caster_peer_id != peer_id:
+		return
 	var list: Array[Vector2] = []
 	for point in positions:
 		list.append(point)
@@ -1392,7 +1435,10 @@ func _rpc_seek_targets(from: Vector2, positions: PackedVector2Array) -> void:
 
 @rpc("authority", "reliable")
 func _rpc_seek_ended() -> void:
-	SeekPresentation.end_active()
+	if GameManager.local_peer_id() != peer_id:
+		return
+	if SeekPresentation.caster_peer_id == peer_id:
+		SeekPresentation.end_active()
 
 
 @rpc("any_peer", "reliable")

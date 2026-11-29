@@ -5,16 +5,24 @@ extends Resource
 ## `kind` + these formulas, not per-type subclasses (docs/construction.README.md §7).
 ##
 ## Balance baseline (docs/economy.README.md §2.1):
-##   build cost  wall 8 / tower 24 / mine 16, all x1.8 per level
-##   max level   wall 20 / tower 20 / mine 11
+##   build cost  wall 8 / tower 24 / mine 16 / heal tower 30, all x1.8 per level
+##   max level   wall 20 / tower 20 / mine 11 / heal tower 20
 ## Growth values were retuned for the 20-level ceilings: build_time_growth 1.08 (1.2^19
 ## would be a 93 s build) with max_build_seconds as a hard cap, hp_growth 1.18 wall /
 ## 1.15 tower (1.4^19 would be a 1100x HP swing) and 1.25 for the 11-level mine.
 
-enum Kind { WALL, TOWER, CRYSTAL_MINE }
+## APPEND-ONLY: the int values are stored in .tres files and in vision snapshots.
+enum Kind { WALL, TOWER, CRYSTAL_MINE, HEAL_TOWER }
 
 ## Stat path the owner picks on each tower upgrade (docs/economy.README.md §2.1).
+## APPEND-ONLY: the int values are sent in upgrade RPCs and index Building.tower_picks.
 enum TowerPath { RANGED_DAMAGE, ATTACK_SPEED, CRIT, ATTACK_RANGE }
+
+## Stat path the owner picks on each Heal Tower upgrade (docs/construction.README.md §5.1).
+## A separate enum (not appended to TowerPath) so TowerPath.size() stays the tower pick count
+## and a heal pick can never be sent to a combat tower. APPEND-ONLY, indexes
+## Building.heal_picks.
+enum HealPath { AMOUNT, FREQUENCY }
 
 @export var kind: Kind = Kind.WALL
 @export var id := ""
@@ -74,6 +82,18 @@ enum TowerPath { RANGED_DAMAGE, ATTACK_SPEED, CRIT, ATTACK_RANGE }
 @export var tower_range_per_pick := 0.10
 @export var tower_projectile_speed := 650.0 ## Pixels per second of the fired projectile.
 
+## Heal Tower only (WP-24). Pulse model: every heal_interval seconds the host heals each of
+## the owner's finished, damaged Walls whose center is within heal_radius pixels by
+## heal_amount, through Building.repair() (HP only, never the shield). A level-up only raises
+## HP / cost / build time; the heal numbers change solely through HealPath picks:
+##   amount(n)   = heal_amount * (1 + heal_amount_per_pick * n)       (n = AMOUNT picks)
+##   interval(n) = heal_interval / (1 + heal_frequency_per_pick * n)  (n = FREQUENCY picks)
+## Both picks are +20 % of the base and sum (never compound), like the tower picks.
+@export var heal_radius := 0.0
+@export var heal_amount := 0.0 ## HP per pulse to each Wall in range.
+@export var heal_interval := 1.0 ## Seconds between pulses at zero FREQUENCY picks.
+@export var heal_amount_per_pick := 0.20
+@export var heal_frequency_per_pick := 0.20
 
 func cost_for_level(level: int) -> float:
 	return base_cost * pow(cost_growth, maxi(level, 1) - 1)
@@ -98,3 +118,13 @@ func shield_for_level(level: int) -> float:
 	if clamped < shield_unlock_level:
 		return 0.0
 	return shield_base * pow(shield_growth, clamped - shield_unlock_level)
+
+
+## Heal Tower HP per pulse after `amount_picks` HealPath.AMOUNT picks.
+func heal_amount_for_picks(amount_picks: int) -> float:
+	return heal_amount * (1.0 + heal_amount_per_pick * maxi(amount_picks, 0))
+
+
+## Heal Tower seconds between pulses after `frequency_picks` HealPath.FREQUENCY picks.
+func heal_interval_for_picks(frequency_picks: int) -> float:
+	return heal_interval / (1.0 + heal_frequency_per_pick * maxi(frequency_picks, 0))

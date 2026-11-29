@@ -107,22 +107,11 @@ static func rarity_color(rarity: int) -> Color:
 	return RARITY_COLORS[rarity]
 
 
+## Thin wrapper over the shared StatIcons.format_bonus ("+5% Luck").
 static func format_bonus(stat: StatBlock.Stat, value: float) -> String:
-	var amount := StatIcons.short_number(value * 100.0) + "%" \
-			if is_percent_stat(stat) or stat == StatBlock.Stat.CRITICAL_CHANCE \
-			or stat == StatBlock.Stat.LIFESTEAL_CHANCE or stat == StatBlock.Stat.LUCK \
-			else StatIcons.short_number(value)
-	return "+%s %s" % [amount, StatIcons.display_name(stat)]
+	return StatIcons.format_bonus(stat, value, is_percent_stat(stat))
 
 
+## Reward range for a rarity, bracketed: "(2 – 5)" / "(4% – 8%)".
 static func format_range(stat: StatBlock.Stat, rarity: int) -> String:
-	var amount_range := value_range(stat, rarity)
-	var minimum := amount_range.x
-	var maximum := amount_range.y
-	if is_percent_stat(stat) or stat == StatBlock.Stat.CRITICAL_CHANCE \
-			or stat == StatBlock.Stat.LIFESTEAL_CHANCE or stat == StatBlock.Stat.LUCK:
-		return "%s–%s%%" % [
-			StatIcons.short_number(minimum * 100.0),
-			StatIcons.short_number(maximum * 100.0),
-		]
-	return "%s–%s" % [StatIcons.short_number(minimum), StatIcons.short_number(maximum)]
+	return StatIcons.format_range(stat, value_range(stat, rarity), is_percent_stat(stat))

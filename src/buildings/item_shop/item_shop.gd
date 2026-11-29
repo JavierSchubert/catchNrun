@@ -3,7 +3,7 @@ extends StaticBody2D
 ## Neutral central shop. Clickable for both roles; not attackable / not Runner-built.
 ## Footprint is 3x3 build cells (ConstructionManager.CELL_SIZE).
 
-const SHOP_TEXTURE := preload("res://assets/sprites/buildings/crystal_assets_128/shop_128.png")
+const SHOP_TEXTURE := preload("res://assets/sprites/buildings/shop_128/shop_128.png")
 const FOOTPRINT := Vector2i(3, 3)
 const CAST_RANGE := 48.0
 

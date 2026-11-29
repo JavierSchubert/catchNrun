@@ -72,7 +72,7 @@ Own-group green takes priority over the Hunter red when the local player is the 
 
 #### Double-click type select (own buildings)
 
-Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy / tower-pick actions apply to the whole group. Press **U** to upgrade (for Towers, then press **1–4** to choose a stat path); press **D** to destroy. Single-click and drag-box selection remain single-entity.
+Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy / tower-pick actions apply to the whole group. Upgrade with **U** (or the kind's build key: **W** wall, **C** mine, **H** heal tower); Towers take **1–4** directly for the stat path. Press **D** to destroy (inline "Are you sure?" — **Y** / Enter confirms, **N** / Esc cancels). Single-click and drag-box selection remain single-entity.
 
 #### Drag-box selection
 
@@ -170,6 +170,8 @@ Right Click Ground
 -> Calculate shortest valid path
 -> Move along path
 
+Paths go around structures (WP-19, see §4.1): every Wall / Tower / Crystal Mine footprint and the Item Shop block the path, so a unit walks around a wall instead of sliding along it. A click on a structure (or any target inside a solid cell, such as a repair or melee approach point) walks to the nearest walkable cell. A click inside a closed ring of walls walks to the closest reachable point outside it.
+
 A newly issued movement command replaces the current movement or attack command. Right-click on empty ground always takes priority: it clears the explicit attack target and attack-move, cancels any shift-click chain, and walks to the click. Opportunistic auto-attack must **not** interrupt that plain player move while the path is still active (including when the destination is already inside melee range of an enemy or building).
 
 #### Shift-click move chain
@@ -259,17 +261,19 @@ After the target is no longer valid, the character continues toward the original
 
 ### 1.4. Camera Center
 
-Pressing `C` centers the camera on the local player's own unit — **except** while a Runner has their controllable unit selected in build mode (`HudMode.UNIT_BUILD`), where `C` arms Crystal Mine placement instead (see §1.6).
+`C` is **not** a camera key (since 2026-11-28): it is only the Crystal Mine build / upgrade hotkey (§1.6). Centering on the own unit is `F`.
 
-This always targets the local controllable character, even when another entity is currently selected for viewing. Selection does not change what `C` centers on (when it is acting as camera center).
+This always targets the local controllable character, even when another entity is currently selected for viewing. Selection does not change what `F` centers on.
 
 Left-click on the **minimap** also recenters the camera on the corresponding world position (see `minimap.README.md` §2.3).
 
-Eliminations and other roster updates must **not** auto-recenter the camera. A free camera stays where the player left it until `C`, a minimap click, or match start.
+Pressing `F` (physical key) centers on the local player's own unit and is **never** context-sensitive. **Holding** `F` follows the unit: every frame while `F` stays pressed the camera re-centers on it (hard lock), and edge scroll / middle-mouse drag are suspended. Releasing `F` leaves a free camera where it is. `F` does nothing when there is no local living unit (dead / observer), and is ignored while a `LineEdit` / `TextEdit` has focus (WP-20 C).
+
+Eliminations and other roster updates must **not** auto-recenter the camera. A free camera stays where the player left it until `F`, a minimap click, or match start.
 
 ### 1.5. Hunter Seek (`Q`)
 
-While the local Hunter is selected and controllable, `Q` (or the Seek skill button next to the selection panel) casts **Seek**: for 10 seconds the minimap shows direction arrows from the Hunter toward every other living player unit. Cooldown is 30 seconds. Host-authoritative; arrows bypass fog for that window only and do not leave unit ghosts.
+While the local Hunter is selected and controllable, `Q` (or the Seek skill button in the selection-panel skill slot) casts **Seek**: for 10 seconds the **casting Hunter's** minimap shows direction arrows toward every other living player unit. Cooldown is 30 seconds. Host-authoritative; arrows are **caster-only** (Runners and other peers never see them), bypass fog for that window only, and do not leave unit ghosts.
 
 ### 1.5.1. Item Shop (RMB)
 
@@ -277,21 +281,41 @@ Right-clicking the central **Item Shop** while in interaction range opens the sh
 
 ### 1.6. Runner build / manage hotkeys
 
-While the local Runner has their unit selected (`UNIT_BUILD`):
+Every action in the BuildingPanel is a `HotkeyActionButton` captioned `[Hotkey] Name` (WP-21), so the key is always printed on the button.
 
-| Key | Action |
-| --- | --- |
-| `W` | Arm / toggle Wall placement |
-| `T` | Arm / toggle Tower placement |
-| `C` | Arm / toggle Crystal Mine placement |
+While the local Runner has their unit selected (`UNIT_BUILD`) — 2×2 build grid:
+
+| Key | Button | Action |
+| --- | --- | --- |
+| `W` | `[W] Wall` | Arm / toggle Wall placement |
+| `T` | `[T] Tower` | Arm / toggle Tower placement |
+| `C` | `[C] Mine` | Arm / toggle Crystal Mine placement |
+| `H` | `[H] Heal Tower` | Arm / toggle Heal Tower placement (WP-24) |
 
 While an owned structure is selected (`BUILDING_MANAGE`):
 
+| Key | Button | Action |
+| --- | --- | --- |
+| `W` | `[W] Upgrade` | Upgrade selected Wall(s) |
+| `C` | `[C] Upgrade` | Upgrade selected Crystal Mine(s) |
+| `1`–`4` | `[1] Damage` `[2] Speed` `[3] Crit` `[4] Range` | Upgrade selected Tower(s) with that stat path — works directly, no `T` first |
+| `1` / `2` | `[1] Amount` `[2] Frequency` | Upgrade selected Heal Tower(s) with that heal pick (+20 % heal per pulse / +20 % pulse rate) — works directly; no plain Upgrade button |
+| `T` / `H` | — | No-op while a Tower / Heal Tower is selected (their levels come from the picks) |
+| `D` | `[D] Destroy` | Swap the footer to the inline **"Are you sure?"** row with `[Y] Yes` / `[N] No` |
+| `Y` / `Enter` | `[Y] Yes` | Confirm: destroy every selected structure |
+| `N` / `Esc` | `[N] No` | Cancel the confirmation |
+
+While "Are you sure?" is showing, every other key is swallowed (no other hotkey fires behind the question). A selection change or a HudMode change cancels it. The Runner `A`+LMB destroy (§1.3) stays instant — it is already a deliberate two-step input.
+
+Double-clicking an owned structure selects **all** of the player's buildings of that kind (StarCraft-style type select). Upgrade / Destroy / tower and heal picks then apply to the whole group.
+
+### 1.6.1. Camera hotkeys
+
 | Key | Action |
 | --- | --- |
-| `D` | Destroy the selected structure(s) |
-
-Double-clicking an owned structure selects **all** of the player's buildings of that kind (StarCraft-style type select). Upgrade / Destroy / tower picks then apply to the whole group.
+| `C` | No camera function (Crystal Mine hotkey only, §1.6) |
+| `F` | Tap: center on own unit. Hold: follow own unit (edge scroll / MMB drag paused) |
+| MMB (hold) | Drag-pan the camera |
 
 ### 1.7. Debug panels (`G`)
 
@@ -337,6 +361,10 @@ Edge scroll is **disabled** while the cursor hovers a blocking UI control (`View
 ### 2.1.1. Middle-mouse drag
 
 Hold the middle mouse button and move the mouse to drag the camera. Release middle mouse to stop. The map follows the cursor (camera moves opposite to the drag delta, zoom-aware).
+
+### 2.1.2. Center / follow own unit (`F`)
+
+An `F` tap snaps the camera onto the local unit (`_snap_to_local_unit`, see §1.4). While `F` is held (`Input.is_physical_key_pressed(KEY_F)`), `MatchCamera._process` re-centers every frame and skips edge scroll; MMB drag motion is ignored. Release, focus moving to a text field, or the local unit dying ends the follow; the camera then stays where it is.
 
 ### 2.2. Map bounds and overscroll padding
 
@@ -436,11 +464,11 @@ This distinction should be reflected by Godot groups, components, or other entit
 
 ## 4. Movement and Target Acquisition
 
-Movement uses pathfinding to reach world positions or attack targets.
+Movement uses straight-line paths to reach world positions or attack targets.
 
 ### 4.1. Pathfinding
 
-Movement commands should attempt to find the shortest valid path while respecting navigation obstacles.
+`UnitMovement.order_move` sends the source and destination to `NavigationPaths.to_point`; the result is currently one straight-line waypoint at the destination. Walls block unit bodies, but do not trigger path recalculation or detours.
 
 When moving toward a fixed position:
 

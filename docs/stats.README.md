@@ -89,7 +89,7 @@ The initial character stat system supports the following stats.
 | --- | --- | ---: | --- |
 | `max_health` | Resource | 100 | Maximum amount of health |
 | `health_regeneration` | Resource | 2.0 | Health restored per second (Hunter: only after `RoleConfig.regen_delay_after_damage` with no HP loss) |
-| `defense` | Survivability | 20 | Used to reduce incoming damage |
+| `defense` | Survivability | 20 | Reduces incoming damage with diminishing returns: `damage = raw * K / (K + defense)`, `K = 100` (§2.3) |
 | `movement_speed` | Movement | 5.0 | Character movement speed |
 | `melee_damage` | Damage | 10 | Damage dealt by melee attacks |
 | `ranged_damage` | Damage | 10 | Damage dealt by ranged attacks |
@@ -121,10 +121,11 @@ xp_to_next(level) = 100 * 1.35^(level - 1)
 - **Hunter:** gains **1 XP per point of applied melee damage** (units and buildings). Filling the portrait XP ring levels up; overflow XP carries into the next level.
 - **Starting Hunter balance (CP-22 / follow-up):** `22.5` melee damage at `1.25` attacks/sec (`0.8s` interval), down from `25` at `1.333` attacks/sec. This reduces opening sustained damage by about `16%`. For survivability, Hunter regeneration is `3.0` HP/s after **`regen_delay_after_damage = 3.0` seconds** without taking damage (`hunter_config.tres`) — same idea as wall shield recharge, in real seconds (not ticks). Movement is unchanged. The level-1 Tower deals `12` ranged damage at `1` attack/sec; its upgrades grant 10% damage/speed/range increments and smaller flat crit bonuses.
 - **Hunter rewards:** each gained level queues three different stat choices. The host rolls each choice's stat, rarity, and bonus; the Hunter chooses one in the bottom-right HUD panel. Overflow levels remain queued and show one offer at a time.
+- **Reward cards (WP-22):** the three choices are `StatUpgradeCard`s (`ui/hud/widgets/stat_upgrade_card.{tscn,gd}`, 200×260): a large stat icon, the stat name, a big `+X` bonus, the rarity's `(min – max)` range, and an optional footer. Rarity is shown **only** by the border / background colour (Legendary also glows), never as text. The Item Shop buy cards use the same widget with a cost + `Lv N` footer. Bonus text for both comes from one helper, `StatIcons.format_bonus(stat, value, is_percent)` (`format_amount` / `format_range` for the card lines).
 - **Rarity:** Basic (blue), Advanced (green), Rare (violet), and Legendary (gold) scale the base stat ranges by `1.0×`, `1.5×`, `2.25×`, and `3.5×`. Luck shifts the default rarity weights from `60/27/10/3` toward `43/27/20/10` at maximum Luck.
 - **Luck:** starts at `0.10` for Hunters, is displayed in the upgrade prompt, and can itself be upgraded. It affects future offers only.
 - Max-health choices raise current health by the same amount, up to the new maximum. Movement speed, melee damage, and attack speed rewards are percentage modifiers; chance and other numeric rewards are flat additions.
-- **Item Shop (CP-24):** fixed Hunter catalog entries in `ShopCatalog` spend Crystals for additional `StatModifier`s (`source = shop:<item_id>`). Selling refunds Crystals and removes the matching modifiers. Separate from XP level-up offers.
+- **Item Shop (CP-24, scaled in WP-23):** fixed Hunter catalog entries in `ShopCatalog` spend Crystals for additional `StatModifier`s (`source = shop:<item_id>`). Each further copy of an item costs more (`economy.README.md` §4). Selling refunds the price of the last level bought and removes the matching modifier. Separate from XP level-up offers.
 - **Runner:** stays at **level 1**; the selection-panel XP band is always fully violet (no XP gain).
 - HUD: violet fill is counterclockwise from 12 o'clock on the dark band between the grey portrait rings (`PortraitXpRing`).
 
@@ -349,6 +350,32 @@ current_health = min(
     max_health
 )
 ```
+
+---
+
+### 2.3. Defense (WP-23)
+
+Defense reduces every hit with **diminishing returns** (`CombatDamage.apply_defense`, `src/combat/damage.gd`):
+
+```text
+damage = raw * K / (K + max(defense, 0))
+```
+
+`raw` is the attacker's final damage stat after the critical-hit roll. `K` is `defense_constant` in `src/combat/combat_config.tres` (`CombatConfig`); if that resource fails to load, the code falls back to `K = 100`.
+
+| Defense | Damage taken (`K = 100`) | Reduction |
+| ---: | ---: | ---: |
+| 0 | 100 % | 0 % |
+| 20 (`StatBlock` default; Hunter / Runner configs start at 0) | 83.3 % | 16.7 % |
+| 50 | 66.7 % | 33.3 % |
+| 100 | 50 % | 50 % |
+| 300 | 25 % | 75 % |
+
+Damage never reaches 0, so stacking defense (shop `+4` per buy, level-up `2–5 × rarity`) can no longer make a Hunter immune to Towers. The previous flat rule `raw - defense * 0.25` made a Hunter immune to the 12-damage Tower shot from about 48 defense on.
+
+**Negative defense** is clamped to `0`: it never amplifies damage. The selection panel shows the effective reduction (`CombatDamage.defense_reduction`) in the Defense tooltip.
+
+**Structures** have no `StatSheet`. Hunter melee against a structure runs through `CombatDamage.resolve_melee_vs_structure`: the crit roll applies, and defense counts as `0`, so the raw damage passes through unchanged. Lifesteal is rolled only after damage was actually applied to the structure (`CombatDamage.roll_lifesteal`).
 
 ---
 

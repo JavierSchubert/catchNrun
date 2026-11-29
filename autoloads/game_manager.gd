@@ -46,6 +46,8 @@ var phase := Phase.LOBBY
 ## peer id -> {name, preferred_role, role, sprite_index, alive}. Role is assigned when the match starts.
 var players: Dictionary = {}
 var time_left := 0.0
+## Seconds since preparation / match start (ticks locally on every peer).
+var match_elapsed := 0.0
 var head_start_duration := 60.0
 var local_player_name := "Player"
 var local_preferred_role := ANY_ROLE
@@ -96,11 +98,23 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_tick_players_sync(delta)
+	if phase == Phase.RUNNER_PREPARATION or phase == Phase.HUNTER_ACTIVE:
+		match_elapsed += delta
 	if phase != Phase.RUNNER_PREPARATION:
 		return
 	time_left = maxf(time_left - delta, 0.0)
 	if multiplayer.is_server() and time_left <= 0.0:
 		_enter_hunter_phase()
+
+
+func match_elapsed_clock() -> String:
+	var total := int(floor(match_elapsed))
+	var hours := total / 3600
+	var mins := (total % 3600) / 60
+	var secs := total % 60
+	if hours > 0:
+		return "%d:%02d:%02d" % [hours, mins, secs]
+	return "%d:%02d" % [mins, secs]
 
 
 func _auto_host() -> void:
@@ -256,6 +270,9 @@ func set_sandbox_active(peer_id: int) -> void:
 	if not sandbox_mode or not players.has(peer_id) or peer_id == sandbox_active_peer:
 		return
 	sandbox_active_peer = peer_id
+	## Drop Seek arrows if the player leaves the casting Hunter.
+	if SeekPresentation.active and SeekPresentation.caster_peer_id != peer_id:
+		SeekPresentation.end_active()
 	GameLog.info("SANDBOX", "now playing %s" % role_label(int(players[peer_id].get("role", ANY_ROLE))))
 	sandbox_character_changed.emit(peer_id)
 
@@ -733,6 +750,7 @@ func _apply_preparation(raw_players: Dictionary, duration: float) -> void:
 		players[key] = entry
 	resolved_hunter_id = _find_assigned_hunter(players)
 	time_left = duration
+	match_elapsed = 0.0
 	_loaded_peers.clear()
 	_announced_loaded = false
 	runner_spawn_count = 0
@@ -849,6 +867,7 @@ func _reset_to_lobby_local() -> void:
 		players[key] = entry
 	resolved_hunter_id = -1
 	time_left = 0.0
+	match_elapsed = 0.0
 	_loaded_peers.clear()
 	_announced_loaded = false
 	runner_spawn_count = 0
@@ -1032,6 +1051,7 @@ func _reset_state() -> void:
 	_loaded_peers.clear()
 	_announced_loaded = false
 	time_left = 0.0
+	match_elapsed = 0.0
 	runner_spawn_count = 0
 	hunter_spawned = false
 	hunter_spawned_during_preparation = false
@@ -1065,6 +1085,7 @@ func prepare_game_test() -> void:
 	players[1] = entry
 	resolved_hunter_id = 1 if role == RoleConfig.Role.HUNTER else -1
 	time_left = head_start_duration
+	match_elapsed = 0.0
 	_set_phase(Phase.RUNNER_PREPARATION)
 	players_changed.emit()
 
@@ -1089,6 +1110,7 @@ func prepare_sandbox() -> void:
 	## The match scene only reports the local peer as loaded; the Hunter has no scene of its own.
 	_loaded_peers[SANDBOX_HUNTER_ID] = true
 	time_left = 0.0
+	match_elapsed = 0.0
 	_set_phase(Phase.HUNTER_ACTIVE)
 	players_changed.emit()
 	GameLog.info("SANDBOX", "sandbox prepared (Runner %d, Hunter %d)" % [SANDBOX_RUNNER_ID, SANDBOX_HUNTER_ID])

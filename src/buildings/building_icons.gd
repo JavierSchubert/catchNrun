@@ -7,25 +7,39 @@ const CRYSTAL_CURRENCY_PATH := "res://assets/sprites/buildings/crystal_assets_12
 
 const BUILDING_TEXTURES := {
 	"wall": [
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_01.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_02.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_03.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_04.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_01.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_02.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_03.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_04.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_05.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_06.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_07.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_08.png"),
 	],
 	"tower": [
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_01.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_02.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_03.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_04.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_01.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_02.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_03.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_04.png"),
 	],
 	"crystal_mine": [
-		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_01.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_02.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_03.png"),
+		preload("res://assets/sprites/buildings/crystal_mine_128/mine_blue_01.png"),
+		preload("res://assets/sprites/buildings/crystal_mine_128/mine_blue_02.png"),
+		preload("res://assets/sprites/buildings/crystal_mine_128/mine_blue_03.png"),
+	],
+	## Placeholder until the AI art from WP-21 B lands: the gold tower set reads as "support"
+	## next to the blue combat tower.
+	"heal_tower": [
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_01.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_02.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_03.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_04.png"),
 	],
 }
 
 static var _crystal_cache: Texture2D
+static var _fallback_cache: Texture2D
+static var _fallback_crystal_cache: Texture2D
 
 
 static func key_for_kind(kind: BuildingDef.Kind) -> String:
@@ -36,6 +50,8 @@ static func key_for_kind(kind: BuildingDef.Kind) -> String:
 			return "tower"
 		BuildingDef.Kind.CRYSTAL_MINE:
 			return "crystal_mine"
+		BuildingDef.Kind.HEAL_TOWER:
+			return "heal_tower"
 	return "wall"
 
 
@@ -57,8 +73,12 @@ static func texture_for_level(building_key: String, level: int, max_level: int) 
 	var textures: Array = BUILDING_TEXTURES.get(building_key, [])
 	if textures.is_empty():
 		return _fallback_icon()
-	var levels_per_texture := maxi(ceili(float(maxi(max_level, 1)) / textures.size()), 1)
-	var texture_index := mini((maxi(level, 1) - 1) / levels_per_texture, textures.size() - 1)
+	var level_count := maxi(max_level, 1)
+	var current_level := clampi(level, 1, level_count)
+	var texture_index := mini(
+		((current_level - 1) * textures.size()) / level_count,
+		textures.size() - 1,
+	)
 	return textures[texture_index]
 
 
@@ -80,7 +100,9 @@ static func crystal_icon() -> Texture2D:
 	return _crystal_cache
 
 
-static func _fallback_crystal_icon() -> ImageTexture:
+static func _fallback_crystal_icon() -> Texture2D:
+	if _fallback_crystal_cache != null:
+		return _fallback_crystal_cache
 	var image := Image.create(CRYSTAL_ICON_SIZE, CRYSTAL_ICON_SIZE, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
 	var center := CRYSTAL_ICON_SIZE / 2
@@ -91,11 +113,15 @@ static func _fallback_crystal_icon() -> ImageTexture:
 		if half_width <= 0:
 			continue
 		image.fill_rect(Rect2i(center - half_width, y, half_width * 2, 1), Color(0.3, 0.85, 0.95, 1.0))
-	return ImageTexture.create_from_image(image)
+	_fallback_crystal_cache = ImageTexture.create_from_image(image)
+	return _fallback_crystal_cache
 
 
-static func _fallback_icon() -> ImageTexture:
+static func _fallback_icon() -> Texture2D:
+	if _fallback_cache != null:
+		return _fallback_cache
 	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
 	image.fill_rect(Rect2i(4, 4, SIZE - 8, SIZE - 8), Color(0.6, 0.6, 0.6, 1.0))
-	return ImageTexture.create_from_image(image)
+	_fallback_cache = ImageTexture.create_from_image(image)
+	return _fallback_cache

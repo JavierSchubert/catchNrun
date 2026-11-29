@@ -7,10 +7,12 @@ extends Node
 const WALL_SCENE := preload("res://src/buildings/wall.tscn")
 const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
 const MINE_SCENE := preload("res://src/buildings/crystal_mine.tscn")
+const HEAL_TOWER_SCENE := preload("res://src/buildings/heal_tower.tscn")
 
 const WALL_DEF: BuildingDef = preload("res://src/buildings/defs/wall_def.tres")
 const TOWER_DEF: BuildingDef = preload("res://src/buildings/defs/tower_def.tres")
 const MINE_DEF: BuildingDef = preload("res://src/buildings/defs/crystal_mine_def.tres")
+const HEAL_TOWER_DEF: BuildingDef = preload("res://src/buildings/defs/heal_tower_def.tres")
 
 const CELL_SIZE := 48.0
 
@@ -40,6 +42,8 @@ static func scene_for(building_key: String) -> PackedScene:
 			return TOWER_SCENE
 		"crystal_mine":
 			return MINE_SCENE
+		"heal_tower":
+			return HEAL_TOWER_SCENE
 	return null
 
 
@@ -51,6 +55,8 @@ static func def_for(building_key: String) -> BuildingDef:
 			return TOWER_DEF
 		"crystal_mine":
 			return MINE_DEF
+		"heal_tower":
+			return HEAL_TOWER_DEF
 	return null
 
 
@@ -137,8 +143,9 @@ func _can_build(peer_id: int) -> bool:
 	return HudMode.is_active_runner(peer_id)
 
 
-## `pick` is a BuildingDef.TowerPath index. A Tower upgrade requires one; Wall and Crystal
-## Mine ignore it, so their callers keep using the single-argument form.
+## `pick` is a BuildingDef.TowerPath index for a Tower and a BuildingDef.HealPath index for a
+## Heal Tower; both kinds require one. Wall and Crystal Mine ignore it, so their callers keep
+## using the single-argument form.
 func request_upgrade(building_name: String, pick := -1) -> void:
 	if _is_net_server():
 		_server_upgrade(_local_peer_id(), building_name, pick)
@@ -159,12 +166,12 @@ func _server_upgrade(peer_id: int, building_name: String, pick := -1) -> void:
 	var building := buildings_root.get_node_or_null(building_name) as Building
 	if building == null or building.owner_peer_id != peer_id or not building.can_upgrade():
 		return
-	var is_tower := building.is_tower()
-	if is_tower and not Building.is_valid_tower_pick(pick):
-		## Every tower level grants a stat path. Reject before spending anything.
+	var needs_pick := building.upgrade_requires_pick()
+	if needs_pick and not building.is_valid_upgrade_pick(pick):
+		## Every Tower / Heal Tower level grants a stat path. Reject before spending anything.
 		GameLog.info(
 			"CONSTRUCTION",
-			"peer %d sent tower upgrade for %s without a valid pick (%d)" % [peer_id, building_name, pick]
+			"peer %d sent upgrade for %s without a valid pick (%d)" % [peer_id, building_name, pick]
 		)
 		return
 	var cost := building.next_upgrade_cost()
@@ -172,8 +179,8 @@ func _server_upgrade(peer_id: int, building_name: String, pick := -1) -> void:
 		return
 	## Queue the pick only once the Crystals are actually gone — never half-apply. It takes
 	## effect when the upgrade completes, together with the new level.
-	if is_tower:
-		building.queue_tower_pick(pick)
+	if needs_pick:
+		building.queue_upgrade_pick(pick)
 	var next_level := building.level + 1
 	building.begin_upgrade()
 	GameLog.info("CONSTRUCTION", "peer %d upgraded %s to level %d" % [peer_id, building_name, next_level])

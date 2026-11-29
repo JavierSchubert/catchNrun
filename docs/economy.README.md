@@ -25,7 +25,7 @@ starting_crystals = 20
 The numbers in this document mirror the balance resources; when they disagree, the resources win:
 
 - `src/economy/economy_config.tres` — match-wide values (starting Crystals, Hunter damage income).
-- `src/buildings/defs/crystal_mine_def.tres`, `wall_def.tres`, `tower_def.tres` — per-structure cost, HP, build time, and level data.
+- `src/buildings/defs/crystal_mine_def.tres`, `wall_def.tres`, `tower_def.tres`, `heal_tower_def.tres` — per-structure cost, HP, build time, and level data.
 
 ## 2. Runner Crystal Economy
 
@@ -75,11 +75,13 @@ cost(level) = base_cost * cost_growth^(level - 1)
 | Crystal Mine | 16 | ×1.8 | 11 |
 | Wall | 8 | ×1.8 | 20 |
 | Tower | 24 | ×1.8 | 20 |
+| Heal Tower | 30 | ×1.8 | 20 |
 
 Upgrade-specific rules:
 
 - **Wall** — from level 15 (`shield_unlock_level`) the wall carries a recharging shield in front of its HP: 900 at level 15, ×1.18 per level above it. The shield absorbs damage first, waits 6 s after the last hit, then refills 5 % of its maximum per second. Repair (Runner skill) restores HP only.
 - **Tower** — every upgrade grants one stat pick out of four paths: Damage (+10 % ranged damage), Attack Speed (+10 %), Crit (+5 percentage points chance and +0.10 multiplier, flat), Range (+10 %). Percentage picks on the same path sum rather than compound.
+- **Heal Tower** (WP-24, placeholder balance) — like the Tower, every upgrade grants exactly one pick out of two `HealPath`s: Amount (+20 % of the base heal per pulse) or Frequency (+20 % pulse rate, `interval = heal_interval / (1 + 0.2 × picks)`); picks sum rather than compound, and the level-up alone only raises HP / cost / build time. Pulses heal each own finished Wall within 220 px for 6 HP every 1.0 s at no picks (= 6 HP/s; `heal_amount`, `heal_interval`, `heal_amount_per_pick`, `heal_frequency_per_pick`, `heal_radius`); several Heal Towers stack. HP only, never the shield (`construction.README.md` §5.1).
 
 Balance values must not be embedded into UI logic.
 
@@ -143,9 +145,34 @@ Not implemented yet.
 
 ## 4. Hunter Shop and Spending
 
-A neutral **Item Shop** sits at map center (`ItemShop`, art `shop_128.png`). Hunters and Runners open it with RMB in range. v1 sells **Hunter-only** stat upgrades for Crystals; Runners can open the UI but see an empty buy list.
+A neutral **Item Shop** sits at map center (`ItemShop`, art `assets/sprites/buildings/shop_128/shop_128.png`). Hunters and Runners open it with RMB in range. v1 sells **Hunter-only** stat upgrades for Crystals; Runners can open the UI but see an empty buy list.
 
-Purchases apply `StatModifier`s via `ShopCatalog` (`src/shop/shop_catalog.gd`). Bought items appear in an inventory grid and can be sold back for a **full Crystal refund**.
+Purchases apply `StatModifier`s via `ShopCatalog` (`src/shop/shop_catalog.gd`). Bought items appear in an inventory grid and can be sold back.
+
+### 4.1. Price scaling and item levels (WP-23)
+
+Every copy of an item that the Hunter already owns raises the price of the next one:
+
+```text
+level          = ShopCatalog.level_of(shop_inventory, id)     # copies already owned
+next price     = ShopCatalog.cost_for(entry, level) = round(cost * cost_growth^level)
+sell refund    = ShopCatalog.refund_for(entry, level) = cost_for(entry, level - 1)
+```
+
+`cost_growth` is a per-item field in `ShopCatalog.ITEMS` (default `1.35`, `ShopCatalog.DEFAULT_COST_GROWTH`). The host charges the scaled price in `Unit._server_shop_buy`. The client only displays it. Selling refunds the price that was paid for the **last** level, so buying and then selling an item is always Crystal-neutral.
+
+| Item | Bonus | Lv 0 → 1 | Lv 1 → 2 | Lv 2 → 3 | Lv 3 → 4 | Lv 4 → 5 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `shop_max_health` | +25 Health | 40 | 54 | 73 | 98 | 133 |
+| `shop_hp_regen` | +1 HP Regen | 35 | 47 | 64 | 86 | 116 |
+| `shop_defense` | +4 Defense | 35 | 47 | 64 | 86 | 116 |
+| `shop_move` | +5% Movement Speed | 45 | 61 | 82 | 111 | 149 |
+| `shop_melee` | +8% Damage | 50 | 68 | 91 | 123 | 166 |
+| `shop_attack_speed` | +6% Attack Speed | 45 | 61 | 82 | 111 | 149 |
+| `shop_crit` | +3% Crit Chance | 40 | 54 | 73 | 98 | 133 |
+| `shop_lifesteal` | +3% Lifesteal Chance | 40 | 54 | 73 | 98 | 133 |
+
+The shop's buy cards show the next price and the current level (`Lv N`) of each item.
 
 Crystal costs in the shop (and elsewhere) use the painted currency icon `crystal_currency_128.png` via `BuildingIcons.crystal_icon()`.
 
@@ -155,7 +182,7 @@ Conceptually:
 RMB Item Shop (in range)
 -> Shop UI (Upgrades / Inventory)
 -> Buy: spend Crystals → StatModifier + inventory slot
--> Sell: remove modifier → refund Crystals
+-> Sell: remove modifier → refund the last level's price
 -> Leave / Esc / RMB closes
 ```
 
@@ -172,9 +199,11 @@ economy_config.tres     starting_crystals, hunter_crystals_per_damage
 <structure>_def.tres    base_cost, cost_growth, max_level, base_hp, hp_growth,
                         base_build_seconds, build_time_growth, max_build_seconds,
                         mine_base_output, mine_interval, mine_max_output (mine),
-                        shield_* (wall), tower_* + tower_base_stats (tower)
-not implemented yet     hunter_passive_crystal_income, hunter_passive_income_interval,
-                        hunter_shop_item_costs
+                        shield_* (wall), tower_* + tower_base_stats (tower),
+                        heal_radius, heal_amount, heal_interval,
+                        heal_amount_per_pick, heal_frequency_per_pick (heal tower)
+shop_catalog.gd ITEMS   shop item cost + cost_growth (per item, default 1.35)
+not implemented yet     hunter_passive_crystal_income, hunter_passive_income_interval
 ```
 
 UI components display economy values but do not own or calculate the economy rules.

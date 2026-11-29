@@ -14,6 +14,7 @@ func has_order() -> bool:
 	return _has_order
 
 
+## Destination of the current (or last) move order.
 func order_move(from: Vector2, to: Vector2) -> void:
 	_follow.set_path(NavigationPaths.to_point(from, to))
 	_has_order = true

@@ -93,8 +93,9 @@ Helper: `SettingsMenu.attach(parent)`
 
 Layout:
 
-- Gear button (`AnimatedButton` 64px) on the **right** edge (slightly below vertical center so it clears the sandbox Tests panel).
-- Opens an audio overlay with Music + SFX rows (`audio_control_v2`), mute icons from `assets/sprites/buttons/sound.png` atlases.
+- Gear button (`AnimatedButton` 64px) docks **top-right**: offsets L −88 / T 12 / R −16 / B 92, exposed as `SettingsMenu.DOCK_OFFSET_*` constants. It stays clear of the bottom-right build/manage panel.
+- **Reserved gear area (WP-20 A):** `SettingsMenu.DOCK_RESERVED_RIGHT` = `DOCK_OFFSET_LEFT − DOCK_GAP` = −(88 + 12) = **−100**. Reserved for any top-right chrome placed left of the gear. Since 2026-11-28 all sandbox / god-mode chrome lives in the **left** half (§6), so nothing of it is near the gear or its audio overlay.
+- Opens an audio overlay with Music + SFX rows (`audio_control_v2`), mute icons from `assets/sprites/buttons/sound.png` atlases. **The overlay opens to the LEFT of the gear (WP-20 B):** `x = gear.x − overlay.width − 8`, `y = gear.y` (top-aligned with the gear), then clamped into the screen with a 16 px margin (`SettingsMenu._place_overlay`). A left click outside overlay and gear closes it (unchanged).
 
 Attached from:
 
@@ -122,21 +123,29 @@ Role selection follows the same pattern: `ui/role_selection/role_selection.tscn`
 File: `game/sandbox/sandbox_panel.gd`  
 Visible when `LaunchOptions.sandbox_enabled` (debug builds, `--sandbox`, or browser builds; never for bots / headless). In browsers, shown only to the lobby host connected to a dedicated game server. Runner/Hunter actions request server-managed test bots, and Skip is enabled only during Runner preparation.
 
-| Panel | Anchor | Contents |
-| --- | --- | --- |
-| Action bar | Top-left (compact ~780px) | Native: Host, Runner/Hunter icon buttons, quick start, continue, skip, reset; Headless **on by default**; Godot path. Browser host: Runner/Hunter bot requests, quick start, continue, skip, reset |
-| Tests | Top-right (native only) | Open lobby / roles / game alone |
-| Status + game log | Top-left, stacked **directly under** the action bar | Phase, peers, last action text, scrolling game log |
+All god-mode chrome sits in **one column flush with the left edge** (x 16, the HUD margin — same left edge as the minimap / match timer; user request 2026-11-28). Positions come from the scene **`game/sandbox/sandbox_layout.tscn`**, so they can be moved by hand in the editor: its `LeftColumn` VBox holds one `MarginContainer` slot per panel (`Controls`, `Stack`, `Stats`, `Tests`), and `game/sandbox/sandbox_layout.gd` (`SandboxLayout`, preloaded — no `class_name`) instantiates it and adds each real panel into its slot. Drag `LeftColumn` to move everything, reorder its children to change the order, or move a slot out of the column (with its own anchors / offsets) to place that panel alone. The yellow `EditorOutline` boxes are editor-only and removed at runtime. `sandbox_panel.gd` owns the layout instance (group `sandbox_layout`); `SandboxControls` docks into its `Controls` slot, or into a private copy of the layout under the HUD when that panel is hidden / absent, and is freed with the HUD. Units are logical pixels of the 1920×1080 base viewport (`canvas_items` / `keep` stretch). Offline check: `tools/test/test_sandbox_left_half.py`.
+
+Default column at 1920×1080, top to bottom (8 px apart; a minimized panel pulls the ones below it up):
+
+| Panel | Slot | Rect (expanded → minimized) | Contents |
+| --- | --- | --- | --- |
+| `SandboxControls` | `Controls` (sandbox match only) | 16–276 × 12–190 (not minimizable) | Start-menu sandbox: Runner / Hunter / Restart / Exit |
+| Action bar | `Stack` | 260 × 214 → 200 × 48 | Native: Host, Runner/Hunter icon buttons, quick start, continue, skip, reset (wrapping `HFlowContainer`); Headless **on by default**; Godot path. Browser host: Runner/Hunter bot requests, quick start, continue, skip, reset |
+| Status + game log | `Stack`, directly under the action bar | 260 × 350 → 200 × 48 | Phase, peers, last action text, scrolling game log |
+| Stats (active) | `Stats` | 260 × 242 → 260 × 48 | Crit / lifesteal / damage / regen / XP buttons (2 columns) for combat-FX testing |
+| Tests | `Tests` (native only) | 260 × 85 → 260 × 48 | Open lobby / roles / game alone (one row) |
+
+The default (everything minimized) column ends at y 414: clear of the HUD status (starts at x 280), the match timer / minimap and every other HUD panel. With **every** panel expanded the column is taller than the screen — press `G` to fold all, or rearrange the slots in the scene.
 
 Every panel has a **Minimize / Expand** button in its header; a minimized panel shrinks to its header and keeps its anchor corner. `G` (god mode) minimizes all panels at once, or expands them all again when everything is already minimized. `G` is ignored while the Godot-path field has focus.
 
-Match HUD status sits **top-center under** the action bar so it does not collide with sandbox chrome. The log stacks under the action bar (a minimized bar pulls it up). Bottom chrome is laid out at runtime in `game/match/hud.gd` so panels stay non-overlapping across resolutions: minimap bottom-left (220×146), selection strip centered in the remaining middle band (~520×200, shrinks toward 360 wide on small viewports), Hunter Seek immediately to the right of selection (136×150), Runner building panel bottom-right (~420×600), and Hunter level-up rewards bottom-right **above** the selection band (~430×250). Build vs manage visibility is gated by `HudMode` (`src/hud/hud_mode.gd`). Shared HUD widget: `ui/hud/widgets/stat_icon_row.tscn`. Optional `ui/widgets/ui_kit/ui_kit.tscn` may instance the building panel for editor gallery previews. Sandbox hosts a top-right **Stats (active)** panel to bump crit / lifesteal / damage / regen on the controlled character for combat FX testing.
+Match HUD status sits **top-center** (`hud.gd` `_layout_status`, not offset for the sandbox); the sandbox chrome starts below it. Bottom chrome is laid out at runtime in `game/match/hud.gd`: minimap bottom-left (220×146) with an elapsed-match timer tile directly above it (220×36), selection strip (~640×200) with Hunter Seek nested in an in-panel skill slot, Runner building/manage panel bottom-right (~420×600) with a pinned Upgrade/Destroy footer and 2-column structure stats, Hunter level-up rewards bottom-right **above** the selection band (~430×250). Settings gear docks **top-right** (not inside the build panel). Editor menu shells: `ui/hud/menus/{build,manage,selection}_menu.tscn`. Build vs manage visibility is gated by `HudMode`. Shared HUD widget: `ui/hud/widgets/stat_icon_row.tscn`. Sandbox hosts a **Stats (active)** panel in the left sandbox column for combat FX testing.
 
 ### 6.1. Start-menu Sandbox (Runner + Hunter)
 
 The lobby's **Sandbox** button (hidden in browsers; also `--scene=sandbox`) calls `GameManager.prepare_sandbox()` and opens the match scene offline with two characters: the Runner (peer 1) and a Hunter (peer 1000, `GameManager.SANDBOX_HUNTER_ID`). The Hunter phase is already open, both sides hold `SANDBOX_CRYSTALS`, and they spawn 900 px apart (outside the Hunter's 500 acquisition range).
 
-- **Switching:** click a character in the world, or use the Runner / Hunter buttons in the top-right *Sandbox* panel (the buttons also center the camera). The selected character is the one you play: `GameManager.local_peer_id()` returns it, and the HUD, build panel, crystal bar, minimap colors, camera `C`, RMB commands and construction requests all follow it. Nothing else in the game knows about the sandbox.
+- **Switching:** click a character in the world, or use the Runner / Hunter buttons in the *Sandbox* panel (`SandboxControls`, top of the left sandbox column; the buttons also center the camera). The selected character is the one you play: `GameManager.local_peer_id()` returns it, and the HUD, build panel, crystal bar, minimap colors, camera `F`, RMB commands and construction requests all follow it. Nothing else in the game knows about the sandbox.
 - **Idle Hunter:** the Hunter you are not playing does not auto-acquire targets (it still finishes an explicit order you gave it before switching).
 - **No match end:** a fallen character stays down; **Restart** respawns both and clears buildings, **Exit** returns to the start menu.
 - Outside the sandbox `local_peer_id()` is simply the network peer id, so online play is unchanged.
