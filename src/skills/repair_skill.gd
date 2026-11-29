@@ -4,7 +4,7 @@ extends RefCounted
 ## HP at the def's value_per_second. Unit drives the channel on the host; every rule about
 ## *whether* a repair is allowed lives here so the click, the RPC, and the tests agree.
 
-const DEF: SkillDef = preload("res://src/skills/defs/repair_def.tres")
+const DEF: SkillDef = preload("res://balance/skills/repair.tres")
 
 
 ## Host validation (also used client-side to decide whether RMB means repair or move):

@@ -211,7 +211,7 @@ A Runner right-clicking one of their **own** structures that is damaged and past
 ```text
 Right Click Own Damaged Structure (Runner)
     -> Walk into repair reach if necessary
-    -> Restore HP at the skill's value_per_second (src/skills/defs/repair_def.tres)
+    -> Restore HP at the skill's value_per_second (balance/skills/repair.tres)
     -> Stop on its own at full HP
 ```
 

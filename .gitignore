@@ -4,5 +4,12 @@
 /android/
 build/*
 
-# Written by scripts/test/smoke_test.ps1
-tests/multiplayer/reports/
+# Test reports (smoke_test.ps1, integration_test.ps1) are written under build/test-reports/
+
+# Godot editor save leftovers (e.g. match.tscn812925433.tmp) and Python caches
+*.tmp
+__pycache__/
+*.pyc
+
+# Per-machine Godot path written by scripts/integration_test.ps1
+godot_path.local

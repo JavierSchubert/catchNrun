@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ShopCatalogDef" format=3]
+
+[ext_resource type="Script" path="res://src/shop/shop_catalog_def.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://src/shop/shop_item_def.gd" id="1_item"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_max_health.tres" id="2_shop_max_health"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_hp_regen.tres" id="3_shop_hp_regen"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_defense.tres" id="4_shop_defense"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_move.tres" id="5_shop_move"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_melee.tres" id="6_shop_melee"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_attack_speed.tres" id="7_shop_attack_speed"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_crit.tres" id="8_shop_crit"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_lifesteal.tres" id="9_shop_lifesteal"]
+
+[resource]
+script = ExtResource("1_catalog")
+role = 0
+items = Array[ExtResource("1_item")]([ExtResource("2_shop_max_health"), ExtResource("3_shop_hp_regen"), ExtResource("4_shop_defense"), ExtResource("5_shop_move"), ExtResource("6_shop_melee"), ExtResource("7_shop_attack_speed"), ExtResource("8_shop_crit"), ExtResource("9_shop_lifesteal")])

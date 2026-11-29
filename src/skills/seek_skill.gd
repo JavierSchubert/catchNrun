@@ -4,7 +4,7 @@ extends RefCounted
 ## on the minimap for `duration` seconds, then sits on `cooldown`. Cast validation lives
 ## here so the UI button, the Q hotkey, the RPC, and tests agree.
 
-const DEF: SkillDef = preload("res://src/skills/defs/seek_def.tres")
+const DEF: SkillDef = preload("res://balance/skills/seek.tres")
 
 
 static func can_cast(caster: Unit) -> bool:

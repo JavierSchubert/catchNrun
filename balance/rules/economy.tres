@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="EconomyConfig" format=3 uid="uid://tpdiy2hi51v7"]
+
+[ext_resource type="Script" uid="uid://bo8uumajh5i8l" path="res://src/economy/economy_config.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")

@@ -9,10 +9,10 @@ const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
 const MINE_SCENE := preload("res://src/buildings/crystal_mine.tscn")
 const HEAL_TOWER_SCENE := preload("res://src/buildings/heal_tower.tscn")
 
-const WALL_DEF: BuildingDef = preload("res://src/buildings/defs/wall_def.tres")
-const TOWER_DEF: BuildingDef = preload("res://src/buildings/defs/tower_def.tres")
-const MINE_DEF: BuildingDef = preload("res://src/buildings/defs/crystal_mine_def.tres")
-const HEAL_TOWER_DEF: BuildingDef = preload("res://src/buildings/defs/heal_tower_def.tres")
+const WALL_DEF: BuildingDef = preload("res://balance/buildings/wall.tres")
+const TOWER_DEF: BuildingDef = preload("res://balance/buildings/tower.tres")
+const MINE_DEF: BuildingDef = preload("res://balance/buildings/crystal_mine.tres")
+const HEAL_TOWER_DEF: BuildingDef = preload("res://balance/buildings/heal_tower.tres")
 
 const CELL_SIZE := 48.0
 
@@ -66,8 +66,44 @@ func can_place_preview(building_key: String, anchor_cell: Vector2i) -> bool:
 		return false
 	if building_key == "crystal_mine" and owns_crystal_mine(_local_peer_id()):
 		return false
+	if not in_build_range(_local_peer_id(), anchor_cell, def.footprint):
+		return false
 	var space := get_viewport().world_2d.direct_space_state
 	return validator.can_place(anchor_cell, def.footprint, space)
+
+
+## The builder's unit, or null when the peer has none (headless sandboxes without a match).
+func builder_unit(peer_id: int) -> Unit:
+	return SelectionQueries.unit_for_peer(get_tree(), peer_id, false)
+
+
+## Max build reach of `peer_id` in pixels (RoleConfig.build_range); 0 = unlimited.
+func build_range_of(peer_id: int) -> float:
+	var unit := builder_unit(peer_id)
+	if unit == null or unit.config == null:
+		return 0.0
+	return maxf(unit.config.build_range, 0.0)
+
+
+## True when the footprint's nearest edge is within the builder's build_range. Measured to
+## the edge (not the centre) so a 2x2 Tower is as reachable as a 1x1 Wall next to you.
+## Without a unit or with build_range 0 there is nothing to measure from: always true.
+func in_build_range(peer_id: int, anchor_cell: Vector2i, footprint: Vector2i) -> bool:
+	var reach := build_range_of(peer_id)
+	if reach <= 0.0:
+		return true
+	var unit := builder_unit(peer_id)
+	return distance_to_footprint(unit.global_position, anchor_cell, footprint) <= reach
+
+
+## Distance from `point` to the closest point of the footprint rect (0 when inside it).
+func distance_to_footprint(point: Vector2, anchor_cell: Vector2i, footprint: Vector2i) -> float:
+	var rect := grid.footprint_world_rect(anchor_cell, footprint)
+	var closest := Vector2(
+		clampf(point.x, rect.position.x, rect.end.x),
+		clampf(point.y, rect.position.y, rect.end.y)
+	)
+	return point.distance_to(closest)
 
 
 ## One Crystal Mine per Runner. Counts any owned mine that is still in the tree
@@ -109,6 +145,12 @@ func _server_build(peer_id: int, building_key: String, anchor_cell: Vector2i) ->
 		return
 	if building_key == "crystal_mine" and owns_crystal_mine(peer_id):
 		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a Crystal Mine" % peer_id)
+		return
+	## Host re-check: the ghost already refuses out-of-range cells, a modified client must too.
+	if not in_build_range(peer_id, anchor_cell, def.footprint):
+		GameLog.info("CONSTRUCTION", "peer %d blocked — %s at %s is out of build range" % [
+			peer_id, building_key, anchor_cell
+		])
 		return
 	var space := get_viewport().world_2d.direct_space_state
 	if not validator.can_place(anchor_cell, def.footprint, space):

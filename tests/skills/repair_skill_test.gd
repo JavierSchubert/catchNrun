@@ -103,7 +103,11 @@ func _test_shield_unlocks_at_its_level() -> void:
 	_near(wall.max_shield, def.shield_base, "the shield appears at shield_base on the unlock level")
 	_near(wall.shield.current, wall.max_shield, "a freshly unlocked shield starts full")
 	_near(wall.sync_current_shield, wall.shield.current, "the shield shadow is replicated state")
-	_check(wall.shield_bar.visible, "an unlocked shield shows its bar")
+	## Same rule as the HP bar (Building._on_shield_changed): hidden while full, shown once hit.
+	_check(not wall.shield_bar.visible, "a full unlocked shield hides its bar")
+	wall.apply_damage(10.0)
+	_check(wall.shield_bar.visible, "a damaged shield shows its bar")
+	wall.shield.current = wall.max_shield
 	_level_to(wall, def.shield_unlock_level + 1)
 	_near(
 		wall.max_shield,
@@ -338,7 +342,7 @@ func _test_repair_reaims_while_out_of_reach() -> void:
 
 
 ## The other checks compare against values read back from the defs; these pin the balance
-## literally so a bad edit to wall_def.tres / repair_def.tres fails loudly.
+## literally so a bad edit to balance/buildings/wall.tres / balance/skills/repair.tres fails loudly.
 func _test_shield_and_repair_numbers_are_pinned() -> void:
 	var def := ConstructionManager.WALL_DEF
 	_check(def.shield_unlock_level == 15, "wall shield unlocks at level 15")

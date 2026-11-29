@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from godot_resource import resource_values  # noqa: E402
 
 
 def _read(rel: str) -> str:
@@ -31,10 +33,7 @@ def _godot_round(value: float) -> float:
 
 
 def _defense_constant() -> float:
-    tres = _read("src/combat/combat_config.tres")
-    match = re.search(r"defense_constant = ([0-9.]+)", tres)
-    assert match, "combat_config.tres sets defense_constant"
-    return float(match.group(1))
+    return float(resource_values("balance/rules/combat.tres")["defense_constant"])
 
 
 def apply_defense(raw: float, defense: float, k: float) -> float:
@@ -46,13 +45,15 @@ def apply_defense(raw: float, defense: float, k: float) -> float:
 
 
 def _shop_items() -> list[dict[str, float | str]]:
-    text = _read("src/shop/shop_catalog.gd")
+    """Hunter shop items, read from balance/shop/hunter_shop.tres in catalog order."""
+    catalog = _read("balance/shop/hunter_shop.tres")
     items = []
-    for block in re.findall(r"\{(.*?)\}", text.split("const ITEMS")[1].split("]\n")[0], re.S):
-        item_id = re.search(r'"id": "([a-z_]+)"', block)
-        cost = re.search(r'"cost": ([0-9.]+)', block)
-        growth = re.search(r'"cost_growth": ([0-9.]+)', block)
-        assert item_id and cost, f"shop entry parses: {block}"
+    for rel in re.findall(r'path="res://(balance/shop/items/[a-z_]+\.tres)"', catalog):
+        body = _read(rel)
+        item_id = re.search(r'^id = "([a-z_]+)"', body, re.M)
+        cost = re.search(r"^cost = ([0-9.]+)", body, re.M)
+        growth = re.search(r"^cost_growth = ([0-9.]+)", body, re.M)
+        assert item_id and cost, f"shop entry parses: {rel}"
         items.append(
             {
                 "id": item_id.group(1),
@@ -79,7 +80,7 @@ def test_combat_config_resource() -> None:
     assert "class_name CombatConfig" in gd
     assert "extends Resource" in gd
     assert "@export var defense_constant := 100.0" in gd
-    tres = _read("src/combat/combat_config.tres")
+    tres = _read("balance/rules/combat.tres")
     assert 'script_class="CombatConfig"' in tres
     assert 'path="res://src/combat/combat_config.gd"' in tres
     assert _defense_constant() == 100.0
@@ -89,7 +90,7 @@ def test_damage_uses_diminishing_returns() -> None:
     damage = _read("src/combat/damage.gd")
     assert "defense * 0.25" not in damage, "flat defense subtraction removed"
     assert "raw * k / (k + defense)" in damage
-    assert 'CONFIG_PATH := "res://src/combat/combat_config.tres"' in damage
+    assert 'CONFIG_PATH := "res://balance/rules/combat.tres"' in damage
     assert "DEFAULT_DEFENSE_CONSTANT := 100.0" in damage
     resolve = _func_body(damage, "_resolve(")
     assert "apply_defense(raw, defense)" in resolve
@@ -198,7 +199,7 @@ def test_unit_charges_scaled_cost() -> None:
 def test_docs_updated() -> None:
     stats = _read("docs/stats.README.md")
     assert "raw * K / (K + max(defense, 0))" in stats
-    assert "combat_config.tres" in stats
+    assert "balance/rules/combat.tres" in stats
     economy = _read("docs/economy.README.md")
     assert "cost_for(entry, level) = round(cost * cost_growth^level)" in economy
     assert "refund_for" in economy

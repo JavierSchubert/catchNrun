@@ -1,0 +1,108 @@
+[gd_resource type="Resource" script_class="HunterLevelUpConfig" format=3 uid="uid://c4ag7nmyjvcys"]
+
+[ext_resource type="Script" uid="uid://bo1n5svckkth6" path="res://src/progression/hunter_level_up_config.gd" id="1_config"]
+[ext_resource type="Script" uid="uid://csbe6263yeop" path="res://src/progression/level_up_stat_option.gd" id="2_option"]
+[ext_resource type="Script" uid="uid://fnjhd84icsrq" path="res://src/progression/level_up_rarity.gd" id="3_rarity"]
+
+[sub_resource type="Resource" id="rarity_basic"]
+script = ExtResource("3_rarity")
+display_name = "Basic"
+color = Color(0.30980393, 0.56078434, 0.91764706, 1)
+weight = 60.0
+weight_per_luck = -17.0
+
+[sub_resource type="Resource" id="rarity_advanced"]
+script = ExtResource("3_rarity")
+display_name = "Advanced"
+color = Color(0.31764707, 0.78431374, 0.47058824, 1)
+value_multiplier = 1.5
+weight = 27.0
+
+[sub_resource type="Resource" id="rarity_rare"]
+script = ExtResource("3_rarity")
+display_name = "Rare"
+color = Color(0.69411767, 0.41960785, 0.91764706, 1)
+value_multiplier = 2.25
+weight = 10.0
+weight_per_luck = 10.0
+
+[sub_resource type="Resource" id="rarity_legendary"]
+script = ExtResource("3_rarity")
+display_name = "Legendary"
+color = Color(0.90588236, 0.6784314, 0.23921569, 1)
+value_multiplier = 3.5
+weight = 3.0
+weight_per_luck = 7.0
+
+[sub_resource type="Resource" id="opt_max_health"]
+script = ExtResource("2_option")
+min_value = 15.0
+max_value = 35.0
+
+[sub_resource type="Resource" id="opt_health_regeneration"]
+script = ExtResource("2_option")
+stat = 1
+min_value = 0.5
+max_value = 1.5
+
+[sub_resource type="Resource" id="opt_defense"]
+script = ExtResource("2_option")
+stat = 2
+min_value = 2.0
+max_value = 5.0
+
+[sub_resource type="Resource" id="opt_movement_speed"]
+script = ExtResource("2_option")
+stat = 3
+min_value = 0.02
+max_value = 0.05
+percent = true
+
+[sub_resource type="Resource" id="opt_melee_damage"]
+script = ExtResource("2_option")
+stat = 4
+min_value = 0.04
+max_value = 0.08
+percent = true
+
+[sub_resource type="Resource" id="opt_critical_chance"]
+script = ExtResource("2_option")
+stat = 7
+min_value = 0.01
+max_value = 0.025
+
+[sub_resource type="Resource" id="opt_critical_damage_multiplier"]
+script = ExtResource("2_option")
+stat = 8
+min_value = 0.05
+max_value = 0.15
+
+[sub_resource type="Resource" id="opt_lifesteal_chance"]
+script = ExtResource("2_option")
+stat = 9
+min_value = 0.01
+max_value = 0.025
+
+[sub_resource type="Resource" id="opt_lifesteal_amount"]
+script = ExtResource("2_option")
+stat = 10
+min_value = 1.0
+max_value = 3.0
+
+[sub_resource type="Resource" id="opt_attack_speed"]
+script = ExtResource("2_option")
+stat = 11
+min_value = 0.03
+max_value = 0.06
+percent = true
+
+[sub_resource type="Resource" id="opt_luck"]
+script = ExtResource("2_option")
+stat = 13
+min_value = 0.02
+max_value = 0.05
+
+[resource]
+script = ExtResource("1_config")
+stat_options = Array[ExtResource("2_option")]([SubResource("opt_max_health"), SubResource("opt_health_regeneration"), SubResource("opt_defense"), SubResource("opt_movement_speed"), SubResource("opt_melee_damage"), SubResource("opt_critical_chance"), SubResource("opt_critical_damage_multiplier"), SubResource("opt_lifesteal_chance"), SubResource("opt_lifesteal_amount"), SubResource("opt_attack_speed"), SubResource("opt_luck")])
+rarities = Array[ExtResource("3_rarity")]([SubResource("rarity_basic"), SubResource("rarity_advanced"), SubResource("rarity_rare"), SubResource("rarity_legendary")])

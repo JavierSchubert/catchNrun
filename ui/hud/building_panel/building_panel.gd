@@ -526,6 +526,16 @@ func _update_ghost() -> void:
 	var valid := manager.can_place_preview(_armed_key, anchor)
 	_ghost.visible = true
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
+	var peer_id := _local_peer_id()
+	var builder := manager.builder_unit(peer_id)
+	if builder != null:
+		_ghost.set_build_range(
+			builder.global_position,
+			manager.build_range_of(peer_id),
+			manager.in_build_range(peer_id, anchor, def.footprint)
+		)
+	else:
+		_ghost.set_build_range(Vector2.ZERO, 0.0, true)
 
 
 func _try_place() -> void:

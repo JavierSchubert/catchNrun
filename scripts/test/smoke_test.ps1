@@ -4,7 +4,7 @@
 #   powershell -File scripts/test/smoke_test.ps1 -Godot "C:\Path\To\Godot.exe"
 #
 # It hosts one headless game, joins one Hunter bot and two Runner bots, then checks the
-# JSON reports those processes write under tests/multiplayer/reports/.
+# JSON reports those processes write under build/test-reports/multiplayer/ (gitignored).
 
 param(
     [Parameter(Mandatory = $true)]
@@ -13,7 +13,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$ReportDir = Join-Path $ProjectRoot "tests\multiplayer\reports"
+$ReportDir = Join-Path $ProjectRoot "build\test-reports\multiplayer"
 
 if (-not (Test-Path -LiteralPath $Godot)) {
     Write-Error "Godot executable not found: $Godot"

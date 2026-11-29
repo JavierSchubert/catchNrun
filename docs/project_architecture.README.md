@@ -168,7 +168,7 @@ Contains playable and non-playable units. Each unit folder should keep the prima
 src/units/hunter/
 ├── hunter.tscn
 ├── hunter.gd
-├── hunter_config.tres
+├── balance/units/hunter.tres
 └── README.md
 ```
 

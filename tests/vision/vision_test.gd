@@ -189,7 +189,7 @@ func _test_terrain_states() -> void:
 	var runner := _spawn_unit(RUNNER_SCENE, ALLY_PEER_A, Vector2.ZERO)
 	var reach := runner.get_vision_range()
 	var near_point := Vector2(reach * 0.25, 0.0)
-	var far_point := Vector2(reach * 6.0, 0.0)
+	var far_point := Vector2(_far_distance(reach), 0.0)
 
 	_vision.update_vision()
 	_check(
@@ -261,7 +261,7 @@ func _test_structure_last_known() -> void:
 	_check(entry.footprint == BuildGrid.positive_footprint(wall.footprint), "the snapshot records the footprint")
 	_check(entry.world_rect().is_equal_approx(wall.world_rect()), "the snapshot rect matches the live structure")
 
-	_place(hunter, Vector2(reach * 6.0, 0.0))
+	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_vision.update_vision()
 	_check(not _vision.can_see_building(wall), "the structure is hidden as a live object when it leaves vision")
 	_check(_vision.last_known_buildings().size() == 1, "the last-known structure persists after leaving vision")
@@ -307,7 +307,7 @@ func _test_units_leave_no_last_known() -> void:
 	_check(_vision.hidden_last_known_buildings().is_empty(), "seeing a unit creates no minimap ghost")
 
 	var seen_at := runner.global_position
-	_place(hunter, Vector2(reach * 6.0, 0.0))
+	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_vision.update_vision()
 	_check(not _vision.can_see_unit(runner), "an enemy Runner that left vision is hidden at once")
 	_check(not _vision.is_world_visible(seen_at), "the spot where it was seen is no longer lit")
@@ -341,7 +341,7 @@ func _test_destroyed_structure_is_purged_on_re_reveal() -> void:
 	_vision.update_vision()
 	_check(_vision.last_known_buildings().size() == 1, "the structure is remembered while in view")
 
-	_place(hunter, Vector2(reach * 6.0, 0.0))
+	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_vision.update_vision()
 	_check(layer.ghosts().size() == 1, "the structure is a ghost once out of view")
 
@@ -360,7 +360,7 @@ func _test_destroyed_structure_is_purged_on_re_reveal() -> void:
 	_check(layer.ghosts().is_empty(), "the ghost layer drops the destroyed structure")
 
 	## Staying away afterwards does not bring it back.
-	_place(hunter, Vector2(reach * 6.0, 0.0))
+	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_vision.update_vision()
 	_check(_vision.last_known_buildings().is_empty(), "a purged structure does not come back out of sight")
 	_end()
@@ -377,7 +377,7 @@ func _test_viewer_team_switch_discards_knowledge() -> void:
 	_check(_vision.viewer_role() == RoleConfig.Role.HUNTER, "the viewer is the Hunter team")
 	_check(_vision.last_known_buildings().size() == 1, "the Hunter team remembers the Runner structure")
 
-	_place(hunter, Vector2(reach * 6.0, 0.0))
+	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_set_viewer_role(RoleConfig.Role.RUNNER)
 	_vision.update_vision()
 	_check(_vision.viewer_role() == RoleConfig.Role.RUNNER, "switching the local role switches the viewing team")
@@ -401,7 +401,7 @@ func _test_fog_disabled() -> void:
 	var hunter := _spawn_unit(HUNTER_SCENE, ALLY_PEER_A, Vector2.ZERO)
 	var reach := hunter.get_vision_range()
 	var wall := _spawn_wall("FogWall", STRUCTURE_OWNER, Vector2(reach * 0.5, 0.0))
-	var far_runner := _spawn_unit(RUNNER_SCENE, ENEMY_PEER, Vector2(-reach * 6.0, 0.0))
+	var far_runner := _spawn_unit(RUNNER_SCENE, ENEMY_PEER, Vector2(-_far_distance(reach), 0.0))
 	_vision.fog_enabled_changed.connect(func(enabled: bool) -> void: _fog_signals.append(enabled))
 
 	_check(_vision.fog_enabled, "fog is on by default")
@@ -409,7 +409,7 @@ func _test_fog_disabled() -> void:
 	_check(_vision.last_known_buildings().size() == 1, "the structure is remembered with fog on")
 	_check(not _vision.can_see_unit(far_runner), "a far enemy is hidden with fog on")
 
-	_place(hunter, Vector2(reach * 6.0, 0.0))
+	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_vision.update_vision()
 	_check(not _vision.can_see_building(wall), "the structure is hidden with fog on")
 	_check(_vision.hidden_last_known_buildings().size() == 1, "the structure is a ghost with fog on")
@@ -475,7 +475,7 @@ func _test_presentation_follows_vision() -> void:
 	_check(hunter.visible, "presenter: own units are shown")
 	_check(VisionPresentation.can_local_see(runner), "can_local_see: the enemy in view is visible")
 
-	_place(hunter, Vector2(reach * 6.0, 0.0))
+	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_vision.update_vision()
 	presenter._process(0.0)
 	_check(not runner.visible, "presenter: an enemy unit out of view is hidden")
@@ -557,3 +557,11 @@ func _check(condition: bool, message: String) -> void:
 func _near(actual: float, expected: float, message: String, eps := 0.01) -> void:
 	if absf(actual - expected) > eps:
 		_failures.append("%s (got %s expected %s)" % [message, actual, expected])
+
+
+## "Far away" = out of every vision circle, but still on the map: off-map terrain is always
+## Unexplored and off-map structures are never recorded (VisionKnowledge.cell_of), so a
+## point past the edge would make the fog checks meaningless. 6 vision ranges used to fit;
+## the 40x28-tile plateau (CP-24) is only ~5 Hunter ranges from centre to edge.
+func _far_distance(reach: float) -> float:
+	return minf(reach * 6.0, PlateauMap.world_bounds().end.x - reach * 0.5)

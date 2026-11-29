@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from godot_resource import resource_values  # noqa: E402
 
 
 def _read(rel: str) -> str:
@@ -24,11 +26,11 @@ def test_skill_def_has_self_cooldown_duration() -> None:
 
 
 def test_seek_def_balance() -> None:
-    tres = _read("src/skills/defs/seek_def.tres")
-    assert 'id = "seek"' in tres
-    assert "cooldown = 30.0" in tres
-    assert "duration = 10.0" in tres
-    assert "role = 0" in tres  # HUNTER
+    seek = resource_values("balance/skills/seek.tres")
+    assert seek["id"] == '"seek"'
+    assert float(seek["cooldown"]) == 30.0
+    assert float(seek["duration"]) == 10.0
+    assert seek["role"] == "0"  # HUNTER
     skill = _read("src/skills/seek_skill.gd")
     assert "class_name SeekSkill" in skill
     assert "can_cast" in skill
@@ -71,9 +73,9 @@ def test_hunter_seek_panel_wired() -> None:
 
 
 def test_hunter_standard_regen() -> None:
-    tres = _read("src/units/hunter/hunter_config.tres")
-    assert "health_regeneration = 2.0" in tres
-    assert "regen_delay_after_damage = 5.0" in tres
+    tres = _read("balance/units/hunter.tres")  # health_regeneration lives in a sub_resource
+    assert "health_regeneration = 3.0" in tres  # docs/stats.README.md (CP-22 follow-up)
+    assert float(resource_values("balance/units/hunter.tres")["regen_delay_after_damage"]) == 3.0
     role = _read("src/units/role_config.gd")
     assert "regen_delay_after_damage" in role
     unit = _read("src/units/unit/unit.gd")
@@ -117,8 +119,8 @@ def test_hunter_damage_crystals_wired() -> None:
     assert unit.count("award_damage_crystals") >= 2
     gm = _read("autoloads/game_manager.gd")
     assert "func award_damage_crystals" in gm
-    econ = _read("src/economy/economy_config.tres")
-    assert "hunter_crystals_per_damage = 0.2" in econ
+    econ = resource_values("balance/rules/economy.tres")
+    assert float(econ["hunter_crystals_per_damage"]) == 0.2
 
 
 def test_docs_and_checkpoint() -> None:

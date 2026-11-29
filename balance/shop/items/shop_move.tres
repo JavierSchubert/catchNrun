@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ShopItemDef" format=3]
+
+[ext_resource type="Script" path="res://src/shop/shop_item_def.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "shop_move"
+stat = 3
+value = 0.05
+percent = true
+cost = 45.0
+cost_growth = 1.35

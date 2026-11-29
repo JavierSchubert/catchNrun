@@ -59,7 +59,7 @@ def test_crystal_icon_uses_asset() -> None:
 
 
 def test_shop_sprite_asset_exists() -> None:
-    asset = ROOT / "assets/sprites/buildings/crystal_assets_128/shop_128.png"
+    asset = ROOT / "assets/sprites/buildings/shop_128/shop_128.png"
     assert asset.is_file(), f"missing shop asset: {asset}"
 
 
@@ -85,6 +85,8 @@ def test_match_spawns_item_shop() -> None:
 def test_shop_catalog_hunter_items() -> None:
     catalog = _read("src/shop/shop_catalog.gd")
     assert "class_name ShopCatalog" in catalog
+    assert "balance/shop/hunter_shop.tres" in catalog
+    shop = _read("balance/shop/hunter_shop.tres")
     for item_id in (
         "shop_max_health",
         "shop_hp_regen",
@@ -95,7 +97,8 @@ def test_shop_catalog_hunter_items() -> None:
         "shop_crit",
         "shop_lifesteal",
     ):
-        assert item_id in catalog
+        assert f'path="res://balance/shop/items/{item_id}.tres"' in shop, item_id
+        assert f'id = "{item_id}"' in _read(f"balance/shop/items/{item_id}.tres"), item_id
     assert "make_modifier" in catalog
     assert 'shop:%s' in catalog or 'shop:"' in catalog or "shop:%s" in catalog
     assert "items_for_role" in catalog

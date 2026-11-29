@@ -44,6 +44,17 @@ func _test_building_def_formulas() -> void:
 	_check(def.build_seconds_for_level(4) > def.build_seconds_for_level(1), "build time increases with level")
 	_check(def.cost_for_level(5) > def.cost_for_level(1), "build cost increases with level")
 	_check(def.hp_for_level(5) > def.hp_for_level(1), "max hp increases with level")
+	# Per-level tables win over the formula; levels past the table fall back to it.
+	def.hp_per_level = PackedFloat64Array([111.0, 222.0])
+	def.cost_per_level = PackedFloat64Array([7.0])
+	def.build_seconds_per_level = PackedFloat64Array([2.5])
+	_near(def.hp_for_level(1), 111.0, "hp_per_level[0] is the level 1 hp")
+	_near(def.hp_for_level(2), 222.0, "hp_per_level[1] is the level 2 hp")
+	_near(def.hp_for_level(3), 100.0 * 1.3 * 1.3, "a level past hp_per_level uses the formula")
+	_near(def.hp_for_level(0), 111.0, "level 0 clamps to the level 1 table entry")
+	_near(def.cost_for_level(1), 7.0, "cost_per_level[0] is the level 1 cost")
+	_near(def.cost_for_level(2), 60.0, "a level past cost_per_level uses the formula")
+	_near(def.build_seconds_for_level(1), 2.5, "build_seconds_per_level[0] is the level 1 build time")
 
 
 func _test_cost_table() -> void:
@@ -55,7 +66,12 @@ func _test_cost_table() -> void:
 		var base: float = expected[key]
 		_near(def.cost_for_level(1), base, "%s level 1 costs %s crystals" % [key, base])
 		_near(def.cost_growth, 1.8, "%s cost grows x1.8 per level" % key)
-		_near(def.cost_for_level(2), base * 1.8, "%s level 2 costs base x1.8" % key)
+		_near(def.cost_for_level(2), roundf(base * 1.8), "%s level 2 costs round(base x1.8)" % key)
+		_near(
+			def.cost_for_level(def.max_level),
+			roundf(base * pow(1.8, def.max_level - 1)),
+			"%s max level cost follows the x1.8 curve in cost_per_level" % key
+		)
 
 
 func _test_max_levels() -> void:
@@ -246,8 +262,8 @@ func _test_attack_range_stat() -> void:
 
 
 func _def(key: String) -> BuildingDef:
-	var def := load("res://src/buildings/defs/%s_def.tres" % key) as BuildingDef
-	_check(def != null, "%s_def.tres loads" % key)
+	var def := load("res://balance/buildings/%s.tres" % key) as BuildingDef
+	_check(def != null, "balance/buildings/%s.tres loads" % key)
 	return def
 
 

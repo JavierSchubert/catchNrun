@@ -4,10 +4,10 @@ extends RefCounted
 ## Combat consumes stats; it does not recalculate them.
 ##
 ## Defense uses diminishing returns: damage = raw * K / (K + defense), K from
-## combat_config.tres (docs/stats.README.md). Negative defense is clamped to 0.
+## balance/rules/combat.tres (docs/stats.README.md). Negative defense is clamped to 0.
 
-const CONFIG_PATH := "res://src/combat/combat_config.tres"
-## Used when combat_config.tres is missing or carries a non-positive K.
+const CONFIG_PATH := "res://balance/rules/combat.tres"
+## Used when balance/rules/combat.tres is missing or carries a non-positive K.
 const DEFAULT_DEFENSE_CONSTANT := 100.0
 
 static var _defense_constant := -1.0

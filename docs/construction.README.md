@@ -26,7 +26,7 @@ Select Structure (UNIT_BUILD — local unit selected)
 -> Enter Placement Mode (buttons or hotkeys W / T / C / H)
 -> Show grid-snapped Placement Preview
 -> LMB places one structure and exits; Shift/Ctrl+LMB places and **stays armed** (chain build, same modifiers as move chains)
--> Validate footprint (bounds + blocker layers)
+-> Validate footprint (bounds + blocker layers + build range)
 -> Left Click Valid Position
 -> Spend Required Crystals
 -> Create Structure (hitbox = footprint cells)
@@ -41,6 +41,7 @@ Placement validation must at least consider:
 - Footprint cell coverage (size of the entity in cells).
 - Collisions with obstacles, units, buildings, and destructibles (`building.README.md` §4–§5).
 - **At most one Crystal Mine per player** (`ConstructionManager.owns_crystal_mine`).
+- **Build range:** the structure's nearest edge must be within the builder's `build_range` (`RoleConfig`, `balance/units/runner.tres`, **300 px**) of the builder's unit. Measured to the footprint edge, not its centre, so a 2×2 Tower is as reachable as a 1×1 Wall. While placing, the ghost draws the range ring around the Runner (red when the ghost is outside it); the host re-checks in `_server_build` (`ConstructionManager.in_build_range`). `build_range = 0` means unlimited; a peer with no unit (headless sandboxes) is never range-limited. Test: `tests/construction/build_range_test.tscn`.
 - Other gameplay-specific restrictions (spacing, ownership) as the map design develops.
 
 Build grid (2×2) while `UNIT_BUILD`: `[W] Wall` · `[T] Tower` / `[C] Mine` · `[H] Heal Tower`. While `BUILDING_MANAGE`: `[W] Upgrade` for Walls and `[C] Upgrade` for Crystal Mines (the kind's build key; there is no `U` key); Towers have no Upgrade button — `[1] Damage` `[2] Speed` `[3] Crit` `[4] Range` upgrade directly with that stat path as soon as a tower (or a group of towers) is selected; Heal Towers likewise only have `[1] Amount` `[2] Frequency` (§5.1). `[D] Destroy` swaps the footer to an inline **"Are you sure?"** row with `[Y] Yes` / `[N] No`: `Y` / Enter confirms (`request_destroy` for every selected structure), `N` / Esc, a selection change or a HudMode change cancels, and every other hotkey is blocked while it shows. There is no `ConfirmationDialog`. Double-click an owned building to select all of that kind and upgrade / destroy them together. No prose hint labels in the panel — buttons carry the hotkeys (`controls.README.md` §1.6).
@@ -83,7 +84,7 @@ Wall Upgrade
 
 Exact costs and health values must be configurable.
 
-From `shield_unlock_level` (15) a Wall also carries a **shield** in front of its health. The shield absorbs damage first; only the overflow reaches health. It waits `shield_recharge_delay` seconds after the last hit, then refills `shield_recharge_per_second` of its maximum per second. The shield grows by `shield_growth` per level above the unlock. Values live in `src/buildings/defs/wall_def.tres` (see `economy.README.md` §2.1).
+From `shield_unlock_level` (15) a Wall also carries a **shield** in front of its health. The shield absorbs damage first; only the overflow reaches health. It waits `shield_recharge_delay` seconds after the last hit, then refills `shield_recharge_per_second` of its maximum per second. The shield grows by `shield_growth` per level above the unlock. Values live in `balance/buildings/wall.tres` (see `economy.README.md` §2.1).
 
 Destroying a Wall must update navigation so that previously blocked paths can become available.
 
@@ -99,7 +100,7 @@ Towers:
 - Attack according to their configured attack behavior.
 - May be upgradeable.
 
-A Tower fires a homing projectile at the nearest living Hunter in range. Damage is resolved when the shot is fired (`CombatDamage.resolve_ranged`), but applied only when the projectile lands; a target that dies or disappears in flight takes nothing. Its combat numbers come from a `StatSheet` seeded from `tower_base_stats` in `tower_def.tres` — never from a per-level damage curve. Its HP comes from `hp_for_level()` alone.
+A Tower fires a homing projectile at the nearest living Hunter in range. Damage is resolved when the shot is fired (`CombatDamage.resolve_ranged`), but applied only when the projectile lands; a target that dies or disappears in flight takes nothing. Its combat numbers come from a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres` — never from a per-level damage curve. Its HP comes from `hp_for_level()` alone.
 
 Every Tower upgrade requires one **stat pick**, chosen by the owner in the build panel:
 
@@ -125,7 +126,7 @@ Walls delay access while Towers apply pressure to the Hunter.
 
 ### 5.1. Heal Tower
 
-The Heal Tower (`BuildingDef.Kind.HEAL_TOWER`, WP-24) is a 2×2 support structure that keeps the owner's Walls standing. Def: `src/buildings/defs/heal_tower_def.tres`; scene: `src/buildings/heal_tower.tscn` (an instance of `building.tscn`, like `tower.tscn`). Build key `[H]`, 4th slot of the build grid.
+The Heal Tower (`BuildingDef.Kind.HEAL_TOWER`, WP-24) is a 2×2 support structure that keeps the owner's Walls standing. Def: `balance/buildings/heal_tower.tres`; scene: `src/buildings/heal_tower.tscn` (an instance of `building.tscn`, like `tower.tscn`). Build key `[H]`, 4th slot of the build grid.
 
 Heal Towers:
 
@@ -191,7 +192,7 @@ Both paths call `ConstructionManager.request_destroy`. Host `_server_destroy` al
 
 ### 6.2. Repair
 
-Runners can **repair** their own structures with the `repair` skill (`src/skills/defs/repair_def.tres`, rules in `src/skills/repair_skill.gd`). Right-clicking an own, damaged structure walks the Runner into reach and restores `value_per_second` HP per second until the structure is full (`controls.README.md` §1.2). Destroy is separate (§6.1).
+Runners can **repair** their own structures with the `repair` skill (`balance/skills/repair.tres`, rules in `src/skills/repair_skill.gd`). Right-clicking an own, damaged structure walks the Runner into reach and restores `value_per_second` HP per second until the structure is full (`controls.README.md` §1.2). Destroy is separate (§6.1).
 
 The host validates every repair: Runner role, alive, owner of the structure, structure alive and damaged, and not under its first construction. Structures that are upgrading can be repaired. Repair restores health only; a wall's shield recharges on its own.
 
@@ -216,4 +217,4 @@ Tower Upgrade        -> Structure / combat configuration (+ one stat pick per le
 Heal Tower Upgrade   -> Structure / heal configuration (+ one HealPath pick per level)
 ```
 
-All of it lives in one `BuildingDef` per type (`src/buildings/defs/*.tres`); one `Building` script serves every type.
+All of it lives in one `BuildingDef` per type (`balance/buildings/*.tres`); one `Building` script serves every type.

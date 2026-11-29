@@ -3,7 +3,7 @@
 Kind appended (never inserted), def / scene / preload wiring, host pulse `_tick_heal` via
 `Building.repair`, HealPath picks (AMOUNT / FREQUENCY, host-validated like tower picks),
 UI kind matches, docs, plus a Python mirror of the pulse rules fed from the real
-`heal_tower_def.tres`.
+`balance/buildings/heal_tower.tres`.
 
 Run:  python -m pytest tools/test/test_wp24_heal_tower.py -q
   or: python tools/test/test_wp24_heal_tower.py
@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from godot_resource import resource_values  # noqa: E402
 
 
 def _read(rel: str) -> str:
@@ -28,6 +30,10 @@ def _tres_values(rel: str) -> dict[str, str]:
     body = text[text.index("[resource]"):]
     return dict(re.findall(r"^(\w+) = (.+)$", body, re.M))
 
+
+def _def_values(rel: str) -> dict[str, str]:
+    """Values Godot loads (script defaults + .tres); see tools/test/godot_resource.py."""
+    return resource_values(rel)
 
 def _func_body(source: str, name: str) -> str:
     start = source.index(f"func {name}(")
@@ -55,10 +61,10 @@ def test_kind_is_append_only() -> None:
     enum = re.search(r"enum Kind \{([^}]*)\}", src).group(1)
     assert [k.strip() for k in enum.split(",")] == ["WALL", "TOWER", "CRYSTAL_MINE", "HEAL_TOWER"]
     ## The stored ints of the existing defs must not move.
-    assert "kind" not in _tres_values("src/buildings/defs/wall_def.tres")  # default 0 = WALL
-    assert _tres_values("src/buildings/defs/tower_def.tres")["kind"] == "1"
-    assert _tres_values("src/buildings/defs/crystal_mine_def.tres")["kind"] == "2"
-    assert _tres_values("src/buildings/defs/heal_tower_def.tres")["kind"] == "3"
+    assert "kind" not in _tres_values("balance/buildings/wall.tres")  # default 0 = WALL
+    assert _tres_values("balance/buildings/tower.tres")["kind"] == "1"
+    assert _tres_values("balance/buildings/crystal_mine.tres")["kind"] == "2"
+    assert _tres_values("balance/buildings/heal_tower.tres")["kind"] == "3"
 
 
 def test_def_fields_and_helper() -> None:
@@ -97,8 +103,8 @@ def test_heal_picks_replicated_and_host_validated() -> None:
 
 
 def test_heal_tower_def_values() -> None:
-    _check_scene_format("src/buildings/defs/heal_tower_def.tres")
-    v = _tres_values("src/buildings/defs/heal_tower_def.tres")
+    _check_scene_format("balance/buildings/heal_tower.tres")
+    v = _def_values("balance/buildings/heal_tower.tres")
     assert v["id"] == '"heal_tower"'
     assert v["footprint"] == "Vector2i(2, 2)"
     assert float(v["base_cost"]) == 30.0
@@ -117,14 +123,14 @@ def test_heal_tower_scene() -> None:
     _check_scene_format("src/buildings/heal_tower.tscn")
     text = _read("src/buildings/heal_tower.tscn")
     assert 'path="res://src/buildings/building.tscn"' in text
-    assert 'path="res://src/buildings/defs/heal_tower_def.tres"' in text
+    assert 'path="res://balance/buildings/heal_tower.tres"' in text
     assert re.search(r'\[node name="HealTower" instance=ExtResource\("1_building"\)\]', text)
 
 
 def test_construction_manager_wiring() -> None:
     cm = _read("src/construction/construction_manager.gd")
     assert 'const HEAL_TOWER_SCENE := preload("res://src/buildings/heal_tower.tscn")' in cm
-    assert 'const HEAL_TOWER_DEF: BuildingDef = preload("res://src/buildings/defs/heal_tower_def.tres")' in cm
+    assert 'const HEAL_TOWER_DEF: BuildingDef = preload("res://balance/buildings/heal_tower.tres")' in cm
     assert '"heal_tower":\n\t\t\treturn HEAL_TOWER_SCENE' in _func_body(cm, "scene_for")
     assert '"heal_tower":\n\t\t\treturn HEAL_TOWER_DEF' in _func_body(cm, "def_for")
 
@@ -212,7 +218,7 @@ def _heal_targets(tower: dict, walls: list[dict], radius: float) -> list[dict]:
 
 
 def test_python_mirror_of_heal_rules() -> None:
-    v = _tres_values("src/buildings/defs/heal_tower_def.tres")
+    v = _def_values("balance/buildings/heal_tower.tres")
     radius = float(v["heal_radius"])
     amount = float(v["heal_amount"])
     interval = float(v["heal_interval"])

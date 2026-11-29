@@ -478,7 +478,7 @@ Everything needed to continue is in this section plus the files it names — no 
 
 **Reuse instead of rewriting:** `HealthComponent` · `StatSheet` / `StatModifier` / `StatIcons` · `AttackController` · `CombatDamage` · `MoveClickMarker` (local-only click feedback) · `BuildGrid` / `PlacementValidator` · the request → RPC → `_server_*` pattern in `ConstructionManager` · the `_check` / `_near` + `print("PASS: …")` + `get_tree().quit(code)` convention in `tests/construction/building_economy_test.gd` and its `scripts/test/*.ps1` runner.
 
-**Balance source of truth:** section A below, the three `src/buildings/defs/*.tres`, `src/economy/economy_config.tres` and `src/skills/defs/repair_def.tres`. The `docs/` files were brought up to date in E; if they ever disagree with the resources, the resources win.
+**Balance source of truth:** section A below, the three `src/buildings/defs/*.tres`, `balance/rules/economy.tres` and `balance/skills/repair.tres`. The `docs/` files were brought up to date in E; if they ever disagree with the resources, the resources win.
 
 ### A — Economy and data foundation — landed, reviewed
 
@@ -523,7 +523,7 @@ Everything needed to continue is in this section plus the files it names — no 
 - [x] `Building.apply_damage()` as the single structure damage entry point: shield first, then health, returns applied (shield + health). The Hunter melee site in `unit.gd` is the only caller; nothing else writes structure HP directly
 - [x] Replicate `sync_current_shield` / `max_shield`; `ShieldBar` (instance of `health_bar.tscn`, blue fill override) above the health bar in `building.tscn`, hidden while `max_shield == 0`
 - [x] **Hunter Crystal income wired** at both melee sites in `unit.gd` (vs Runners *and* vs structures), paid on applied damage
-- [x] `src/skills/skill_def.gd` + `src/skills/defs/repair_def.tres`; rules in `src/skills/repair_skill.gd` (`RepairSkill.can_repair` / `in_range` / `approach_point`), shared by the click, the RPC and the tests
+- [x] `src/skills/skill_def.gd` + `balance/skills/repair.tres`; rules in `src/skills/repair_skill.gd` (`RepairSkill.can_repair` / `in_range` / `approach_point`), shared by the click, the RPC and the tests
 - [x] Runner RMB on an own finished, damaged structure → walk into range, heal `value_per_second`; green `MoveClickMarker.REPAIR_COLOR`. RMB precedence: enemy → repairable own structure → ground move. Every other command (move, chain, attack, attack-move, death, phase lock) cancels the channel; it also ends by itself at full HP
 - [x] Host validation: Runner role, owner match, alive, damaged, not `UNDER_CONSTRUCTION` (upgrading structures *can* be repaired)
 - [x] Interactive `tests/construction/wall_repair_test.tscn` (Lv 1 + Lv 15 wall, damage button, repairing Runner)
@@ -841,7 +841,7 @@ Today two separate ad-hoc card builds:
 `CombatDamage._resolve` (`src/combat/damage.gd:28-29`): `damage = max(0, raw - defense * 0.25)` — flat subtraction. At 100 defense every hit loses 25; Tower shots deal 12 (`tower_def.tres`), so the Hunter is **immune from ~48 defense on**. Defense sources stack uncapped: shop `+4` per buy (`ShopCatalog`), level-up `2–5 × rarity` (up to 17.5).
 
 - [x] Replace with diminishing returns: `damage = raw * K / (K + defense)` with `K` configurable (default `100` → 100 def = −50 %, 300 def = −75 %, never 0)
-- [x] Put `K` (`defense_constant`) in a resource (e.g. `src/combat/combat_config.tres` or `StatBlock`-adjacent config), not hard-coded
+- [x] Put `K` (`defense_constant`) in a resource (e.g. `balance/rules/combat.tres` or `StatBlock`-adjacent config), not hard-coded
 - [x] Negative defense (if ever possible) → clamp to 0 or amplify — document the choice
 - [x] Route Hunter melee vs structures through `CombatDamage` (closes WP-16 open decision "bypasses CombatDamage") — structures keep defense 0 for now
 - [x] Selection panel tooltip / stat display: show effective reduction `%` next to defense
@@ -876,7 +876,7 @@ Diminishing-returns defense with configurable `K` · structure melee through `Co
 ### Open
 
 - [x] Append `BuildingDef.Kind.HEAL_TOWER` (append only — stored kind ints in `.tres` / `vision_knowledge.gd` must stay valid)
-- [x] New `BuildingDef` fields: `heal_radius`, `heal_per_second`, `heal_growth` (per level); new def `src/buildings/defs/heal_tower_def.tres` (2×2, placeholder cost / HP, ×1.8 cost growth like the others)
+- [x] New `BuildingDef` fields: `heal_radius`, `heal_per_second`, `heal_growth` (per level); new def `balance/buildings/heal_tower.tres` (2×2, placeholder cost / HP, ×1.8 cost growth like the others)
 - [x] Scene `src/buildings/heal_tower.tscn` (instance of `building.tscn`, like `tower.tscn`)
 - [x] `Building._tick_active` new arm `_tick_heal`: host-only, every tick heal own **finished Walls** within `heal_radius` via existing `Building.repair(amount)` (HP only, not shield; skips `UNDER_CONSTRUCTION`; respects `is_damaged()`)
 - [x] Optional cosmetic: green beam / pulse + `FloatingNumber.Kind.REGEN` on healed walls (local-only, batched ≥ 1)

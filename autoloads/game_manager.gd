@@ -67,13 +67,13 @@ var _players_sync_timer := 0.0
 
 
 func _ready() -> void:
-	config = load("res://src/match/match_config.tres") as MatchConfig
+	config = load("res://balance/rules/match.tres") as MatchConfig
 	if config == null:
-		push_error("Match config is missing at res://src/match/match_config.tres")
+		push_error("Match config is missing at res://balance/rules/match.tres")
 		config = MatchConfig.new()
-	economy_config = load("res://src/economy/economy_config.tres") as EconomyConfig
+	economy_config = load("res://balance/rules/economy.tres") as EconomyConfig
 	if economy_config == null:
-		push_error("Economy config is missing at res://src/economy/economy_config.tres")
+		push_error("Economy config is missing at res://balance/rules/economy.tres")
 		economy_config = EconomyConfig.new()
 	head_start_duration = config.runner_head_start_duration
 	test_bots_enabled = LaunchOptions.server_mode

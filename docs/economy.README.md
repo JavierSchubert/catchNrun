@@ -24,8 +24,8 @@ starting_crystals = 20
 
 The numbers in this document mirror the balance resources; when they disagree, the resources win:
 
-- `src/economy/economy_config.tres` — match-wide values (starting Crystals, Hunter damage income).
-- `src/buildings/defs/crystal_mine_def.tres`, `wall_def.tres`, `tower_def.tres`, `heal_tower_def.tres` — per-structure cost, HP, build time, and level data.
+- `balance/rules/economy.tres` — match-wide values (starting Crystals, Hunter damage income).
+- `balance/buildings/crystal_mine.tres`, `balance/buildings/wall.tres`, `balance/buildings/tower.tres`, `balance/buildings/heal_tower.tres` — per-structure cost, HP, build time, and level data.
 
 ## 2. Runner Crystal Economy
 
@@ -33,7 +33,7 @@ The numbers in this document mirror the balance resources; when they disagree, t
 
 Crystal Mines periodically generate Crystals for the owning Runner.
 
-The generation interval is configurable (`mine_interval` in `crystal_mine_def.tres`):
+The generation interval is configurable (`mine_interval` in `balance/buildings/crystal_mine.tres`):
 
 ```text
 mine_interval = 2.0 seconds
@@ -104,7 +104,7 @@ This creates a trade-off between economy and immediate defense.
 
 The Hunter earns Crystals by dealing damage to valid Runner targets.
 
-Current balance (`economy_config.tres`):
+Current balance (`balance/rules/economy.tres`):
 
 ```text
 hunter_crystals_per_damage = 0.2
@@ -195,8 +195,8 @@ Economy balance data should be configurable and centralized.
 Where each value lives:
 
 ```text
-economy_config.tres     starting_crystals, hunter_crystals_per_damage
-<structure>_def.tres    base_cost, cost_growth, max_level, base_hp, hp_growth,
+balance/rules/economy.tres starting_crystals, hunter_crystals_per_damage
+balance/buildings/<name>.tres base_cost, cost_growth, max_level, base_hp, hp_growth,
                         base_build_seconds, build_time_growth, max_build_seconds,
                         mine_base_output, mine_interval, mine_max_output (mine),
                         shield_* (wall), tower_* + tower_base_stats (tower),

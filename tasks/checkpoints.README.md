@@ -53,7 +53,7 @@ Last reviewed: **2026-11-28** (feedback batch CP-25 … CP-31, headless-tested i
 | 2026-11-28 | **CP-26** HUD quick fixes (WP-20) | **Headless-loaded in Godot 4.7.2; not visually checked.** Sandbox Tests / Stats / SandboxControls right edge `SettingsMenu.DOCK_RESERVED_RIGHT` (−100) clear of the gear; audio overlay left of the gear; `F` tap = center, hold = follow; `C` removed as camera key; `test_wp20_hud.py` |
 | 2026-11-28 | **CP-27** Build panel rework (WP-21) | **Headless-tested in Godot 4.7.2; not visually checked.** `HotkeyActionButton` (`[Hotkey] Name` + icon + cost) for Wall/Tower/Mine/Heal Tower/Upgrade/Destroy/Yes/No/picks; inline "Are you sure?" Y/N confirm replaces `ConfirmationDialog`; tower picks 1–4 direct; AI art slots + `assets/sprites/buttons/ai/PROMPTS.md`; `building_panel_wp21_test` + `test_wp21_build_panel.py` |
 | 2026-11-28 | **CP-28** Unified stat upgrade card (WP-22) | **Headless-tested in Godot 4.7.2; not visually checked.** `StatUpgradeCard` 200×260 for level-up (color-only rarity, big `+X`, `(X – Y)` range) and shop (scaled cost + `Lv N`); `StatIcons.format_bonus`; `stat_upgrade_card_test` + `test_wp22_cards.py` |
-| 2026-11-28 | **CP-29** Defense fix + shop scaling (WP-23) | **Headless-tested in Godot 4.7.2.** Defense `raw * K / (K + def)` (`K` 100 in `src/combat/combat_config.tres`); structure melee via `CombatDamage.resolve_melee_vs_structure`; shop cost `cost * 1.35^level`, refund = last level price; melee / tower / stat tests updated + `test_wp23_balance.py` |
+| 2026-11-28 | **CP-29** Defense fix + shop scaling (WP-23) | **Headless-tested in Godot 4.7.2.** Defense `raw * K / (K + def)` (`K` 100 in `balance/rules/combat.tres`); structure melee via `CombatDamage.resolve_melee_vs_structure`; shop cost `cost * 1.35^level`, refund = last level price; melee / tower / stat tests updated + `test_wp23_balance.py` |
 | 2026-11-28 | **CP-30** Heal Tower (WP-24) | **Headless-tested in Godot 4.7.2.** `BuildingDef.Kind.HEAL_TOWER` (appended), `heal_tower_def.tres` / `heal_tower.tscn`; host `_tick_heal` repairs own finished Walls in 220 px radius at 6 HP/s ×1.18/level; `[H]` build slot; selection rows; `heal_tower_test` + `test_wp24_heal_tower.py` |
 | 2026-11-28 | **CP-31** Hunter sword swing (WP-11) | **Headless-tested in Godot 4.7.2 (offline swing); multiplayer not tested.** `WeaponPivot` + `Weapon_sword.png` on `hunter.tscn`; Tween arc ≤ `attack_interval`; unreliable `_rpc_play_swing` from `_perform_melee`; cosmetic only; `test_wp11_swing.py` |
 | 2026-11-28 | CP-26 / CP-27 / CP-30 follow-up (user feedback) | **Headless-tested in Godot 4.7.2.** `C` no longer centers the camera (`F` only); Upgrade hotkey = build key (`[W] Upgrade` Wall, `[C] Upgrade` Mine), `U` removed; Heal Tower upgrades only via picks `[1] Amount` / `[2] Frequency` (`BuildingDef.HealPath`, pulse model 6 HP / 1.0 s, +20 % per pick, host requires a pick); all sandbox / god-mode chrome in the **left** screen half (first right, then moved left on request) via shared `game/sandbox/sandbox_layout.gd`, top-left anchored (`test_sandbox_left_half.py`) |
@@ -61,6 +61,8 @@ Last reviewed: **2026-11-28** (feedback batch CP-25 … CP-31, headless-tested i
 Older CP-01 … CP-07 rows without a date above were already present before this tracking file existed; the 2026-11-19 audit only recorded their status, not their original land date.
 
 **Known pre-existing test failures (fail identically on HEAD `777f192`, not caused by CP-25 … CP-31):** `lobby_and_selection_test` (5: runner spawn elevated base ×4, Runner team listing), `repair_skill_test` (unlocked shield shows its bar), `vision_test` (3 fog checks), `tools/test/test_cp23_seek_build.py` (regen 2.0 vs config 3.0), `tools/test/test_cleanup_dry.py` (`tests/multiplayer` still present).
+
+**Resolved 2026-11-29:** all of the above were stale tests, not game bugs, and were updated: spawn gizmos moved to the real 220 px spawn ring + `(you)` label in `lobby_and_selection_test`; full shield hides its bar (same rule as HP) in `repair_skill_test`; far points kept inside the 40x28 map in `vision_test`; regen 3.0 / 3.0 in `test_cp23`; stale `tests/multiplayer/` removed. `integration_test.cmd` runs everything.
 
 ---
 
@@ -102,7 +104,7 @@ Older CP-01 … CP-07 rows without a date above were already present before this
 | Item | Status | Evidence |
 | --- | --- | --- |
 | Phases: Lobby → Role Selection → Runner Preparation → Hunter Active | Done | `GameManager.Phase` |
-| Configurable head start (default 60s) | Done | `src/match/match_config.tres`, CLI `--head-start` |
+| Configurable head start (default 60s) | Done | `balance/rules/match.tres`, CLI `--head-start` |
 | Preparation timer + host skip | Done | `_process`, `request_skip_preparation` |
 | Wait until all peers report scene ready | Done | `report_scene_ready`, `all_players_loaded` |
 | Runners spawn in preparation | Done | `game/match/match.gd` |
@@ -296,7 +298,7 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 
 | Item | Status | Evidence |
 | --- | --- | --- |
-| Starting Crystals 20; Hunter 0.2 Crystals / applied damage | Done | `src/economy/economy_config.tres`; `GameManager.award_damage_crystals` called from both melee sites in `unit.gd` |
+| Starting Crystals 20; Hunter 0.2 Crystals / applied damage | Done | `balance/rules/economy.tres`; `GameManager.award_damage_crystals` called from both melee sites in `unit.gd` |
 | Costs ×1.8 per level, max levels Mine 11 / Wall 20 / Tower 20, mine 2 → 2048 | Done | `src/buildings/defs/*.tres`, `BuildingDef` |
 | Coalesced 4 Hz roster broadcast for income | Done | `GameManager._mark_players_dirty` / `PLAYERS_SYNC_INTERVAL` |
 | Crystal HUD top-center for both roles with mine income `+X/s` | Done | `ui/hud/resource_bar/` |
@@ -434,7 +436,7 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 
 | Item | Status | Evidence |
 | --- | --- | --- |
-| Seek SkillDef (SELF, cooldown 30, duration 10) | Done | `src/skills/skill_def.gd`, `src/skills/defs/seek_def.tres`, `src/skills/seek_skill.gd` |
+| Seek SkillDef (SELF, cooldown 30, duration 10) | Done | `src/skills/skill_def.gd`, `balance/skills/seek.tres`, `src/skills/seek_skill.gd` |
 | Host cast + target push; local SeekPresentation | Done | `Unit.request_seek` / `_server_cast_seek` / `_rpc_seek_*`; `src/skills/seek_presentation.gd` |
 | Minimap direction arrows during Seek | Done | `ui/hud/minimap/minimap_dots.gd` `_draw_seek_arrows` |
 | Seek UI button + `Q` hotkey | Done | `ui/hud/hunter_seek_panel.*`; wired in `game/match/hud.tscn` |
@@ -542,7 +544,7 @@ The NavGrid implementation was removed because multiplayer units stopped moving.
 | Item | Status | Evidence |
 | --- | --- | --- |
 | `Kind.HEAL_TOWER` appended; pulse model `heal_amount` / `heal_interval` / `heal_radius` + per-pick bonuses; `HealPath { AMOUNT, FREQUENCY }` (append-only) | Done | `src/buildings/building_def.gd` |
-| Def + scene (cost 30 ×1.8, HP 300, 220 px, 6 HP every 1.0 s; level-ups raise HP / cost / build time only) | Done | `src/buildings/defs/heal_tower_def.tres`, `src/buildings/heal_tower.tscn` |
+| Def + scene (cost 30 ×1.8, HP 300, 220 px, 6 HP every 1.0 s; level-ups raise HP / cost / build time only) | Done | `balance/buildings/heal_tower.tres`, `src/buildings/heal_tower.tscn` |
 | Host `_tick_heal` pulses → `Building.repair` on own finished damaged Walls; stacks; REGEN number per pulse | Done | `src/buildings/building.gd` |
 | Upgrades only via picks `[1] Amount` (+20 % heal) / `[2] Frequency` (+20 % pulse rate); host rejects upgrade without valid pick; replicated `heal_picks` | Done | `building.gd` (`upgrade_requires_pick` / `queue_upgrade_pick`), `construction_manager.gd` `_server_upgrade`, `building_panel.{gd,tscn}` `HealPickGrid` |
 | Construction / icons / build slot `[H]` / selection rows / last-known color | Done | `construction_manager.gd`, `building_icons.gd`, `building_panel.gd`, `selection_panel.gd`, `last_known_building_layer.gd` |

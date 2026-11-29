@@ -419,15 +419,17 @@ func _test_match_presentation() -> void:
 		"movement bounds match the plateau map size"
 	)
 	var spawns := PlateauMap.runner_spawn_positions()
-	_check(spawns.size() == 4, "plateau map exposes four elevated runner spawns")
+	_check(spawns.size() == 4, "plateau map exposes four runner spawns on the ring")
+	## Players spawn on PlateauMap's ring around the centre (match.gd _position_for); the
+	## SpawnPoints markers are editor gizmos that must show those same four slots.
 	var spawn_root := match_root.get_node_or_null("SpawnPoints")
 	_check(spawn_root != null, "match scene has spawn points")
 	if spawn_root != null:
 		for i in 4:
-			var marker := spawn_root.get_node_or_null("RunnerSpawn%d" % (i + 1)) as Node2D
+			var marker := spawn_root.get_node_or_null("Spawn%d" % i) as Node2D
 			_check(
-				marker != null and marker.position.is_equal_approx(spawns[i]),
-				"runner spawn %d sits on an elevated base" % (i + 1)
+				marker != null and marker.position.distance_to(spawns[i]) < 0.01,
+				"spawn marker %d sits on the real spawn ring slot" % i
 			)
 	_check(
 		camera != null and is_equal_approx(camera.zoom_factor, float(default_camera.get("zoom_factor")))
@@ -594,8 +596,12 @@ func _test_role_selection() -> void:
 		_check(_column_names(columns[2]).has(hunter_name), "the resolved Hunter appears in the Hunter team")
 		for key in GameManager.players.keys():
 			if int(key) != resolved_hunter:
+				## The selection screen labels the local player "<name> (you)".
+				var label := str(GameManager.players[key].name)
+				if int(key) == multiplayer.get_unique_id():
+					label += " (you)"
 				_check(
-					_column_names(columns[0]).has(str(GameManager.players[key].name)),
+					_column_names(columns[0]).has(label),
 					"all other players appear in the Runner team"
 				)
 	selection.queue_free()

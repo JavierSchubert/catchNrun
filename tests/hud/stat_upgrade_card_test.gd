@@ -45,7 +45,7 @@ func _test_flat_card() -> void:
 	_check(normal != null, "card has a coloured normal style")
 	if normal != null:
 		_check(
-			normal.border_color.is_equal_approx(HunterUpgradeProgression.RARITY_COLORS[3]),
+			normal.border_color.is_equal_approx(HunterUpgradeProgression.rarity_color(3)),
 			"rarity is the border colour"
 		)
 		_check(normal.shadow_size > 0, "legendary cards glow")
@@ -119,7 +119,7 @@ func _label(card: Node, unique: String) -> Label:
 func _check_no_rarity_text(card: Node) -> void:
 	for unique in ["NameLabel", "BonusLabel", "RangeLabel", "CostLabel", "LevelLabel"]:
 		var text := _label(card, unique).text
-		for rarity_name in HunterUpgradeProgression.RARITY_NAMES:
+		for rarity_name in HunterUpgradeProgression.rarity_names():
 			if text.contains(str(rarity_name)):
 				_fail("card text never shows a rarity name (%s: %s)" % [unique, text])
 

@@ -4,51 +4,49 @@ extends RefCounted
 
 enum Rarity { BASIC, ADVANCED, RARE, LEGENDARY }
 
-const CHOICE_COUNT := 3
-const OPTION_STATS: Array[StatBlock.Stat] = [
-	StatBlock.Stat.MAX_HEALTH,
-	StatBlock.Stat.HEALTH_REGENERATION,
-	StatBlock.Stat.DEFENSE,
-	StatBlock.Stat.MOVEMENT_SPEED,
-	StatBlock.Stat.MELEE_DAMAGE,
-	StatBlock.Stat.CRITICAL_CHANCE,
-	StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER,
-	StatBlock.Stat.LIFESTEAL_CHANCE,
-	StatBlock.Stat.LIFESTEAL_AMOUNT,
-	StatBlock.Stat.ATTACK_SPEED,
-	StatBlock.Stat.LUCK,
-]
-const STAT_RANGES := {
-	StatBlock.Stat.MAX_HEALTH: Vector2(15.0, 35.0),
-	StatBlock.Stat.HEALTH_REGENERATION: Vector2(0.5, 1.5),
-	StatBlock.Stat.DEFENSE: Vector2(2.0, 5.0),
-	StatBlock.Stat.MOVEMENT_SPEED: Vector2(0.02, 0.05),
-	StatBlock.Stat.MELEE_DAMAGE: Vector2(0.04, 0.08),
-	StatBlock.Stat.CRITICAL_CHANCE: Vector2(0.01, 0.025),
-	StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER: Vector2(0.05, 0.15),
-	StatBlock.Stat.LIFESTEAL_CHANCE: Vector2(0.01, 0.025),
-	StatBlock.Stat.LIFESTEAL_AMOUNT: Vector2(1.0, 3.0),
-	StatBlock.Stat.ATTACK_SPEED: Vector2(0.03, 0.06),
-	StatBlock.Stat.LUCK: Vector2(0.02, 0.05),
-}
-const PERCENT_STATS := {
-	StatBlock.Stat.MOVEMENT_SPEED: true,
-	StatBlock.Stat.MELEE_DAMAGE: true,
-	StatBlock.Stat.ATTACK_SPEED: true,
-}
-const RARITY_MULTIPLIERS := [1.0, 1.5, 2.25, 3.5]
-const RARITY_NAMES := ["Basic", "Advanced", "Rare", "Legendary"]
-const RARITY_COLORS := [
-	Color("#4f8fea"),
-	Color("#51c878"),
-	Color("#b16bea"),
-	Color("#e7ad3d"),
-]
+## Balance (stat options, ranges, rarity weights / colours) is data:
+## balance/progression/hunter_level_up.tres (HunterLevelUpConfig).
+static var CONFIG: HunterLevelUpConfig = load("res://balance/progression/hunter_level_up.tres")
+
+
+static func choice_count() -> int:
+	return mini(CONFIG.choice_count, CONFIG.stat_options.size())
+
+
+## Stats a level-up card can offer, in config order.
+static func option_stats() -> Array[StatBlock.Stat]:
+	var stats: Array[StatBlock.Stat] = []
+	for option in CONFIG.stat_options:
+		stats.append(option.stat)
+	return stats
+
+
+static func option_for(stat: StatBlock.Stat) -> LevelUpStatOption:
+	for option in CONFIG.stat_options:
+		if option.stat == stat:
+			return option
+	return null
+
+
+static func _rarity(rarity: int) -> LevelUpRarity:
+	if CONFIG.rarities.is_empty():
+		return null
+	return CONFIG.rarities[clampi(rarity, 0, CONFIG.rarities.size() - 1)]
+
+
+static func rarity_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for rarity in CONFIG.rarities:
+		names.append(rarity.display_name)
+	return names
 
 
 static func rarity_weights(luck: float) -> PackedFloat32Array:
 	var value := clampf(luck, 0.0, 1.0)
-	return PackedFloat32Array([60.0 - 17.0 * value, 27.0, 10.0 + 10.0 * value, 3.0 + 7.0 * value])
+	var weights := PackedFloat32Array()
+	for rarity in CONFIG.rarities:
+		weights.append(maxf(rarity.weight + rarity.weight_per_luck * value, 0.0))
+	return weights
 
 
 static func rarity_for_roll(roll: float, luck: float) -> int:
@@ -72,9 +70,9 @@ static func roll_choices(
 	if generator == null:
 		generator = RandomNumberGenerator.new()
 		generator.randomize()
-	var available := OPTION_STATS.duplicate()
+	var available := option_stats()
 	var choices: Array[Dictionary] = []
-	for _choice in CHOICE_COUNT:
+	for _choice in choice_count():
 		var stat_index := generator.randi_range(0, available.size() - 1)
 		var stat: StatBlock.Stat = available[stat_index]
 		available.remove_at(stat_index)
@@ -86,25 +84,29 @@ static func roll_choices(
 
 
 static func value_range(stat: StatBlock.Stat, rarity: int) -> Vector2:
-	var base_range: Vector2 = STAT_RANGES[stat]
-	var multiplier := float(RARITY_MULTIPLIERS[clampi(rarity, 0, Rarity.size() - 1)])
-	return base_range * multiplier
+	var option := option_for(stat)
+	if option == null:
+		return Vector2.ZERO
+	var tier := _rarity(rarity)
+	var multiplier := tier.value_multiplier if tier != null else 1.0
+	return Vector2(option.min_value, option.max_value) * multiplier
 
 
 static func is_percent_stat(stat: StatBlock.Stat) -> bool:
-	return PERCENT_STATS.has(stat)
+	var option := option_for(stat)
+	return option != null and option.percent
 
 
 static func rarity_name(rarity: int) -> String:
-	if rarity < 0 or rarity >= RARITY_NAMES.size():
-		return RARITY_NAMES[Rarity.BASIC]
-	return RARITY_NAMES[rarity]
+	var index := rarity if rarity >= 0 and rarity < CONFIG.rarities.size() else Rarity.BASIC
+	var tier := _rarity(index)
+	return tier.display_name if tier != null else ""
 
 
 static func rarity_color(rarity: int) -> Color:
-	if rarity < 0 or rarity >= RARITY_COLORS.size():
-		return RARITY_COLORS[Rarity.BASIC]
-	return RARITY_COLORS[rarity]
+	var index := rarity if rarity >= 0 and rarity < CONFIG.rarities.size() else Rarity.BASIC
+	var tier := _rarity(index)
+	return tier.color if tier != null else Color.WHITE
 
 
 ## Thin wrapper over the shared StatIcons.format_bonus ("+5% Luck").

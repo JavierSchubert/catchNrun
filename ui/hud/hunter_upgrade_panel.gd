@@ -1,7 +1,7 @@
 class_name HunterUpgradePanel
 extends Control
 ## Presents the local Hunter's server-rolled level-up choices as three StatUpgradeCards.
-## Rarity is shown only by the card colour (RARITY_COLORS), never as text.
+## Rarity is shown only by the card colour (balance/progression/hunter_level_up.tres), never as text.
 
 ## Preloaded so the panel does not depend on the global class cache for StatUpgradeCard.
 const StatUpgradeCardScript := preload("res://ui/hud/widgets/stat_upgrade_card.gd")
@@ -49,7 +49,7 @@ func _process(_delta: float) -> void:
 		hunter.stats.final_value(StatBlock.Stat.LUCK) * 100.0
 	)
 	var count := hunter.pending_upgrade_choice_stats.size()
-	var complete := count == HunterUpgradeProgression.CHOICE_COUNT \
+	var complete := count == HunterUpgradeProgression.choice_count() \
 			and hunter.pending_upgrade_choice_rarities.size() == count \
 			and hunter.pending_upgrade_choice_values.size() == count
 	for index in _choice_buttons.size():
