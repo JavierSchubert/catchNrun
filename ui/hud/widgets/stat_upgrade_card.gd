@@ -22,6 +22,21 @@ const DISABLED_CONTENT_ALPHA := 0.55
 @export var preview_percent := false
 @export var preview_range := Vector2.ZERO
 @export var preview_accent := DEFAULT_ACCENT
+## Smaller icon, fonts and padding for tight layouts (the Hunter level-up popup next to the
+## selection panel). The Item Shop keeps the default size.
+@export var compact := false:
+	set(value):
+		compact = value
+		if is_node_ready():
+			_apply_compact()
+
+## [normal, compact] sizes.
+const ICON_SIZE := [72.0, 40.0]
+const NAME_FONT := [17, 13]
+const BONUS_FONT := [34, 22]
+const RANGE_FONT := [16, 12]
+const CONTENT_INSET := [Vector4(12, 14, 12, 12), Vector4(8, 8, 8, 8)] ## left, top, right, bottom
+const CONTENT_SEPARATION := [4, 1]
 
 @onready var _content: Control = %Content
 @onready var _icon: TextureRect = %Icon
@@ -51,6 +66,7 @@ var _custom_tooltip := ""
 func _ready() -> void:
 	text = ""
 	icon = null
+	_apply_compact()
 	if _stat < 0 and _placeholder.is_empty() and preview_stat >= 0:
 		_stat = preview_stat
 		_value = preview_value
@@ -122,6 +138,20 @@ func set_custom_tooltip(message: String) -> void:
 
 
 ## Re-applies every line and the style; call after toggling `disabled`.
+func _apply_compact() -> void:
+	var i := 1 if compact else 0
+	_icon.custom_minimum_size = Vector2(ICON_SIZE[i], ICON_SIZE[i])
+	_name_label.add_theme_font_size_override("font_size", NAME_FONT[i])
+	_bonus_label.add_theme_font_size_override("font_size", BONUS_FONT[i])
+	_range_label.add_theme_font_size_override("font_size", RANGE_FONT[i])
+	var inset: Vector4 = CONTENT_INSET[i]
+	_content.offset_left = inset.x
+	_content.offset_top = inset.y
+	_content.offset_right = -inset.z
+	_content.offset_bottom = -inset.w
+	_content.add_theme_constant_override("separation", CONTENT_SEPARATION[i])
+
+
 func refresh() -> void:
 	_apply()
 

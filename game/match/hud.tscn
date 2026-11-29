@@ -124,16 +124,13 @@ grow_vertical = 0
 [node name="HunterUpgradePanel" parent="Root" unique_id=1407036735 instance=ExtResource("6_hunter_upgrades")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
+anchors_preset = 2
 anchor_top = 1.0
-anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -666.0
-offset_top = -568.0
-offset_right = -16.0
-offset_bottom = -228.0
-grow_horizontal = 0
+offset_left = 1292.0
+offset_top = -216.0
+offset_right = 1840.0
+offset_bottom = -16.0
 grow_vertical = 0
 
 [node name="ItemShopPanel" parent="Root" unique_id=2137754348 instance=ExtResource("8_item_shop")]

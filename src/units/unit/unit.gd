@@ -77,11 +77,18 @@ var _selection_selected := false
 var _attack_flash_remaining := 0.0
 ## Host-only. The unit's command queue, worked front to back: Shift/Ctrl appends, any plain
 ## command replaces it. An entry is a waypoint {"type": "move", "pos", "attack"} (Shift+RMB,
-## Shift+A) or a build site from BuildOrder.make() {"type": "build", "key", "anchor", ...}.
+## Shift+A), an attack {"type": "attack", "target": Node2D} (Shift+RMB on an enemy) or a
+## build site from BuildOrder.make() {"type": "build", "key", "anchor", ...}. A running
+## action (explicit attack, attack-move, repair) is finished before the queue advances.
 var _command_queue: Array[Dictionary] = []
 ## Host-only. True once anything was appended with Shift/Ctrl since the queue was last
 ## replaced: only a chain shows its dotted path. A plain placement shows just the site.
 var _queue_chained := false
+## Host-only. Destination of the last plain right-click move while it is under way. It is
+## not a queue entry (no ring / path for a plain move), but a chained command that arrives
+## meanwhile turns it into the queue head so the chain runs after it (_adopt_direct_move).
+var _direct_move_active := false
+var _direct_move_target := Vector2.ZERO
 ## Local-only dotted path / waypoint rings / build sites for the commanding player. Drawn
 ## from the host's queue (_receive_command_queue); Shift+RMB waypoints are also predicted.
 var _chain_visual: MoveChainVisual
@@ -534,7 +541,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	var world_pos := get_global_mouse_position()
 	var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)
 	if chain_modifier_held:
-		issue_chain_append(world_pos)
+		var chain_enemy: Node2D = null
+		if can_attack():
+			chain_enemy = _clickable_enemy_at(world_pos)
+			if chain_enemy == null:
+				chain_enemy = _clickable_enemy_building_at(world_pos)
+		if chain_enemy != null:
+			issue_chain_attack(chain_enemy)
+		else:
+			issue_chain_append(world_pos)
 		get_viewport().set_input_as_handled()
 		return
 	var shop := _item_shop_at(world_pos)
@@ -698,9 +713,10 @@ func _server_combat_tick(delta: float) -> void:
 	if stats.final_value(StatBlock.Stat.MELEE_DAMAGE) <= 0.0:
 		return
 
-	## Shift-click chains always outrank in-range / auto-acquire combat (the queue itself is
-	## advanced after movement.apply in _physics_process).
-	if not _command_queue.is_empty():
+	## Shift-click chains outrank opportunistic auto-acquire combat (the queue itself is
+	## advanced after movement.apply in _physics_process) — but an attack or attack-move the
+	## player gave keeps running; the chain waits behind it.
+	if not _command_queue.is_empty() and not _running_action_blocks_queue():
 		return
 
 	## Sandbox: the Hunter you are not playing stands down instead of hunting your Runner.
@@ -879,12 +895,14 @@ func server_queue_build(building_key: String, anchor_cell: Vector2i, queue := fa
 	if not _is_net_server():
 		return
 	if not queue:
+		## A plain placement replaces everything, including a running action.
 		_clear_command_queue()
+		_repair_target = null
+		attack.clear_target()
+		attack.clear_attack_move()
 	else:
+		## Chained: queued behind the running action and everything already queued.
 		_queue_chained = true
-	_repair_target = null
-	attack.clear_target()
-	attack.clear_attack_move()
 	_append_command(BuildOrder.make(building_key, anchor_cell))
 
 
@@ -895,18 +913,63 @@ func server_queue_build(building_key: String, anchor_cell: Vector2i, queue := fa
 ## Either way the next entry starts. Never blocks the unit: any new command replaces it all.
 func _server_tick_queue(delta: float) -> void:
 	while not _command_queue.is_empty():
+		## Chained commands never interrupt: the running attack / attack-move / repair ends
+		## first (target dead or gone, destination reached, structure full).
+		if _running_action_blocks_queue():
+			return
+		if attack.explicit_target != null:
+			## The attack just ended (target dead / gone): drop it and its chase order so the
+			## unit heads straight for the next entry instead of the dead target's spot.
+			attack.clear_target()
+			movement.clear_order()
 		var head: Dictionary = _command_queue[0]
 		if str(head.type) == "build":
 			_server_tick_build_head(head, delta)
 			return
-		attack.attack_move_chasing = false
-		var target: Vector2 = head.pos
-		if global_position.distance_to(target) <= PathFollow.ARRIVE_DISTANCE:
+		if str(head.type) == "attack":
+			## Becomes the running attack; the queue waits behind it from the next tick on.
+			var target: Node2D = head.get("target") as Node2D
+			_command_queue.remove_at(0)
+			_build_repath_in = 0.0
+			if _is_attackable_target(target):
+				attack.set_explicit_target(target)
+				if not attack.in_attack_range(global_position, target):
+					movement.order_move(global_position, _combat_approach_point(target))
+				_sync_command_queue()
+				return
+			_sync_command_queue()
+			continue
+		var waypoint: Vector2 = head.pos
+		if global_position.distance_to(waypoint) <= PathFollow.ARRIVE_DISTANCE:
 			_pop_command()
 			continue
+		if bool(head.get("attack", false)) and not bool(head.get("started", false)):
+			## Red (Shift+A) leg: a real attack-move to the waypoint — everything in range on
+			## the way is engaged like a plain A-click. While it runs it blocks the queue
+			## (_running_action_blocks_queue); once it arrives the leg is popped above.
+			head["started"] = true
+			attack.begin_attack_move(waypoint)
+			movement.order_move(global_position, waypoint)
+			return
+		attack.attack_move_chasing = false
 		if not movement.has_order():
-			movement.order_move(global_position, target)
+			movement.order_move(global_position, waypoint)
 		return
+
+
+## Host. True while an action the player started is still running: an explicit attack on a
+## live target, an attack-move that has not arrived, or a repair that is not done.
+func _running_action_blocks_queue() -> bool:
+	if _repair_target != null and is_instance_valid(_repair_target):
+		return true
+	if attack.attack_move_active:
+		return true
+	return _is_attackable_target(attack.explicit_target)
+
+
+func _is_attackable_target(target: Node2D) -> bool:
+	return target != null and is_instance_valid(target) and target.has_method("is_attackable") \
+		and bool(target.call("is_attackable"))
 
 
 func _server_tick_build_head(order: Dictionary, delta: float) -> void:
@@ -944,12 +1007,33 @@ func server_build_tick(delta: float) -> void:
 	_server_tick_queue(delta)
 
 
+## Host. A chained command never cancels a plain move that is still under way: its
+## destination becomes the first queue entry and the new command goes behind it.
+func _adopt_direct_move() -> void:
+	if attack.attack_move_active and _command_queue.is_empty():
+		## A running plain A-click: keep it as the (already started) red head of the chain.
+		_command_queue.append({
+			"type": "move", "pos": attack.attack_move_destination, "attack": true, "started": true,
+		})
+		_direct_move_active = false
+		return
+	if not _direct_move_active:
+		return
+	_direct_move_active = false
+	if not _command_queue.is_empty() or not movement.has_order():
+		return ## already arrived (or superseded): nothing to keep
+	if global_position.distance_to(_direct_move_target) <= PathFollow.ARRIVE_DISTANCE:
+		return
+	_command_queue.append({"type": "move", "pos": _direct_move_target, "attack": false})
+
+
 func _append_command(entry: Dictionary) -> void:
+	_adopt_direct_move()
 	var was_empty := _command_queue.is_empty()
 	_command_queue.append(entry)
 	if was_empty:
 		_build_repath_in = 0.0
-		if str(entry.type) == "move":
+		if str(entry.type) == "move" and not _running_action_blocks_queue():
 			movement.order_move(global_position, entry.pos)
 	_sync_command_queue()
 
@@ -995,6 +1079,7 @@ func has_queued_build(building_key: String) -> bool:
 ## paid for yet, so nothing is lost.
 func _clear_command_queue() -> void:
 	_queue_chained = false
+	_direct_move_active = false
 	if _command_queue.is_empty():
 		return
 	_command_queue.clear()
@@ -1010,6 +1095,10 @@ func _sync_command_queue() -> void:
 	for entry in _command_queue:
 		if str(entry.type) == "build":
 			entries.append({"type": "build", "key": str(entry.key), "anchor": entry.anchor})
+		elif str(entry.type) == "attack":
+			var target: Node2D = entry.get("target") as Node2D
+			if target != null and is_instance_valid(target):
+				entries.append({"type": "move", "pos": target.global_position, "attack": true})
 		else:
 			entries.append({"type": "move", "pos": entry.pos, "attack": bool(entry.get("attack", false))})
 	if peer_id == multiplayer.get_unique_id():
@@ -1146,14 +1235,22 @@ func _request_move(destination: Vector2, clear_attack := true) -> void:
 	if not _multiplayer_ready():
 		return
 	if _is_net_server():
-		_clear_command_queue()
-		_repair_target = null
-		if clear_attack:
-			attack.clear_target()
-			attack.clear_attack_move()
-		movement.order_move(global_position, _clamp_map_position(destination))
+		_server_direct_move(destination, clear_attack)
 	else:
 		_submit_move_order.rpc_id(1, destination, clear_attack)
+
+
+## Host. A plain (direct) move: replaces the running action and the whole queue.
+func _server_direct_move(destination: Vector2, clear_attack := true) -> void:
+	_clear_command_queue()
+	_repair_target = null
+	if clear_attack:
+		attack.clear_target()
+		attack.clear_attack_move()
+	var clamped := _clamp_map_position(destination)
+	movement.order_move(global_position, clamped)
+	_direct_move_active = true
+	_direct_move_target = clamped
 
 
 func _request_chain_append(destination: Vector2, attack_leg := false) -> void:
@@ -1167,12 +1264,52 @@ func _request_chain_append(destination: Vector2, attack_leg := false) -> void:
 
 
 func _server_chain_append(destination: Vector2, attack_leg := false) -> void:
-	_repair_target = null
-	attack.clear_target()
-	attack.clear_attack_move()
-	## Appends after whatever is queued (waypoints and build sites alike).
+	## Appends after whatever is queued (waypoints, attacks, build sites). A running attack,
+	## attack-move or repair is NOT interrupted: the queue waits until it is done.
 	_queue_chained = true
 	_append_command({"type": "move", "pos": destination, "attack": attack_leg})
+
+
+## Host. Shift+RMB on an enemy unit / structure: an attack entry at the end of the chain.
+func _server_chain_attack(target: Node2D) -> void:
+	if not _is_attackable_target(target) or target == self or not can_attack():
+		return
+	if stats.final_value(StatBlock.Stat.MELEE_DAMAGE) <= 0.0:
+		return
+	_queue_chained = true
+	_append_command({"type": "attack", "target": target})
+
+
+func _request_chain_attack(target: Node2D) -> void:
+	if not _multiplayer_ready() or target == null:
+		return
+	if _is_net_server():
+		_server_chain_attack(target)
+	else:
+		_submit_chain_attack.rpc_id(1, target.get_path())
+
+
+@rpc("any_peer", "reliable")
+func _submit_chain_attack(target_path: NodePath) -> void:
+	if not _is_net_server():
+		return
+	if GameManager.sender_id(multiplayer) != peer_id:
+		return
+	if not is_alive() or not _movement_allowed():
+		return
+	var target := get_node_or_null(target_path)
+	if target is Unit or target is Building:
+		_server_chain_attack(target as Node2D)
+
+
+## Shift+RMB on an enemy (Hunter): queue the attack after the current chain; red ring.
+func issue_chain_attack(target: Node2D) -> void:
+	if not _can_issue_commands() or not can_attack() or target == null:
+		return
+	_ensure_chain_visual()
+	if _chain_visual != null:
+		_chain_visual.append_waypoint(target.global_position, MoveChainVisual.ATTACK_COLOR)
+	_request_chain_attack(target)
 
 
 func _request_attack_move(destination: Vector2) -> void:
@@ -1782,12 +1919,7 @@ func _submit_move_order(destination: Vector2, clear_attack := true) -> void:
 		return
 	if not is_alive() or not _movement_allowed():
 		return
-	_clear_command_queue()
-	_repair_target = null
-	if clear_attack:
-		attack.clear_target()
-		attack.clear_attack_move()
-	movement.order_move(global_position, _clamp_map_position(destination))
+	_server_direct_move(destination, clear_attack)
 
 
 @rpc("any_peer", "reliable")

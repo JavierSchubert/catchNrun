@@ -242,6 +242,11 @@ func _test_mixed_chain_order() -> void:
 	runner._request_move(runner.global_position + Vector2(-50.0, 0.0))
 	_check(runner.queued_command_count() == 0, "a plain move clears waypoints and build sites alike")
 	_check(runner.build_orders_view.is_empty() and runner._chain_visual == null, "the chain line is cleared")
+	## A Shift placement does not cancel a plain move that is under way.
+	runner._request_move(runner.global_position + Vector2(-300.0, 0.0))
+	_manager.request_build("wall", b, true)
+	_check(runner.queued_command_count() == 2 and not runner._command_queue[0].type == "build",
+		"Shift+placement queues behind a running plain move")
 	## And a plain placement replaces a pending chain too.
 	runner._request_chain_append(waypoint)
 	_manager.request_build("wall", a)

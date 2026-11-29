@@ -5,7 +5,7 @@
 [ext_resource type="PackedScene" path="res://ui/hud/widgets/stat_upgrade_card.tscn" id="3_card"]
 
 [node name="HunterUpgradePanel" type="Control"]
-custom_minimum_size = Vector2(650, 340)
+custom_minimum_size = Vector2(548, 200)
 layout_mode = 3
 anchors_preset = 0
 visible = false
@@ -30,9 +30,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 10
+theme_override_constants/margin_left = 8
 theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 10
+theme_override_constants/margin_right = 8
 theme_override_constants/margin_bottom = 8
 
 [node name="VBox" type="VBoxContainer" parent="Margin"]
@@ -40,43 +40,56 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="Title" type="Label" parent="Margin/VBox"]
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Margin/VBox/Header"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "Hunter Upgrade"
+vertical_alignment = 1
 
-[node name="Hint" type="Label" parent="Margin/VBox"]
+[node name="Hint" type="Label" parent="Margin/VBox/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.72, 0.78, 0.84, 1)
 theme_override_font_sizes/font_size = 14
 text = "Choose one reward. Luck improves rarity odds."
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="Choices" type="GridContainer" parent="Margin/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 12
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
 columns = 3
 
 [node name="ChoiceOne" parent="Margin/VBox/Choices" instance=ExtResource("3_card")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 260)
+custom_minimum_size = Vector2(172, 146)
 layout_mode = 2
 size_flags_horizontal = 3
+compact = true
 
 [node name="ChoiceTwo" parent="Margin/VBox/Choices" instance=ExtResource("3_card")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 260)
+custom_minimum_size = Vector2(172, 146)
 layout_mode = 2
 size_flags_horizontal = 3
+compact = true
 
 [node name="ChoiceThree" parent="Margin/VBox/Choices" instance=ExtResource("3_card")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 260)
+custom_minimum_size = Vector2(172, 146)
 layout_mode = 2
 size_flags_horizontal = 3
+compact = true

@@ -283,8 +283,20 @@ func _test_other_commands_cancel_repair() -> void:
 	runner._request_move(Vector2(300.0, 0.0))
 	_check(not runner.is_repairing(), "a move order cancels the repair")
 	runner._server_begin_repair(wall)
+	## Chained commands never interrupt the running action (controls.README.md shift chain):
+	## a Shift waypoint waits until the structure is full, then the Runner walks on.
 	runner._server_chain_append(Vector2(300.0, 0.0))
-	_check(not runner.is_repairing(), "a chain waypoint cancels the repair")
+	_check(runner.is_repairing(), "a chain waypoint does not cancel the repair")
+	_check(runner.queued_command_count() == 1, "the chain waypoint waits behind the repair")
+	runner._server_tick_queue(1.0 / 60.0)
+	_check(runner.queued_command_count() == 1, "the queue does not advance while repairing")
+	wall.health.current = wall.max_health
+	runner.server_repair_tick(1.0 / 60.0)
+	_check(not runner.is_repairing(), "the repair ends once the structure is full")
+	runner._server_tick_queue(1.0 / 60.0)
+	_check(runner.movement.has_order(), "then the Runner walks on to the chained waypoint")
+	runner._server_begin_repair(wall)
+	wall.apply_damage(100.0)
 	runner._server_begin_repair(wall)
 	_check(runner.is_repairing(), "the repair restarts for the freed-structure check")
 	## free(), not queue_free(): the structure must be gone before the next tick.

@@ -171,12 +171,13 @@ def hud_rects(view: tuple[float, float], role: str) -> dict[str, Rect]:
     right_bound = w - margin - ((build_w + gap) if runner else 0.0)
     middle = max(right_bound - left_bound, 0.0)
     sel_w = max(0.0, min(sel_max_w, middle))
-    cluster_left = left_bound + max((middle - sel_w) * 0.5, 0.0)
+    ## Centred on the screen, pushed inwards only if it would hit the minimap / building panel.
+    cluster_left = min(max((w - sel_w) * 0.5, left_bound), max(right_bound - sel_w, left_bound))
+    ## The level-up popup sits in the bottom band now; the status line only clears the
+    ## building panel.
     right_clear = clearance
     if runner:
         right_clear = max(right_clear, build_w + margin + gap)
-    if hunter:
-        right_clear = max(right_clear, up_w + margin + gap)
     ## Observers never get the winner line in practice; role states use all 4 lines.
     status_lines = 3 if role == "none" else 4
     rects: dict[str, Rect] = {
@@ -189,8 +190,12 @@ def hud_rects(view: tuple[float, float], role: str) -> dict[str, Rect]:
     if runner:
         rects["BuildingPanel"] = (w - margin - build_w, bottom - build_h, w - margin, bottom)
     if hunter:
-        up_bottom = bottom - sel_h - gap
-        rects["HunterUpgradePanel"] = (w - margin - up_w, up_bottom - up_h, w - margin, up_bottom)
+        up_left = cluster_left + sel_w + gap
+        if up_left + up_w <= w - margin:
+            rects["HunterUpgradePanel"] = (up_left, bottom - up_h, up_left + up_w, bottom)
+        else:
+            up_bottom = bottom - sel_h - gap
+            rects["HunterUpgradePanel"] = (w - margin - up_w, up_bottom - up_h, w - margin, up_bottom)
 
     settings = _read(SETTINGS)
     gear = (
