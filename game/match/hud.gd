@@ -89,6 +89,7 @@ func _refresh() -> void:
 	var timer := ""
 	if GameManager.phase == GameManager.Phase.RUNNER_PREPARATION:
 		var secs := int(ceil(GameManager.time_left))
+		@warning_ignore("integer_division")
 		timer = " | preparation %d:%02d" % [secs / 60, secs % 60]
 	elif GameManager.phase == GameManager.Phase.HUNTER_ACTIVE:
 		timer = " | hunter is in the match"
@@ -142,7 +143,6 @@ func _layout_chrome(force: bool) -> void:
 	_layout_signature = signature
 
 	var reserve_building := is_runner
-	var bottom := view.y - MARGIN
 	var left_bound := MARGIN + MINIMAP_SIZE.x + GAP
 	var right_bound := view.x - MARGIN
 	if reserve_building:

@@ -12,7 +12,6 @@ const UNAFFORD_COLOR := Color(0.95, 0.35, 0.35, 1.0)
 const CARD_SIZE := Vector2(180, 250)
 const INV_CELL := Vector2(72, 72)
 
-@onready var _frame: Panel = %Frame
 @onready var _title: Label = %Title
 @onready var _hint: Label = %Hint
 @onready var _buy_tab: Button = %BuyTab

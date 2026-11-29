@@ -799,6 +799,7 @@ func _refresh() -> void:
 	var seconds := int(ceil(GameManager.time_left))
 	var timer := ""
 	if GameManager.phase == GameManager.Phase.RUNNER_PREPARATION:
+		@warning_ignore("integer_division")
 		timer = " (%d:%02d)" % [seconds / 60, seconds % 60]
 	_state.text = "State: %s%s" % [GameManager.phase_label(), timer]
 	_peers.text = _peer_block()

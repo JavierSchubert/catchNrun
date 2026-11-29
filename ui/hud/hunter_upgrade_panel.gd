@@ -60,7 +60,7 @@ func _process(_delta: float) -> void:
 			card.set_placeholder("Rolling...")
 			continue
 		var stat_id := hunter.pending_upgrade_choice_stats[index]
-		var stat: StatBlock.Stat = stat_id
+		var stat: StatBlock.Stat = stat_id as StatBlock.Stat
 		var rarity := hunter.pending_upgrade_choice_rarities[index]
 		var value := hunter.pending_upgrade_choice_values[index]
 		card.set_accent(

@@ -76,10 +76,10 @@ func bind_selection(selected: Node, controllable: bool) -> void:
 func _ensure_xp_chrome() -> void:
 	if _portrait == null:
 		return
-	var wrap := _portrait.get_parent() as Control
-	if wrap == null:
+	var portrait_wrap := _portrait.get_parent() as Control
+	if portrait_wrap == null:
 		return
-	wrap.custom_minimum_size = Vector2(96, 96)
+	portrait_wrap.custom_minimum_size = Vector2(96, 96)
 	if _ring != null:
 		_ring.visible = false
 	_portrait.offset_left = PORTRAIT_INSET
@@ -92,8 +92,8 @@ func _ensure_xp_chrome() -> void:
 		_xp_ring.name = "XpRing"
 		_xp_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_xp_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		wrap.add_child(_xp_ring)
-		wrap.move_child(_xp_ring, 0)
+		portrait_wrap.add_child(_xp_ring)
+		portrait_wrap.move_child(_xp_ring, 0)
 
 	if _level_badge == null:
 		_level_badge = Panel.new()
@@ -111,7 +111,7 @@ func _ensure_xp_chrome() -> void:
 		_level_badge.offset_right = 4.0
 		_level_badge.offset_bottom = 4.0
 		_level_badge.add_theme_stylebox_override("panel", _level_badge_style(false))
-		wrap.add_child(_level_badge)
+		portrait_wrap.add_child(_level_badge)
 
 		_level_label = Label.new()
 		_level_label.name = "LevelLabel"

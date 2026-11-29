@@ -74,7 +74,7 @@ static func format_bonus(entry: Dictionary) -> String:
 
 static func make_modifier(entry: Dictionary) -> StatModifier:
 	var modifier := StatModifier.new()
-	modifier.stat = int(entry.get("stat", 0))
+	modifier.stat = int(entry.get("stat", 0)) as StatBlock.Stat
 	modifier.value = float(entry.get("value", 0.0))
 	modifier.kind = StatModifier.Kind.PERCENT if bool(entry.get("percent", false)) \
 			else StatModifier.Kind.FLAT

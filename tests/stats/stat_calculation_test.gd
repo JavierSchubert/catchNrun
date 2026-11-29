@@ -117,7 +117,7 @@ func _test_hunter_upgrade_rolls() -> void:
 	for choice in choices:
 		var stat_id: int = choice.stat
 		var rarity: int = choice.rarity
-		var stat: StatBlock.Stat = stat_id
+		var stat: StatBlock.Stat = stat_id as StatBlock.Stat
 		if seen_stats.has(stat_id):
 			_failures.append("Hunter choices do not repeat a stat")
 		seen_stats[stat_id] = true

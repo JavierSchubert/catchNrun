@@ -258,7 +258,7 @@ func minimap_marker_color(local_peer_id: int) -> Color:
 		return SelectionCircle.COLOR_OWN
 	var local_role := RoleConfig.Role.RUNNER
 	if GameManager.players.has(local_peer_id):
-		local_role = int(GameManager.players[local_peer_id].get("role", RoleConfig.Role.RUNNER))
+		local_role = int(GameManager.players[local_peer_id].get("role", RoleConfig.Role.RUNNER)) as RoleConfig.Role
 	if local_role == RoleConfig.Role.HUNTER:
 		## Hunter sees every Runner as an enemy (red).
 		return SelectionCircle.COLOR_HUNTER
@@ -394,7 +394,7 @@ func _server_choose_hunter_upgrade(choice_index: int) -> void:
 		hunter_upgrade_flat_bonuses[stat_id] += value
 	var modifier := StatModifier.new()
 	modifier.kind = StatModifier.Kind.PERCENT if is_percent else StatModifier.Kind.FLAT
-	modifier.stat = stat_id
+	modifier.stat = stat_id as StatBlock.Stat
 	modifier.value = value
 	_hunter_upgrade_modifiers.append(modifier)
 	stats.add_modifier(modifier)
@@ -436,7 +436,7 @@ func _apply_synced_hunter_upgrade_bonuses() -> void:
 func _add_synced_hunter_modifier(stat_id: int, kind: StatModifier.Kind, value: float) -> void:
 	var modifier := StatModifier.new()
 	modifier.kind = kind
-	modifier.stat = stat_id
+	modifier.stat = stat_id as StatBlock.Stat
 	modifier.value = value
 	_hunter_upgrade_modifiers.append(modifier)
 	stats.add_modifier(modifier)

@@ -109,7 +109,9 @@ func _process(delta: float) -> void:
 
 func match_elapsed_clock() -> String:
 	var total := int(floor(match_elapsed))
+	@warning_ignore("integer_division")
 	var hours := total / 3600
+	@warning_ignore("integer_division")
 	var mins := (total % 3600) / 60
 	var secs := total % 60
 	if hours > 0:
@@ -330,7 +332,7 @@ func set_preferred_role(role: int) -> void:
 
 
 @rpc("any_peer", "reliable")
-func _register(player_name: String, _preferred_role: int) -> void:
+func _register(player_name: String, _requested_role: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
