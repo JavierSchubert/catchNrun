@@ -75,13 +75,23 @@ var _selection_circle: SelectionCircle
 var _selection_hovered := false
 var _selection_selected := false
 var _attack_flash_remaining := 0.0
-## Server-authoritative shift-click waypoint queue (world positions).
-var _move_chain: Array[Vector2] = []
-## Local-only green dotted path / waypoint rings for the commanding player.
+## Host-only. The unit's command queue, worked front to back: Shift/Ctrl appends, any plain
+## command replaces it. An entry is a waypoint {"type": "move", "pos", "attack"} (Shift+RMB,
+## Shift+A) or a build site from BuildOrder.make() {"type": "build", "key", "anchor", ...}.
+var _command_queue: Array[Dictionary] = []
+## Host-only. True once anything was appended with Shift/Ctrl since the queue was last
+## replaced: only a chain shows its dotted path. A plain placement shows just the site.
+var _queue_chained := false
+## Local-only dotted path / waypoint rings / build sites for the commanding player. Drawn
+## from the host's queue (_receive_command_queue); Shift+RMB waypoints are also predicted.
 var _chain_visual: MoveChainVisual
 ## Host-only. Own structure this Runner is walking to / channelling `repair` on.
 var _repair_target: Building = null
 var _repair_repath_in := 0.0
+var _build_repath_in := 0.0
+## Owner's copy of the queued build sites (sent by the host) for the client-side one-mine
+## check and tests. Each entry: {"key": String, "anchor": Vector2i}.
+var build_orders_view: Array[Dictionary] = []
 ## Host-only Hunter Seek timers (see SeekSkill / SeekPresentation).
 var _seek_cooldown_left := 0.0
 var _seek_active_left := 0.0
@@ -469,7 +479,7 @@ func issue_attack_chain_append(destination: Vector2) -> void:
 	_ensure_chain_visual()
 	if _chain_visual != null:
 		_chain_visual.append_waypoint(clamped, MoveChainVisual.ATTACK_COLOR)
-	_request_chain_append(clamped)
+	_request_chain_append(clamped, true)
 
 
 func issue_attack_move(destination: Vector2) -> void:
@@ -580,7 +590,7 @@ func _physics_process(delta: float) -> void:
 			_intent = Vector2.ZERO
 			movement.clear_order()
 			attack.clear_target()
-			_move_chain.clear()
+			_clear_command_queue()
 			_repair_target = null
 			_seek_active_left = 0.0
 		else:
@@ -588,8 +598,8 @@ func _physics_process(delta: float) -> void:
 			if not movement.has_order():
 				movement.intent = _intent
 			movement.apply(self)
-			## After applying motion, queue the next shift-click leg if the current one finished.
-			_resume_move_chain_if_needed()
+			## After applying motion, advance the command queue (next waypoint / build site).
+			_server_tick_queue(delta)
 			_clamp_to_map()
 		sync_position = position
 		sync_health = health.current
@@ -688,9 +698,9 @@ func _server_combat_tick(delta: float) -> void:
 	if stats.final_value(StatBlock.Stat.MELEE_DAMAGE) <= 0.0:
 		return
 
-	## Shift-click chains always outrank in-range / auto-acquire combat.
-	if not _move_chain.is_empty():
-		_resume_move_chain_if_needed()
+	## Shift-click chains always outrank in-range / auto-acquire combat (the queue itself is
+	## advanced after movement.apply in _physics_process).
+	if not _command_queue.is_empty():
 		return
 
 	## Sandbox: the Hunter you are not playing stands down instead of hunting your Runner.
@@ -862,6 +872,172 @@ func server_repair_tick(delta: float) -> void:
 	_repair_target.repair(RepairSkill.DEF.value_per_second * delta)
 
 
+## Host-only. Placement click (ConstructionManager._server_request_build, already validated).
+## Without `queue` it replaces whatever the unit was doing; with it (Shift/Ctrl) the site goes
+## to the end of the command queue, after any waypoints and sites already queued.
+func server_queue_build(building_key: String, anchor_cell: Vector2i, queue := false) -> void:
+	if not _is_net_server():
+		return
+	if not queue:
+		_clear_command_queue()
+	else:
+		_queue_chained = true
+	_repair_target = null
+	attack.clear_target()
+	attack.clear_attack_move()
+	_append_command(BuildOrder.make(building_key, anchor_cell))
+
+
+## Host-only. Works the head of the command queue: walk to a waypoint and drop it once
+## reached, or walk next to a build site and place it (ConstructionManager.place_now spends
+## the Crystals). A footprint someone stands on is retried for BuildOrder.BLOCKED_WAIT
+## seconds; a rejected site (cannot afford it any more, mine cap, phase over) is dropped.
+## Either way the next entry starts. Never blocks the unit: any new command replaces it all.
+func _server_tick_queue(delta: float) -> void:
+	while not _command_queue.is_empty():
+		var head: Dictionary = _command_queue[0]
+		if str(head.type) == "build":
+			_server_tick_build_head(head, delta)
+			return
+		attack.attack_move_chasing = false
+		var target: Vector2 = head.pos
+		if global_position.distance_to(target) <= PathFollow.ARRIVE_DISTANCE:
+			_pop_command()
+			continue
+		if not movement.has_order():
+			movement.order_move(global_position, target)
+		return
+
+
+func _server_tick_build_head(order: Dictionary, delta: float) -> void:
+	var manager := get_tree().get_first_node_in_group("construction_manager") as ConstructionManager
+	if manager == null:
+		_pop_command()
+		return
+	var key := str(order.key)
+	var anchor: Vector2i = order.anchor
+	var rect := manager.footprint_rect(key, anchor)
+	var radius := _body_radius()
+	if not BuildOrder.in_reach(global_position, radius, rect):
+		order["blocked_for"] = 0.0
+		## Re-aim on a fixed cadence like repair: a blocked straight order never finishes.
+		_build_repath_in = maxf(_build_repath_in - delta, 0.0)
+		if _build_repath_in <= 0.0 or not movement.has_order():
+			_build_repath_in = BuildOrder.REPATH_SECONDS
+			movement.order_move(
+				global_position, _clamp_map_position(BuildOrder.approach_point(global_position, radius, rect))
+			)
+		return
+	movement.clear_order()
+	_intent = Vector2.ZERO
+	var result := manager.place_now(peer_id, key, anchor)
+	if result == ConstructionManager.PlaceResult.BLOCKED:
+		order["blocked_for"] = float(order.blocked_for) + delta
+		if float(order.blocked_for) < BuildOrder.BLOCKED_WAIT:
+			return
+		GameLog.info("CONSTRUCTION", "peer %d gave up on %s at %s — site stayed blocked" % [peer_id, key, anchor])
+	_pop_command()
+
+
+## Host. Test hook: one queue step without the physics loop.
+func server_build_tick(delta: float) -> void:
+	_server_tick_queue(delta)
+
+
+func _append_command(entry: Dictionary) -> void:
+	var was_empty := _command_queue.is_empty()
+	_command_queue.append(entry)
+	if was_empty:
+		_build_repath_in = 0.0
+		if str(entry.type) == "move":
+			movement.order_move(global_position, entry.pos)
+	_sync_command_queue()
+
+
+func _pop_command() -> void:
+	if _command_queue.is_empty():
+		return
+	_command_queue.remove_at(0)
+	_build_repath_in = 0.0
+	if not _command_queue.is_empty() and str(_command_queue[0].type) == "move":
+		movement.order_move(global_position, _command_queue[0].pos)
+	_sync_command_queue()
+
+
+## Whether any build site is queued (host).
+func is_building_order_active() -> bool:
+	for entry in _command_queue:
+		if str(entry.type) == "build":
+			return true
+	return false
+
+
+## Number of queued commands (host); waypoints and build sites alike.
+func queued_command_count() -> int:
+	return _command_queue.size()
+
+
+## Whether a `building_key` order is queued (host list on the host, owner copy on a client).
+func has_queued_build(building_key: String) -> bool:
+	if _is_net_server():
+		for entry in _command_queue:
+			if str(entry.type) == "build" and str(entry.key) == building_key:
+				return true
+		return false
+	for order in build_orders_view:
+		if str(order.key) == building_key:
+			return true
+	return false
+
+
+## Host. Any plain (non-queued) command the player gives — move, attack, repair, a new
+## placement — and death / phase end replace the whole queue. Queued build sites were not
+## paid for yet, so nothing is lost.
+func _clear_command_queue() -> void:
+	_queue_chained = false
+	if _command_queue.is_empty():
+		return
+	_command_queue.clear()
+	_build_repath_in = 0.0
+	_sync_command_queue()
+
+
+## Host -> owning peer: the queue, for the chain line / build sites and the mine check.
+func _sync_command_queue() -> void:
+	if not _is_net_server():
+		return
+	var entries: Array = []
+	for entry in _command_queue:
+		if str(entry.type) == "build":
+			entries.append({"type": "build", "key": str(entry.key), "anchor": entry.anchor})
+		else:
+			entries.append({"type": "move", "pos": entry.pos, "attack": bool(entry.get("attack", false))})
+	if peer_id == multiplayer.get_unique_id():
+		_receive_command_queue(entries, _queue_chained)
+	elif multiplayer.get_peers().has(peer_id):
+		_receive_command_queue.rpc_id(peer_id, entries, _queue_chained)
+
+
+@rpc("authority", "reliable")
+func _receive_command_queue(entries: Array, chained: bool) -> void:
+	build_orders_view.clear()
+	var visual_entries: Array[Dictionary] = []
+	var manager := get_tree().get_first_node_in_group("construction_manager") as ConstructionManager
+	for entry in entries:
+		if str(entry.get("type", "")) == "build":
+			build_orders_view.append({"key": str(entry.key), "anchor": entry.anchor})
+			var rect := manager.footprint_rect(str(entry.key), entry.anchor) if manager != null else Rect2()
+			visual_entries.append(MoveChainVisual.site_entry(rect))
+		else:
+			visual_entries.append(MoveChainVisual.waypoint_entry(entry.pos, bool(entry.get("attack", false))))
+	if visual_entries.is_empty():
+		_clear_chain_visual()
+		return
+	_ensure_chain_visual()
+	if _chain_visual != null:
+		_chain_visual.set_entries(visual_entries, chained)
+
+
 func is_repairing() -> bool:
 	return _repair_target != null and is_instance_valid(_repair_target)
 
@@ -871,6 +1047,7 @@ func _on_died() -> void:
 		return
 	_eliminated = true
 	_repair_target = null
+	_clear_command_queue()
 	movement.clear_order()
 	attack.clear_target()
 	_intent = Vector2.ZERO
@@ -969,7 +1146,7 @@ func _request_move(destination: Vector2, clear_attack := true) -> void:
 	if not _multiplayer_ready():
 		return
 	if _is_net_server():
-		_move_chain.clear()
+		_clear_command_queue()
 		_repair_target = null
 		if clear_attack:
 			attack.clear_target()
@@ -979,25 +1156,23 @@ func _request_move(destination: Vector2, clear_attack := true) -> void:
 		_submit_move_order.rpc_id(1, destination, clear_attack)
 
 
-func _request_chain_append(destination: Vector2) -> void:
+func _request_chain_append(destination: Vector2, attack_leg := false) -> void:
 	if not _multiplayer_ready():
 		return
 	var clamped := _clamp_map_position(destination)
 	if _is_net_server():
-		_server_chain_append(clamped)
+		_server_chain_append(clamped, attack_leg)
 	else:
-		_submit_chain_append.rpc_id(1, clamped)
+		_submit_chain_append.rpc_id(1, clamped, attack_leg)
 
 
-func _server_chain_append(destination: Vector2) -> void:
+func _server_chain_append(destination: Vector2, attack_leg := false) -> void:
 	_repair_target = null
 	attack.clear_target()
 	attack.clear_attack_move()
-	var was_empty := _move_chain.is_empty()
-	_move_chain.append(destination)
-	## Start walking the first leg immediately; further clicks only queue.
-	if was_empty or not movement.has_order():
-		movement.order_move(global_position, _move_chain[0])
+	## Appends after whatever is queued (waypoints and build sites alike).
+	_queue_chained = true
+	_append_command({"type": "move", "pos": destination, "attack": attack_leg})
 
 
 func _request_attack_move(destination: Vector2) -> void:
@@ -1005,7 +1180,7 @@ func _request_attack_move(destination: Vector2) -> void:
 		return
 	var clamped := _clamp_map_position(destination)
 	if _is_net_server():
-		_move_chain.clear()
+		_clear_command_queue()
 		_repair_target = null
 		attack.begin_attack_move(clamped)
 		movement.order_move(global_position, clamped)
@@ -1108,20 +1283,6 @@ func _resume_attack_move_if_needed() -> void:
 	movement.order_move(global_position, destination)
 
 
-func _resume_move_chain_if_needed() -> void:
-	if _move_chain.is_empty():
-		return
-	attack.attack_move_chasing = false
-	if movement.has_order():
-		return
-	## Drop waypoints the unit has already reached, then walk the next leg.
-	while not _move_chain.is_empty() and global_position.distance_to(_move_chain[0]) <= 12.0:
-		_move_chain.pop_front()
-	if _move_chain.is_empty():
-		return
-	movement.order_move(global_position, _move_chain[0])
-
-
 func _ensure_chain_visual() -> void:
 	if peer_id != _local_unique_id():
 		return
@@ -1147,7 +1308,7 @@ func _request_attack(target: Unit) -> void:
 	if not _multiplayer_ready():
 		return
 	if _is_net_server():
-		_move_chain.clear()
+		_clear_command_queue()
 		_repair_target = null
 		attack.set_explicit_target(target)
 		if not attack.in_attack_range(global_position, target):
@@ -1168,7 +1329,7 @@ func _request_attack_building(target: Building) -> void:
 func _server_attack_building(target: Building) -> void:
 	if target == null or not is_instance_valid(target) or not target.is_attackable():
 		return
-	_move_chain.clear()
+	_clear_command_queue()
 	_repair_target = null
 	attack.set_explicit_target(target)
 	if not attack.in_attack_range(global_position, target):
@@ -1461,7 +1622,7 @@ func _request_repair(structure: Building) -> void:
 ## A rejected repair (healed / destroyed meanwhile) still honours the click as a move, so the
 ## green marker the client already showed never leaves the previous order running.
 func _server_begin_repair(structure: Building) -> void:
-	_move_chain.clear()
+	_clear_command_queue()
 	attack.clear_target()
 	attack.clear_attack_move()
 	_repair_target = null
@@ -1621,7 +1782,7 @@ func _submit_move_order(destination: Vector2, clear_attack := true) -> void:
 		return
 	if not is_alive() or not _movement_allowed():
 		return
-	_move_chain.clear()
+	_clear_command_queue()
 	_repair_target = null
 	if clear_attack:
 		attack.clear_target()
@@ -1630,14 +1791,14 @@ func _submit_move_order(destination: Vector2, clear_attack := true) -> void:
 
 
 @rpc("any_peer", "reliable")
-func _submit_chain_append(destination: Vector2) -> void:
+func _submit_chain_append(destination: Vector2, attack_leg: bool) -> void:
 	if not _is_net_server():
 		return
 	if GameManager.sender_id(multiplayer) != peer_id:
 		return
 	if not is_alive() or not _movement_allowed():
 		return
-	_server_chain_append(_clamp_map_position(destination))
+	_server_chain_append(_clamp_map_position(destination), attack_leg)
 
 
 @rpc("any_peer", "reliable")
@@ -1656,7 +1817,7 @@ func _submit_attack_target(target_peer_id: int) -> void:
 	var target := target_node as Unit
 	if not target.is_attackable():
 		return
-	_move_chain.clear()
+	_clear_command_queue()
 	_repair_target = null
 	attack.set_explicit_target(target)
 	if not attack.in_attack_range(global_position, target):
@@ -1687,7 +1848,7 @@ func _submit_attack_move(destination: Vector2) -> void:
 		return
 	if stats.final_value(StatBlock.Stat.MELEE_DAMAGE) <= 0.0:
 		return
-	_move_chain.clear()
+	_clear_command_queue()
 	_repair_target = null
 	var clamped := _clamp_map_position(destination)
 	attack.begin_attack_move(clamped)

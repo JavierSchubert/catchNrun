@@ -180,6 +180,8 @@ Hold `Shift` or `Ctrl` and right-click the ground (or the minimap) to queue **gr
 
 Dotted lines and rings use the color of the waypoint they lead into. As the unit reaches a waypoint, that ring and its inbound dotted segment disappear.
 
+**Build sites join the same chain** (Runner, WP-25). The unit has one command queue: a placement click is a build site in that queue (`construction.README.md` §2, walk-to-build). `Shift`/`Ctrl` + placement appends the site after everything already queued, and `Shift`/`Ctrl` + right-click appends a waypoint after a queued site — e.g. build A → waypoint → build B runs in exactly that order. Sites are drawn as **cyan** footprint outlines and disappear when built (or dropped). The dotted path is shown only for a chain: a plain placement shows just the site outline, and the path appears once any `Shift`/`Ctrl` command is added to the queue (it stays until the queue is replaced). A plain placement, plain right-click, attack or repair replaces the whole queue — waypoints and unbuilt sites alike (nothing was paid for them). The unit is never locked by a build order.
+
 While a chain is active, the path has priority over enemies in attack range — the unit keeps walking waypoints and does not stop to auto-attack. Cancel the whole chain with a plain right-click or a plain (non-Shift) `A` + left-click attack-move.
 
 #### Attack Command

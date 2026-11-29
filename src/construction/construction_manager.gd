@@ -60,16 +60,25 @@ static func def_for(building_key: String) -> BuildingDef:
 	return null
 
 
+## Result of trying to place a structure right now (place_now).
+enum PlaceResult {
+	PLACED,
+	BLOCKED, ## Something stands on the footprint; a waiting builder may retry.
+	REJECTED, ## Can never succeed as asked (not a Runner, no Crystals, mine cap, off-grid).
+}
+
+
+## Client-side ghost check. The builder walks to the site (BuildOrder), so distance does
+## not matter, and the builder's own body is ignored: it will step off the spot.
 func can_place_preview(building_key: String, anchor_cell: Vector2i) -> bool:
 	var def := def_for(building_key)
 	if def == null:
 		return false
-	if building_key == "crystal_mine" and owns_crystal_mine(_local_peer_id()):
-		return false
-	if not in_build_range(_local_peer_id(), anchor_cell, def.footprint):
+	var peer_id := _local_peer_id()
+	if building_key == "crystal_mine" and (owns_crystal_mine(peer_id) or _has_queued(peer_id, "crystal_mine")):
 		return false
 	var space := get_viewport().world_2d.direct_space_state
-	return validator.can_place(anchor_cell, def.footprint, space)
+	return validator.can_place(anchor_cell, def.footprint, space, _builder_exclude(peer_id))
 
 
 ## The builder's unit, or null when the peer has none (headless sandboxes without a match).
@@ -77,33 +86,11 @@ func builder_unit(peer_id: int) -> Unit:
 	return SelectionQueries.unit_for_peer(get_tree(), peer_id, false)
 
 
-## Max build reach of `peer_id` in pixels (RoleConfig.build_range); 0 = unlimited.
-func build_range_of(peer_id: int) -> float:
-	var unit := builder_unit(peer_id)
-	if unit == null or unit.config == null:
-		return 0.0
-	return maxf(unit.config.build_range, 0.0)
-
-
-## True when the footprint's nearest edge is within the builder's build_range. Measured to
-## the edge (not the centre) so a 2x2 Tower is as reachable as a 1x1 Wall next to you.
-## Without a unit or with build_range 0 there is nothing to measure from: always true.
-func in_build_range(peer_id: int, anchor_cell: Vector2i, footprint: Vector2i) -> bool:
-	var reach := build_range_of(peer_id)
-	if reach <= 0.0:
-		return true
-	var unit := builder_unit(peer_id)
-	return distance_to_footprint(unit.global_position, anchor_cell, footprint) <= reach
-
-
-## Distance from `point` to the closest point of the footprint rect (0 when inside it).
-func distance_to_footprint(point: Vector2, anchor_cell: Vector2i, footprint: Vector2i) -> float:
-	var rect := grid.footprint_world_rect(anchor_cell, footprint)
-	var closest := Vector2(
-		clampf(point.x, rect.position.x, rect.end.x),
-		clampf(point.y, rect.position.y, rect.end.y)
-	)
-	return point.distance_to(closest)
+## World rect of a footprint (what BuildOrder walks next to).
+func footprint_rect(building_key: String, anchor_cell: Vector2i) -> Rect2:
+	var def := def_for(building_key)
+	var footprint := def.footprint if def != null else Vector2i.ONE
+	return grid.footprint_world_rect(anchor_cell, footprint)
 
 
 ## One Crystal Mine per Runner. Counts any owned mine that is still in the tree
@@ -123,40 +110,64 @@ func owns_crystal_mine(peer_id: int) -> bool:
 	return false
 
 
-func request_build(building_key: String, anchor_cell: Vector2i) -> void:
+## Placement click. With a builder unit this queues a BuildOrder (walk there, then build);
+## `queue` (Shift/Ctrl) appends instead of replacing the current orders. Without a unit
+## (headless build sandboxes) the structure is placed immediately.
+func request_build(building_key: String, anchor_cell: Vector2i, queue := false) -> void:
 	if _is_net_server():
-		_server_build(_local_peer_id(), building_key, anchor_cell)
+		_server_request_build(_local_peer_id(), building_key, anchor_cell, queue)
 	else:
-		_rpc_request_build.rpc_id(1, building_key, anchor_cell)
+		_rpc_request_build.rpc_id(1, building_key, anchor_cell, queue)
 
 
 @rpc("any_peer", "reliable")
-func _rpc_request_build(building_key: String, anchor_cell: Vector2i) -> void:
+func _rpc_request_build(building_key: String, anchor_cell: Vector2i, queue: bool) -> void:
 	if not multiplayer.is_server():
 		return
-	_server_build(GameManager.sender_id(multiplayer), building_key, anchor_cell)
+	_server_request_build(GameManager.sender_id(multiplayer), building_key, anchor_cell, queue)
 
 
-func _server_build(peer_id: int, building_key: String, anchor_cell: Vector2i) -> void:
+## Host. Validates what can be known at click time (Runner, site free apart from the builder,
+## affordable now, mine cap incl. queued mines), then hands the order to the builder's unit.
+## Crystals are spent only when the structure is actually placed (place_now).
+func _server_request_build(peer_id: int, building_key: String, anchor_cell: Vector2i, queue: bool) -> void:
 	if not multiplayer.is_server() or not _can_build(peer_id):
 		return
 	var def := def_for(building_key)
 	if def == null:
 		return
-	if building_key == "crystal_mine" and owns_crystal_mine(peer_id):
+	var unit := builder_unit(peer_id)
+	if unit == null:
+		place_now(peer_id, building_key, anchor_cell)
+		return
+	if building_key == "crystal_mine" and (owns_crystal_mine(peer_id) or _has_queued(peer_id, "crystal_mine")):
 		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a Crystal Mine" % peer_id)
 		return
-	## Host re-check: the ghost already refuses out-of-range cells, a modified client must too.
-	if not in_build_range(peer_id, anchor_cell, def.footprint):
-		GameLog.info("CONSTRUCTION", "peer %d blocked — %s at %s is out of build range" % [
-			peer_id, building_key, anchor_cell
-		])
+	if GameManager.crystals_for(peer_id) < def.cost_for_level(1):
 		return
 	var space := get_viewport().world_2d.direct_space_state
+	if not validator.can_place(anchor_cell, def.footprint, space, _builder_exclude(peer_id)):
+		return
+	unit.server_queue_build(building_key, anchor_cell, queue)
+
+
+## Host. Places the structure now if everything checks out, paying its level 1 cost.
+## Called by Unit.server_build_tick once the builder stands next to the site.
+func place_now(peer_id: int, building_key: String, anchor_cell: Vector2i) -> PlaceResult:
+	if not multiplayer.is_server() or not _can_build(peer_id):
+		return PlaceResult.REJECTED
+	var def := def_for(building_key)
+	if def == null or not grid.contains_footprint(anchor_cell, def.footprint):
+		return PlaceResult.REJECTED
+	if building_key == "crystal_mine" and owns_crystal_mine(peer_id):
+		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a Crystal Mine" % peer_id)
+		return PlaceResult.REJECTED
+	var space := get_viewport().world_2d.direct_space_state
 	if not validator.can_place(anchor_cell, def.footprint, space):
-		return
+		return PlaceResult.BLOCKED
 	if not GameManager.try_spend_crystals(peer_id, def.cost_for_level(1)):
-		return
+		GameLog.info("CONSTRUCTION", "peer %d cannot afford %s any more" % [peer_id, building_key])
+		return PlaceResult.REJECTED
 	var building_id := _next_building_id
 	_next_building_id += 1
 	building_spawner.spawn({
@@ -166,6 +177,21 @@ func _server_build(peer_id: int, building_key: String, anchor_cell: Vector2i) ->
 		"owner_peer_id": peer_id,
 	})
 	GameLog.info("CONSTRUCTION", "peer %d built %s at %s" % [peer_id, building_key, anchor_cell])
+	return PlaceResult.PLACED
+
+
+## Placement ignores the builder's own body: it walks off the footprint before building.
+func _builder_exclude(peer_id: int) -> Array[RID]:
+	var exclude: Array[RID] = []
+	var unit := builder_unit(peer_id)
+	if unit != null:
+		exclude.append(unit.get_rid())
+	return exclude
+
+
+func _has_queued(peer_id: int, building_key: String) -> bool:
+	var unit := builder_unit(peer_id)
+	return unit != null and unit.has_queued_build(building_key)
 
 
 func _spawn_building(data: Dictionary) -> Node:

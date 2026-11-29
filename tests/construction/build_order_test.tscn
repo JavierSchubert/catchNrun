@@ -1,9 +1,9 @@
 [gd_scene load_steps=3 format=3]
 
-[ext_resource type="Script" path="res://tests/construction/build_range_test.gd" id="1_test"]
+[ext_resource type="Script" path="res://tests/construction/build_order_test.gd" id="1_test"]
 [ext_resource type="Script" path="res://src/construction/construction_manager.gd" id="2_construction"]
 
-[node name="BuildRangeTest" type="Node"]
+[node name="BuildOrderTest" type="Node"]
 script = ExtResource("1_test")
 
 [node name="BuildingsRoot" type="Node2D" parent="."]

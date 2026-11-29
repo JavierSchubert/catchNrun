@@ -25,12 +25,12 @@ Placement is **grid-based**. Footprint size in cells defines the structure hitbo
 Select Structure (UNIT_BUILD — local unit selected)
 -> Enter Placement Mode (buttons or hotkeys W / T / C / H)
 -> Show grid-snapped Placement Preview
--> LMB places one structure and exits; Shift/Ctrl+LMB places and **stays armed** (chain build, same modifiers as move chains)
--> Validate footprint (bounds + blocker layers + build range)
--> Left Click Valid Position
--> Spend Required Crystals
--> Create Structure (hitbox = footprint cells)
--> Exit Placement Mode
+-> Validate footprint (bounds + blocker layers; the builder's own body is ignored)
+-> LMB on a valid position: the Runner gets a **build order** and exits placement mode;
+   Shift/Ctrl+LMB **queues** the site after the current ones and stays armed (like move chains)
+-> The Runner walks next to the site (outlined while pending)
+-> On arrival: re-validate, Spend Required Crystals, Create Structure (hitbox = footprint cells)
+-> Next queued site, if any
 ```
 
 Invalid placement must not spend resources or create the structure.
@@ -41,7 +41,7 @@ Placement validation must at least consider:
 - Footprint cell coverage (size of the entity in cells).
 - Collisions with obstacles, units, buildings, and destructibles (`building.README.md` §4–§5).
 - **At most one Crystal Mine per player** (`ConstructionManager.owns_crystal_mine`).
-- **Build range:** the structure's nearest edge must be within the builder's `build_range` (`RoleConfig`, `balance/units/runner.tres`, **300 px**) of the builder's unit. Measured to the footprint edge, not its centre, so a 2×2 Tower is as reachable as a 1×1 Wall. While placing, the ghost draws the range ring around the Runner (red when the ghost is outside it); the host re-checks in `_server_build` (`ConstructionManager.in_build_range`). `build_range = 0` means unlimited; a peer with no unit (headless sandboxes) is never range-limited. Test: `tests/construction/build_range_test.tscn`.
+- **Walk-to-build:** there is no build range. A placement click gives the Runner a build order (`BuildOrder`, `src/construction/build_order.gd`); it walks until it stands next to the footprint (body outside it, within `BuildOrder.REACH` = 40 px of its edge) and the host then calls `ConstructionManager.place_now`, which re-validates and **only then spends the Crystals**. At click time the host checks the Runner gate, the mine cap (queued mines count), that the Runner can afford it now, and that the site is free apart from the builder. If someone stands on the site when the Runner arrives it retries for `BLOCKED_WAIT` (3 s) and then drops the order; an order it can no longer afford is dropped too. Build sites and Shift+RMB waypoints share **one command queue** (`Unit._command_queue`): Shift/Ctrl appends a site or waypoint after everything queued, in click order, and any plain command (move, attack, repair, a plain placement) or death replaces the whole queue — nothing was paid for unbuilt sites. The unit is never locked: it is free to take a new command at any time, and once a site is placed construction runs on the building, not the Runner. The owner sees queued sites as cyan footprint outlines — with the dotted shift-chain path only when the queue was built with Shift/Ctrl, never for a plain placement — (`MoveChainVisual`, fed by the host's queue; `controls.README.md` shift-click chain). A peer without a unit (headless build sandboxes) still builds instantly. Test: `tests/construction/build_order_test.tscn`.
 - Other gameplay-specific restrictions (spacing, ownership) as the map design develops.
 
 Build grid (2×2) while `UNIT_BUILD`: `[W] Wall` · `[T] Tower` / `[C] Mine` · `[H] Heal Tower`. While `BUILDING_MANAGE`: `[W] Upgrade` for Walls and `[C] Upgrade` for Crystal Mines (the kind's build key; there is no `U` key); Towers have no Upgrade button — `[1] Damage` `[2] Speed` `[3] Crit` `[4] Range` upgrade directly with that stat path as soon as a tower (or a group of towers) is selected; Heal Towers likewise only have `[1] Amount` `[2] Frequency` (§5.1). `[D] Destroy` swaps the footer to an inline **"Are you sure?"** row with `[Y] Yes` / `[N] No`: `Y` / Enter confirms (`request_destroy` for every selected structure), `N` / Esc, a selection change or a HudMode change cancels, and every other hotkey is blocked while it shows. There is no `ConfirmationDialog`. Double-click an owned building to select all of that kind and upgrade / destroy them together. No prose hint labels in the panel — buttons carry the hotkeys (`controls.README.md` §1.6).

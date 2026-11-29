@@ -526,16 +526,6 @@ func _update_ghost() -> void:
 	var valid := manager.can_place_preview(_armed_key, anchor)
 	_ghost.visible = true
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
-	var peer_id := _local_peer_id()
-	var builder := manager.builder_unit(peer_id)
-	if builder != null:
-		_ghost.set_build_range(
-			builder.global_position,
-			manager.build_range_of(peer_id),
-			manager.in_build_range(peer_id, anchor, def.footprint)
-		)
-	else:
-		_ghost.set_build_range(Vector2.ZERO, 0.0, true)
 
 
 func _try_place() -> void:
@@ -549,9 +539,11 @@ func _try_place() -> void:
 	var anchor := manager.grid.snap_anchor_cell(_world_mouse_position(), def.footprint)
 	if not manager.can_place_preview(_armed_key, anchor):
 		return
-	manager.request_build(_armed_key, anchor)
-	## Shift/Ctrl+LMB keeps placement armed so you can chain buildings like move waypoints.
-	if SelectionManager.is_chain_modifier_held():
+	## The Runner walks to the site and builds there (BuildOrder). Shift/Ctrl+LMB queues the
+	## site after the current ones and keeps placement armed, like move waypoints.
+	var queue := SelectionManager.is_chain_modifier_held()
+	manager.request_build(_armed_key, anchor, queue)
+	if queue:
 		return
 	_disarm()
 
