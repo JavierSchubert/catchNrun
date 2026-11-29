@@ -162,17 +162,28 @@ def test_tick_heal_host_only_via_repair() -> None:
     assert "heal_per_second" not in src and "_flush_heal_numbers" not in src
     targets = _func_body(src, "heal_targets")
     for snippet in (
-        "BuildingDef.Kind.WALL",
         "owner_peer_id != owner_peer_id",
         "State.UNDER_CONSTRUCTION",
         "is_damaged()",
         "def.heal_radius",
-        "wall.def == null",
+        "structure.def == null",
+        "structure == self",
     ):
         assert snippet in targets, snippet
+    assert "Kind.WALL" not in targets, "every own structure is healed, not only Walls"
     assert "FloatingNumber.Kind.REGEN" in pulse and "healed >= 1.0" in pulse
     ## Never writes the shield.
     assert "shield" not in heal and "shield" not in pulse and "shield" not in targets
+
+
+def test_pulse_heals_limited_targets() -> None:
+    """One wall per pulse (most damaged first); more from heal_extra_target_levels."""
+    src = _read("src/buildings/building.gd")
+    assert "for structure in heal_pulse_targets():" in _func_body(src, "_heal_pulse")
+    pulse = _func_body(src, "heal_pulse_targets")
+    assert "heal_target_count()" in pulse and "sort_custom" in pulse
+    v = _tres_values("balance/buildings/heal_tower.tres")
+    assert v["heal_extra_target_levels"] == "PackedInt32Array(10, 18)"
 
 
 def test_ui_and_vision_kind_matches() -> None:
@@ -189,11 +200,15 @@ def test_ui_and_vision_kind_matches() -> None:
     assert 'HEAL_PICK_NAMES := ["Amount", "Frequency"]' in panel
     assert "heal_per_second" not in panel
     rows = _func_body(panel, "_bind_building_stat_rows")
-    assert "current_heal_amount()" in rows and "current_heal_interval()" in rows and "heal_radius" in rows
+    assert "current_heal_amount()" in rows and "current_heal_interval()" in rows
+    assert "HealTargetsText.radius_and_targets(building)" in rows, "radius row also shows the target count"
+    shared = _read("src/buildings/heal_targets_text.gd")
+    assert "def.heal_radius" in shared and "heal_target_count()" in shared and "next_heal_target_level" in shared
     sel = _read("ui/hud/selection_panel/selection_panel.gd")
     body = _func_body(sel, "_bind_building_stat_values")
     assert "BuildingDef.Kind.HEAL_TOWER" in body
-    assert "current_heal_amount()" in body and "current_heal_interval()" in body and "heal_radius" in body
+    assert "current_heal_amount()" in body and "current_heal_interval()" in body
+    assert "HealTargetsText.radius_and_targets(building)" in body
     assert "heal_per_second" not in sel
     layer = _read("src/vision/last_known_building_layer.gd")
     assert "BuildingDef.Kind.HEAL_TOWER: Color(" in layer
@@ -207,7 +222,8 @@ def test_ui_and_vision_kind_matches() -> None:
 def _heal_targets(tower: dict, walls: list[dict], radius: float) -> list[dict]:
     out = []
     for wall in walls:
-        if wall["kind"] != "wall" or wall["owner"] != tower["owner"]:
+        ## Every own structure kind is healed (never the Heal Tower itself).
+        if wall.get("self") or wall["owner"] != tower["owner"]:
             continue
         if wall["state"] == "under_construction" or wall["hp"] >= wall["max"] - 0.01:
             continue
@@ -253,7 +269,7 @@ def test_python_mirror_of_heal_rules() -> None:
         {"name": "upgrading", "kind": "wall", "owner": 1, "state": "upgrading", "hp": 150.0, "max": 250.0, "pos": (0.0, 60.0)},
     ]
     names = [w["name"] for w in _heal_targets(tower, walls, radius)]
-    assert names == ["own", "upgrading"], names
+    assert names == ["own", "tower", "upgrading"], names
     ## Lv 1 keeps the old 6 HP/s.
     assert math.isclose(amount_for(0) / interval_for(0), 6.0)
     assert math.isclose(amount_for(1), 7.2)

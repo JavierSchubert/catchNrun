@@ -7,6 +7,8 @@ var grid: BuildGrid
 var footprint := Vector2i(1, 1)
 var anchor_cell := Vector2i.ZERO
 var valid := true
+## Effect radius drawn around the ghost (Heal Tower heal_radius); 0 = none.
+var effect_radius := 0.0
 
 
 func _ready() -> void:
@@ -23,9 +25,18 @@ func set_placement(p_grid: BuildGrid, p_anchor: Vector2i, p_footprint: Vector2i,
 	queue_redraw()
 
 
+func set_effect_radius(radius: float) -> void:
+	if is_equal_approx(radius, effect_radius):
+		return
+	effect_radius = maxf(radius, 0.0)
+	queue_redraw()
+
+
 func _draw() -> void:
 	if grid == null:
 		return
+	## The effect radius is measured from the footprint centre (= this node's origin).
+	RangeRing.draw_ring(self, Vector2.ZERO, effect_radius)
 	var rect := grid.footprint_world_rect(anchor_cell, footprint)
 	var local_rect := Rect2(rect.position - global_position, rect.size)
 	var fill := Color(0.25, 0.9, 0.4, 0.28) if valid else Color(0.95, 0.25, 0.25, 0.32)

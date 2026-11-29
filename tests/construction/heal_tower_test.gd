@@ -9,6 +9,7 @@ const BUILDING_SCENE := preload("res://src/buildings/building.tscn")
 const WALL_SCENE := preload("res://src/buildings/wall.tscn")
 const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
 const HEAL_TOWER_SCENE := preload("res://src/buildings/heal_tower.tscn")
+const MINE_SCENE := preload("res://src/buildings/crystal_mine.tscn")
 
 const OWNER_PEER_ID := 1
 const OTHER_PEER_ID := 2
@@ -36,6 +37,11 @@ func _ready() -> void:
 	_test_upgrade_requires_a_heal_pick()
 	_test_heal_towers_stack()
 	_test_legacy_building_in_range_is_ignored()
+	_test_heals_one_wall_per_pulse()
+	_test_extra_targets_unlock_by_level()
+	_test_heal_radius_ring()
+	_test_heal_focus()
+	_test_heal_focus_host_validation()
 	if _failures.is_empty():
 		print("PASS: heal tower")
 		get_tree().quit(0)
@@ -142,12 +148,23 @@ func _test_ignores_full_wall_and_other_kinds() -> void:
 	var other_heal := _heal_tower("HealOther", OWNER_PEER_ID, Vector2(0, 80))
 	other_heal.apply_damage(100.0)
 	var other_before := other_heal.health.current
+	var mine := _building(MINE_SCENE, "HealedMine", OWNER_PEER_ID, Vector2(0, -90))
+	mine.apply_damage(50.0)
+	tower.apply_damage(100.0)
+	var self_before := tower.health.current
 	_check(not tower.heal_targets().has(full), "a full wall is not a target")
-	tower.server_tick(1.0)
+	_check(tower.heal_targets().has(combat), "a damaged own combat Tower is a heal target")
+	_check(tower.heal_targets().has(other_heal), "a damaged own Heal Tower is a heal target")
+	_check(tower.heal_targets().has(mine), "a damaged own Crystal Mine is a heal target")
+	_check(not tower.heal_targets().has(tower), "a Heal Tower never heals itself")
+	tower.level = 18 ## 3 targets per pulse: Tower, Heal Tower and Mine all get healed
+	tower.server_tick(tower.current_heal_interval())
 	_near(full.health.current, full.max_health, "a full wall stays at max health")
-	_near(combat.health.current, combat_before, "a damaged combat tower is not healed (walls only)")
-	_near(other_heal.health.current, other_before, "a damaged heal tower is not healed (walls only)")
-	_free([tower, full, combat, other_heal])
+	_check(combat.health.current > combat_before, "the damaged combat Tower is healed")
+	_check(other_heal.health.current > other_before, "the damaged other Heal Tower is healed")
+	_check(mine.health.current > mine.max_health - 50.0, "the damaged Crystal Mine is healed")
+	_near(tower.health.current, self_before, "the Heal Tower does not heal itself")
+	_free([tower, full, combat, other_heal, mine])
 
 
 func _test_never_restores_the_shield() -> void:
@@ -349,6 +366,130 @@ func _test_legacy_building_in_range_is_ignored() -> void:
 	tower.server_tick(1.0)
 	_check(legacy.repair(10.0) == 0.0, "a legacy building still cannot be repaired")
 	_free([tower, legacy])
+
+
+## One Heal Tower heals a single wall per pulse: by default the nearest damaged one.
+func _test_heals_one_wall_per_pulse() -> void:
+	var tower := _heal_tower("HealSingle", OWNER_PEER_ID, Vector2.ZERO)
+	var near := _wall("WallNear", OWNER_PEER_ID, Vector2(60, 0))
+	var far := _wall("WallFarAway", OWNER_PEER_ID, Vector2(-160, 0))
+	near.apply_damage(30.0)
+	far.apply_damage(150.0)
+	_check(tower.heal_targets().size() == 2, "both damaged walls are in range")
+	_check(tower.heal_target_count() == 1, "a level 1 Heal Tower heals one wall per pulse")
+	var near_before := near.health.current
+	var far_before := far.health.current
+	tower.server_tick(tower.current_heal_interval())
+	_near(near.health.current, near_before + tower.current_heal_amount(), "the nearest damaged wall is healed")
+	_near(far.health.current, far_before, "the other (even if more damaged) waits")
+	near.health.current = near.max_health
+	_check(tower.heal_pulse_targets() == [far], "once the nearest is full the next damaged wall is healed")
+	_free([tower, near, far])
+
+
+## heal_extra_target_levels (heal_tower.tres): 2 walls from Lv 10, 3 from Lv 18.
+func _test_extra_targets_unlock_by_level() -> void:
+	var def := ConstructionManager.HEAL_TOWER_DEF
+	_check(def.heal_extra_target_levels == PackedInt32Array([10, 18]),
+		"heal_tower.tres unlocks extra targets at levels 10 and 18")
+	_check(def.heal_target_count_for_level(9) == 1, "1 target below level 10")
+	_check(def.heal_target_count_for_level(10) == 2, "2 targets from level 10")
+	_check(def.heal_target_count_for_level(18) == 3, "3 targets from level 18")
+	_check(def.next_heal_target_level(1) == 10 and def.next_heal_target_level(10) == 18
+		and def.next_heal_target_level(18) == -1, "next unlock level is reported for the UI")
+	var tower := _heal_tower("HealMulti", OWNER_PEER_ID, Vector2.ZERO)
+	var walls: Array[Building] = []
+	for i in 3:
+		var wall := _wall("WallMulti%d" % i, OWNER_PEER_ID, Vector2(0, 50 + 50 * i))
+		wall.apply_damage(100.0)
+		walls.append(wall)
+	tower.level = 10
+	var befores := walls.map(func(w: Building) -> float: return w.health.current)
+	tower.server_tick(tower.current_heal_interval())
+	var healed := 0
+	for i in 3:
+		if walls[i].health.current > befores[i] + 0.5:
+			healed += 1
+	_check(healed == 2, "a level 10 Heal Tower heals two walls per pulse (healed %d)" % healed)
+	_check(walls[2].health.current <= befores[2] + 0.01, "the farthest of the three waits")
+	_check(HealTargetsText.radius_and_targets(tower).ends_with("2 targets"), "the panels show the target count")
+	_check(HealTargetsText.tooltip(tower).contains("3 from Lv 18"), "the tooltip names the next unlock")
+	_free([tower] + walls)
+
+
+## The heal radius circle shows while the Heal Tower is selected, never on other structures.
+func _test_heal_radius_ring() -> void:
+	var tower := _heal_tower("HealRing", OWNER_PEER_ID, Vector2.ZERO)
+	var wall := _wall("WallRing", OWNER_PEER_ID, Vector2(300, 0))
+	_check(not tower.is_heal_range_visible(), "no radius circle while not selected")
+	tower.set_selection_selected(true)
+	_check(tower.is_heal_range_visible(), "selecting the Heal Tower shows its heal radius")
+	var ring := tower.get_node_or_null("HealRangeRing") as RangeRing
+	_check(ring != null and is_equal_approx(ring.radius, tower.def.heal_radius), "the circle has the heal_radius")
+	tower.set_selection_selected(false)
+	_check(not tower.is_heal_range_visible(), "deselecting hides the circle")
+	wall.set_selection_selected(true)
+	_check(not wall.is_heal_range_visible(), "a Wall never shows a heal radius")
+	## Placement preview: the ghost draws the same radius.
+	var ghost := BuildGhost.new()
+	add_child(ghost)
+	ghost.set_effect_radius(tower.def.heal_radius)
+	_check(is_equal_approx(ghost.effect_radius, tower.def.heal_radius), "the build ghost carries the heal radius")
+	ghost.free()
+	_free([tower, wall])
+
+
+## Right-click focus: the chosen Wall is healed first while damaged, even if another is nearer.
+func _test_heal_focus() -> void:
+	var tower := _heal_tower("HealFocus", OWNER_PEER_ID, Vector2.ZERO)
+	var near := _wall("WallFocusNear", OWNER_PEER_ID, Vector2(50, 0))
+	var chosen := _wall("WallFocusChosen", OWNER_PEER_ID, Vector2(-180, 0))
+	var foreign := _wall("WallFocusForeign", OTHER_PEER_ID, Vector2(0, 60))
+	var outside := _wall("WallFocusOutside", OWNER_PEER_ID, Vector2(tower.def.heal_radius + 50.0, 0))
+	near.apply_damage(60.0)
+	chosen.apply_damage(60.0)
+	_check(tower.heal_pulse_targets() == [near], "without a focus the nearest damaged wall is healed")
+	_check(tower.set_heal_focus(chosen), "an own wall in range can be the focus")
+	_check(tower.heal_focus() == chosen and tower.heal_focus_name == str(chosen.name), "the focus is stored by name (replicated)")
+	_check(tower.heal_pulse_targets() == [chosen], "the focus is healed first, even if another wall is nearer")
+	var before := chosen.health.current
+	tower.server_tick(tower.current_heal_interval())
+	_check(chosen.health.current > before, "the pulse heals the focus")
+	chosen.health.current = chosen.max_health
+	_check(tower.heal_pulse_targets() == [near], "a full focus lets the tower heal the nearest damaged wall")
+	_check(tower.heal_focus() == chosen, "the focus is kept while it is full")
+	chosen.apply_damage(40.0)
+	_check(tower.heal_pulse_targets() == [chosen], "once damaged again the focus has priority again")
+	_check(not tower.set_heal_focus(foreign), "another player's wall cannot be the focus")
+	var combat := _building(TOWER_SCENE, "FocusCombat", OWNER_PEER_ID, Vector2(0, -120))
+	combat.apply_damage(80.0)
+	_check(tower.set_heal_focus(combat) and tower.heal_pulse_targets() == [combat],
+		"any own structure (here a combat Tower) can be the focus")
+	_check(not tower.set_heal_focus(tower), "a Heal Tower cannot focus itself")
+	tower.set_heal_focus(chosen)
+	_check(not tower.set_heal_focus(outside), "a wall outside heal_radius cannot be the focus")
+	_check(not tower.set_heal_focus(near) or tower.heal_focus() == near, "a valid new focus replaces the old one")
+	_check(tower.set_heal_focus(null) and tower.heal_focus() == null, "null resets to the nearest damaged wall")
+	_free([tower, near, chosen, foreign, outside, combat])
+
+
+## Host path: only the owner (an active Runner) can focus its own Heal Tower.
+func _test_heal_focus_host_validation() -> void:
+	GameManager.prepare_game_test() ## peer 1 = active Runner
+	var manager := get_tree().get_first_node_in_group("construction_manager") as ConstructionManager
+	var root := get_node("%BuildingsRoot")
+	var tower := _heal_tower("HealHost", OWNER_PEER_ID, Vector2.ZERO)
+	var wall := _wall("WallHost", OWNER_PEER_ID, Vector2(80, 0))
+	var other_tower := _heal_tower("HealHostOther", OTHER_PEER_ID, Vector2(0, 300))
+	for node in [tower, wall, other_tower]:
+		node.reparent(root)
+	manager.request_heal_focus(str(tower.name), str(wall.name))
+	_check(tower.heal_focus() == wall, "the owner sets the focus through the host")
+	manager.request_heal_focus(str(other_tower.name), str(wall.name))
+	_check(other_tower.heal_focus_name.is_empty(), "nobody can focus another player's Heal Tower")
+	manager.request_heal_focus(str(tower.name), "")
+	_check(tower.heal_focus() == null, "an empty wall name resets the focus")
+	_free([tower, wall, other_tower])
 
 
 func _level_to(building: Building, target_level: int) -> void:

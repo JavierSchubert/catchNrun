@@ -34,6 +34,9 @@ properties/6/replication_mode = 1
 properties/7/path = NodePath(".:heal_picks")
 properties/7/spawn = true
 properties/7/replication_mode = 1
+properties/8/path = NodePath(".:heal_focus_name")
+properties/8/spawn = true
+properties/8/replication_mode = 1
 
 [sub_resource type="StyleBoxFlat" id="shield_fill"]
 bg_color = Color(0.35, 0.72, 1, 1)

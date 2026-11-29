@@ -126,6 +126,9 @@ enum HealPath { AMOUNT, FREQUENCY }
 @export var heal_interval := 1.0 ## Seconds between pulses at zero FREQUENCY picks.
 @export var heal_amount_per_pick := 0.20
 @export var heal_frequency_per_pick := 0.20
+## Walls healed per pulse: 1, plus one more from each level listed here (ascending), like the
+## Wall shield unlock. The pulse picks the most damaged walls first (Building.heal_pulse_targets).
+@export var heal_extra_target_levels: PackedInt32Array
 @export_group("")
 
 
@@ -183,6 +186,23 @@ func shield_for_level(level: int) -> float:
 	if clamped < shield_unlock_level:
 		return 0.0
 	return shield_base * pow(shield_growth, clamped - shield_unlock_level)
+
+
+## Heal Tower: walls healed per pulse at `level` (1 + every unlock level reached).
+func heal_target_count_for_level(level: int) -> int:
+	var count := 1
+	for unlock in heal_extra_target_levels:
+		if level >= unlock:
+			count += 1
+	return count
+
+
+## Heal Tower: the next level that adds a heal target above `level`, or -1 if none.
+func next_heal_target_level(level: int) -> int:
+	for unlock in heal_extra_target_levels:
+		if unlock > level:
+			return unlock
+	return -1
 
 
 ## Heal Tower HP per pulse after `amount_picks` HealPath.AMOUNT picks.

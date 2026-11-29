@@ -19,3 +19,4 @@ base_build_seconds = 6.0
 build_time_growth = 1.08
 heal_radius = 220.0
 heal_amount = 6.0
+heal_extra_target_levels = PackedInt32Array(10, 18)

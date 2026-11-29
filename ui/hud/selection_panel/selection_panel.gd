@@ -272,10 +272,10 @@ func _bind_building_stat_values(building: Building) -> void:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
 			var interval := building.current_heal_interval()
-			_set_stat_row(1, StatBlock.Stat.HEALTH_REGENERATION, "%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()), "Wall heal per pulse")
+			_set_stat_row(1, StatBlock.Stat.HEALTH_REGENERATION, "%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()), "Heal per pulse (each target)")
 			_set_stat_row(2, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level")
 			_set_stat_row(3, StatBlock.Stat.ATTACK_SPEED, _heal_interval_text(interval), "Heal interval (pulses per second)")
-			_set_stat_row(5, StatBlock.Stat.ATTACK_RANGE, StatIcons.short_number(building.def.heal_radius), "Heal radius")
+			_set_stat_row(5, StatBlock.Stat.ATTACK_RANGE, HealTargetsText.radius_and_targets(building), HealTargetsText.tooltip(building))
 
 
 ## "0.83s (1.2/s)": seconds between Heal Tower pulses and pulses per second.

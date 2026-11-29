@@ -126,15 +126,18 @@ Walls delay access while Towers apply pressure to the Hunter.
 
 ### 5.1. Heal Tower
 
-The Heal Tower (`BuildingDef.Kind.HEAL_TOWER`, WP-24) is a 2×2 support structure that keeps the owner's Walls standing. Def: `balance/buildings/heal_tower.tres`; scene: `src/buildings/heal_tower.tscn` (an instance of `building.tscn`, like `tower.tscn`). Build key `[H]`, 4th slot of the build grid.
+The Heal Tower (`BuildingDef.Kind.HEAL_TOWER`, WP-24) is a 2×2 support structure that keeps the owner's structures standing — Walls, Towers, Crystal Mines and other Heal Towers (never itself), the same set a Runner can repair. Def: `balance/buildings/heal_tower.tres`; scene: `src/buildings/heal_tower.tscn` (an instance of `building.tscn`, like `tower.tscn`). Build key `[H]`, 4th slot of the build grid.
 
 Heal Towers:
 
 - Have health and can be attacked and destroyed by the Hunter (no shield).
-- Heal in **pulses**: every `heal_interval` seconds (host only), each **own, finished, damaged Wall** whose center lies within `heal_radius` px gets `heal_amount` HP.
-- Heal through `Building.repair()` — HP only, never the shield; Walls still under their first construction are skipped (upgrading Walls are healed). Ownership is the same `owner_peer_id` match `RepairSkill.can_repair` uses.
-- Show one `FloatingNumber.Kind.REGEN` popup per healed Wall per pulse (when ≥ 1 HP was restored).
-- Stack: several Heal Towers in range of one Wall all heal it.
+- Heal in **pulses**: every `heal_interval` seconds (host only), **one** own, finished, damaged structure whose center lies within `heal_radius` px gets `heal_amount` HP — by default the **nearest** damaged one (`Building.heal_pulse_targets`). A Runner repairing the same structure adds its own repair on top (both heal at once).
+- Can be given a **heal focus**: with the Heal Tower selected, **right-click an own structure in its radius** — it is healed first whenever it is damaged (a full focus is kept; the tower heals the nearest damaged structure meanwhile). Right-click the ground to reset. Works for every selected Heal Tower that has the target in range; a tower cannot focus itself. Host-validated (`ConstructionManager.request_heal_focus`: own tower, own structure, in range); `Building.heal_focus_name` is replicated, and the selected tower draws a dashed line + ring to its focus (`RangeRing`). A green click marker confirms the click.
+- Heal **more structures per pulse from set levels**: `heal_extra_target_levels` in `heal_tower.tres` (default `10, 18`) adds one target per unlock level reached — 1 target at Lv 1–9, 2 from Lv 10, 3 from Lv 18 (`BuildingDef.heal_target_count_for_level`), like the Wall shield unlock. The extra targets follow the same order (focus first, then the nearest damaged structures).
+- Show their **heal radius**: a green circle of `heal_radius` around the tower while it is selected (`RangeRing`, `Building._refresh_heal_range_ring`) and around the build ghost while one is being placed (`BuildGhost.set_effect_radius`).
+- Heal through `Building.repair()` — HP only, never the shield; structures still under their first construction are skipped (upgrading ones are healed). Ownership is the same `owner_peer_id` match `RepairSkill.can_repair` uses.
+- Show one `FloatingNumber.Kind.REGEN` popup per healed structure per pulse (when ≥ 1 HP was restored).
+- Stack: several Heal Towers in range of one structure all heal it (each picks its own target); Heal Towers heal each other, never themselves.
 - Do not heal while under their own first construction; keep pulsing (with their current picks) while upgrading.
 - Upgrade **only through a stat pick**, like Towers: every level-up requires exactly one `BuildingDef.HealPath` pick — `[1] Amount` (`AMOUNT`) or `[2] Frequency` (`FREQUENCY`). There is no plain Upgrade button and no `H` upgrade. The level-up itself raises HP, cost and build time as before; the heal numbers change **only** through the picks.
 
@@ -156,11 +159,12 @@ BuildingPanel [1] / [2] (or the pick button) -> ConstructionManager.request_upgr
 Building.server_tick (host only)
 -> _tick_active -> _tick_heal(delta): _heal_pulse_timer += delta
 -> every current_heal_interval(): _heal_pulse(current_heal_amount())
--> heal_targets(): own Walls, finished, damaged, within heal_radius
--> wall.repair(amount) -> FloatingNumber.Kind.REGEN popup per wall (>= 1 HP)
+-> heal_targets(): own structures (not itself), finished, damaged, within heal_radius
+-> heal_pulse_targets(): focus first (if damaged), then the nearest — heal_target_count() of them
+-> structure.repair(amount) -> FloatingNumber.Kind.REGEN popup per structure (>= 1 HP)
 ```
 
-Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at Lv 1, ×1.8 per level, max Lv 20, HP 300 ×1.15, `heal_radius` 220 px, `heal_amount` 6 HP per pulse, `heal_interval` 1.0 s (= the old 6 HP/s at Lv 1), `heal_amount_per_pick` 0.2, `heal_frequency_per_pick` 0.2. The SelectionPanel and the BuildingPanel stat rows show HP per pulse, the interval with pulses per second, and the radius. Headless test: `tests/construction/heal_tower_test.tscn` (`scripts/test/heal_tower_test.ps1`).
+Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at Lv 1, ×1.8 per level, max Lv 20, HP 300 ×1.15, `heal_radius` 220 px, `heal_amount` 6 HP per pulse, `heal_interval` 1.0 s (= the old 6 HP/s at Lv 1), `heal_amount_per_pick` 0.2, `heal_frequency_per_pick` 0.2. The SelectionPanel and the BuildingPanel stat rows show HP per pulse, the interval with pulses per second, and the radius with the target count (`220 · 1 target`, tooltip names the next unlock level; `HealTargetsText`). Headless test: `tests/construction/heal_tower_test.tscn` (`scripts/test/heal_tower_test.ps1`).
 
 ## 6. Structure Health and Destruction
 

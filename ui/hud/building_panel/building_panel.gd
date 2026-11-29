@@ -259,6 +259,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _handle_build_hotkey(event as InputEventKey):
 			return
 	if not is_armed():
+		_handle_heal_focus_click(event)
 		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
@@ -281,6 +282,56 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	_try_place()
 	get_viewport().set_input_as_handled()
+
+
+## RMB while own Heal Tower(s) are selected: an own structure under the cursor (Wall, Tower,
+## Mine, other Heal Tower) becomes their heal focus (each tower that has it in range); RMB on
+## the ground resets them to the nearest damaged structure. RMB on a selected Heal Tower itself
+## does nothing. RMB is otherwise unused while a structure is selected.
+func _handle_heal_focus_click(event: InputEvent) -> void:
+	if not event is InputEventMouseButton:
+		return
+	var click := event as InputEventMouseButton
+	if not click.pressed or click.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
+		return
+	var towers: Array[Building] = []
+	for building in _managed_buildings():
+		if building.is_heal_tower():
+			towers.append(building)
+	var manager := _construction_manager()
+	if towers.is_empty() or manager == null:
+		return
+	var target := heal_focus_structure_at(_world_mouse_position(), towers[0].owner_peer_id)
+	var focused := false
+	for tower in towers:
+		if target == null:
+			manager.request_heal_focus(str(tower.name), "")
+		elif tower.can_heal_focus(target):
+			manager.request_heal_focus(str(tower.name), str(target.name))
+			focused = true
+	if focused:
+		MoveClickMarker.spawn_on(target, MoveClickMarker.REPAIR_COLOR)
+	get_viewport().set_input_as_handled()
+
+
+## The owner's structure under `world_pos` (selection hit radius, nearest wins), or null.
+func heal_focus_structure_at(world_pos: Vector2, owner_id: int) -> Building:
+	var best: Building = null
+	var best_distance := INF
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var structure := node as Building
+		if structure == null or structure.def == null:
+			continue
+		if structure.owner_peer_id != owner_id or structure.is_queued_for_deletion():
+			continue
+		var hit_radius := maxf(structure.selection_hit_radius(), 24.0)
+		var distance := world_pos.distance_to(structure.global_position)
+		if distance <= hit_radius and distance < best_distance:
+			best_distance = distance
+			best = structure
+	return best
 
 
 func _handle_build_hotkey(key: InputEventKey) -> bool:
@@ -527,6 +578,8 @@ func _update_ghost() -> void:
 	var valid := manager.can_place_preview(_armed_key, anchor)
 	_ghost.visible = true
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
+	## Heal Tower: preview the heal radius while placing it.
+	_ghost.set_effect_radius(def.heal_radius if def.kind == BuildingDef.Kind.HEAL_TOWER else 0.0)
 
 
 func _try_place() -> void:
@@ -663,7 +716,7 @@ func _bind_building_stat_rows(building: Building) -> void:
 			_stat_secondary.bind_text(
 				StatIcons.icon(StatBlock.Stat.HEALTH_REGENERATION),
 				"%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()),
-				"Wall heal per pulse",
+				"Heal per pulse (each target)",
 			)
 			_stat_tertiary.bind_text(
 				StatIcons.icon(StatBlock.Stat.ATTACK_SPEED),
@@ -672,8 +725,8 @@ func _bind_building_stat_rows(building: Building) -> void:
 			)
 			_stat_quaternary.bind_text(
 				StatIcons.icon(StatBlock.Stat.ATTACK_RANGE),
-				StatIcons.short_number(def.heal_radius),
-				"Heal radius",
+				HealTargetsText.radius_and_targets(building),
+				HealTargetsText.tooltip(building),
 			)
 		_:
 			_stat_secondary.visible = false

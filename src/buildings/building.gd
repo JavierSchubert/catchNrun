@@ -43,6 +43,9 @@ var tower_picks := PackedInt32Array([0, 0, 0, 0])
 ## Heal Tower: one counter per BuildingDef.HealPath, replicated like tower_picks. The heal
 ## amount / interval are derived from these (BuildingDef.heal_*_for_picks), never the level.
 var heal_picks := PackedInt32Array([0, 0])
+## Heal Tower: node name of the Wall the owner right-clicked as heal focus ("" = none).
+## Host-set (ConstructionManager.request_heal_focus), replicated so every peer draws it.
+var heal_focus_name := ""
 
 var _build_seconds := 0.0
 var _build_elapsed := 0.0
@@ -56,6 +59,8 @@ var _pending_pick := -1
 var _selection_circle: SelectionCircle
 var _selection_hovered := false
 var _selection_selected := false
+## Heal Tower: heal_radius circle, visible while the structure is selected.
+var _heal_range_ring: RangeRing = null
 var _attack_flash_remaining := 0.0
 ## Heal Tower, host-only: seconds accumulated towards the next heal pulse.
 var _heal_pulse_timer := 0.0
@@ -212,6 +217,25 @@ func refresh_selection_visual() -> void:
 	_selection_circle.configure(selection_circle_radius(), color)
 	_selection_circle.set_hover(_selection_hovered and not _selection_selected)
 	_selection_circle.set_selected(_selection_selected)
+	_refresh_heal_range_ring()
+
+
+func _refresh_heal_range_ring() -> void:
+	var show_ring := _selection_selected and is_heal_tower() and def.heal_radius > 0.0
+	if _heal_range_ring == null:
+		if not show_ring:
+			return
+		_heal_range_ring = RangeRing.new()
+		_heal_range_ring.name = "HealRangeRing"
+		_heal_range_ring.source = self
+		add_child(_heal_range_ring)
+	_heal_range_ring.radius = def.heal_radius if def != null else 0.0
+	_heal_range_ring.visible = show_ring
+
+
+## Whether the heal radius circle is showing (tests / tooling).
+func is_heal_range_visible() -> bool:
+	return _heal_range_ring != null and _heal_range_ring.visible
 
 
 func flash_attack_target_circle(duration := 0.35) -> void:
@@ -520,30 +544,86 @@ func _tick_heal(delta: float) -> void:
 
 
 func _heal_pulse(amount: float) -> void:
-	for wall in heal_targets():
-		var healed := wall.repair(amount)
+	for structure in heal_pulse_targets():
+		var healed := structure.repair(amount)
 		if healed >= 1.0:
-			_spawn_floating_number_on(wall, healed, FloatingNumber.Kind.REGEN)
+			_spawn_floating_number_on(structure, healed, FloatingNumber.Kind.REGEN)
 
 
-## Walls this Heal Tower would heal right now. Empty for every other kind.
+## Structures healed per pulse at the current level (BuildingDef.heal_extra_target_levels).
+func heal_target_count() -> int:
+	if def == null or def.kind != BuildingDef.Kind.HEAL_TOWER:
+		return 0
+	return def.heal_target_count_for_level(level)
+
+
+## The structures the next pulse heals (heal_target_count() of them): the owner's heal focus
+## first while it is damaged, then the nearest damaged own structures in range.
+func heal_pulse_targets() -> Array[Building]:
+	var candidates := heal_targets()
+	var focus := heal_focus()
+	candidates.sort_custom(func(a: Building, b: Building) -> bool:
+		if (a == focus) != (b == focus):
+			return a == focus
+		return global_position.distance_squared_to(a.global_position) 			< global_position.distance_squared_to(b.global_position)
+	)
+	return candidates.slice(0, heal_target_count())
+
+
+## The structure set as heal focus, or null (none set / destroyed / no longer valid).
+func heal_focus() -> Building:
+	if heal_focus_name.is_empty() or not is_inside_tree() or get_parent() == null:
+		return null
+	var structure := get_parent().get_node_or_null(NodePath(heal_focus_name)) as Building
+	if structure == null or structure.is_queued_for_deletion() or not can_heal_focus(structure):
+		return null
+	return structure
+
+
+## Whether `structure` may be this Heal Tower's focus: any own structure (Wall, Tower,
+## Crystal Mine, another Heal Tower — never itself) within heal_radius. It may be full right
+## now — the focus is kept and takes priority again once it is damaged.
+func can_heal_focus(structure: Building) -> bool:
+	if not is_heal_tower() or structure == null or not is_instance_valid(structure) or structure == self:
+		return false
+	if structure.def == null or structure.owner_peer_id != owner_peer_id:
+		return false
+	return global_position.distance_to(structure.global_position) <= def.heal_radius
+
+
+## Host-only. `structure` = null clears the focus (back to the nearest damaged structure).
+func set_heal_focus(structure: Building) -> bool:
+	if not is_heal_tower():
+		return false
+	if structure == null:
+		heal_focus_name = ""
+		return true
+	if not can_heal_focus(structure):
+		return false
+	heal_focus_name = str(structure.name)
+	return true
+
+
+## Every own structure this Heal Tower could heal right now — Walls, Towers, Crystal Mines and
+## other Heal Towers (never itself): damaged, finished, in range. The pulse only takes
+## heal_pulse_targets() of them. Empty for every other kind.
 func heal_targets() -> Array[Building]:
 	var result: Array[Building] = []
 	if def == null or def.kind != BuildingDef.Kind.HEAL_TOWER or not is_inside_tree():
 		return result
 	for node in get_tree().get_nodes_in_group("buildings"):
-		var wall := node as Building
-		if wall == null or wall == self or wall.def == null:
+		var structure := node as Building
+		if structure == null or structure == self or structure.def == null:
 			continue
-		if wall.def.kind != BuildingDef.Kind.WALL or wall.owner_peer_id != owner_peer_id:
+		if structure.owner_peer_id != owner_peer_id:
 			continue
-		if wall.state == State.UNDER_CONSTRUCTION or not wall.is_damaged():
+		if structure.state == State.UNDER_CONSTRUCTION or not structure.is_damaged():
 			continue
-		if wall.is_queued_for_deletion():
+		if structure.is_queued_for_deletion():
 			continue
-		if global_position.distance_to(wall.global_position) > def.heal_radius:
+		if global_position.distance_to(structure.global_position) > def.heal_radius:
 			continue
-		result.append(wall)
+		result.append(structure)
 	return result
 
 

@@ -254,6 +254,40 @@ func _server_upgrade(peer_id: int, building_name: String, pick := -1) -> void:
 	GameLog.info("CONSTRUCTION", "peer %d upgraded %s to level %d" % [peer_id, building_name, next_level])
 
 
+## Heal Tower focus (RMB on an own Wall while the Heal Tower is selected). `wall_name` ""
+## clears it: the tower goes back to healing the nearest damaged Wall.
+func request_heal_focus(tower_name: String, wall_name: String) -> void:
+	if _is_net_server():
+		_server_heal_focus(_local_peer_id(), tower_name, wall_name)
+	else:
+		_rpc_request_heal_focus.rpc_id(1, tower_name, wall_name)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_heal_focus(tower_name: String, wall_name: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_heal_focus(GameManager.sender_id(multiplayer), tower_name, wall_name)
+
+
+## Host. Own Heal Tower only; the wall must be an own Wall in its heal radius.
+func _server_heal_focus(peer_id: int, tower_name: String, wall_name: String) -> void:
+	if not multiplayer.is_server() or not _can_build(peer_id):
+		return
+	var tower := buildings_root.get_node_or_null(tower_name) as Building
+	if tower == null or tower.owner_peer_id != peer_id or not tower.is_heal_tower():
+		return
+	var wall: Building = null
+	if not wall_name.is_empty():
+		wall = buildings_root.get_node_or_null(wall_name) as Building
+		if wall == null:
+			return
+	if tower.set_heal_focus(wall):
+		GameLog.info("CONSTRUCTION", "peer %d set heal focus of %s to %s" % [
+			peer_id, tower_name, wall_name if not wall_name.is_empty() else "(nearest)"
+		])
+
+
 func request_destroy(building_name: String) -> void:
 	if _is_net_server():
 		_server_destroy(_local_peer_id(), building_name)
