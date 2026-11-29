@@ -122,28 +122,45 @@ func _test_building_icons() -> void:
 			_check(icon.get_width() == BuildingIcons.SIZE, "%s icon has the expected width" % key)
 	_check(
 		BuildingIcons.texture_for_level("tower", 5, 20)
-			== load("res://assets/sprites/buildings/crystal_assets_128/tower_blue_01.png"),
+			== load("res://assets/sprites/buildings/tower_128/tower_blue_01.png"),
 		"tower uses its first art through level 5"
 	)
 	_check(
 		BuildingIcons.texture_for_level("tower", 6, 20)
-			== load("res://assets/sprites/buildings/crystal_assets_128/tower_blue_02.png"),
+			== load("res://assets/sprites/buildings/tower_128/tower_blue_02.png"),
 		"tower switches to its second art at level 6"
 	)
 	_check(
 		BuildingIcons.texture_for_level("tower", 10, 20)
-			== load("res://assets/sprites/buildings/crystal_assets_128/tower_blue_02.png"),
+			== load("res://assets/sprites/buildings/tower_128/tower_blue_02.png"),
 		"tower level 10 uses the second art"
 	)
 	_check(
 		BuildingIcons.texture_for_level("tower", 20, 20)
-			== load("res://assets/sprites/buildings/crystal_assets_128/tower_blue_04.png"),
+			== load("res://assets/sprites/buildings/tower_128/tower_blue_04.png"),
 		"tower uses its fourth art at max level"
 	)
 	_check(
 		BuildingIcons.texture_for_level("crystal_mine", 9, 11)
-			== load("res://assets/sprites/buildings/crystal_assets_128/mine_blue_03.png"),
+			== load("res://assets/sprites/buildings/crystal_mine_128/mine_blue_03.png"),
 		"mine uses its third art from level 9"
+	)
+	var wall := _def("wall")
+	if wall == null:
+		return
+	var wall_stage_levels := [1, 4, 6, 9, 11, 14, 16, 19]
+	for stage_index in wall_stage_levels.size():
+		var stage := stage_index + 1
+		var expected_path := "res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_%02d.png" % stage
+		_check(
+			BuildingIcons.texture_for_level("wall", wall_stage_levels[stage_index], wall.max_level)
+				== load(expected_path),
+			"wall uses crystal art stage %d at level %d" % [stage, wall_stage_levels[stage_index]]
+		)
+	_check(
+		BuildingIcons.texture_for_level("wall", wall.max_level, wall.max_level)
+			== load("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_08.png"),
+		"wall uses its eighth art at max level"
 	)
 
 

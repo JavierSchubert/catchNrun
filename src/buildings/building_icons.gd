@@ -7,29 +7,33 @@ const CRYSTAL_CURRENCY_PATH := "res://assets/sprites/buildings/crystal_assets_12
 
 const BUILDING_TEXTURES := {
 	"wall": [
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_01.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_02.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_03.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/wall_blue_04.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_01.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_02.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_03.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_04.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_05.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_06.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_07.png"),
+		preload("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_08.png"),
 	],
 	"tower": [
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_01.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_02.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_03.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_blue_04.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_01.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_02.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_03.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_blue_04.png"),
 	],
 	"crystal_mine": [
-		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_01.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_02.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/mine_blue_03.png"),
+		preload("res://assets/sprites/buildings/crystal_mine_128/mine_blue_01.png"),
+		preload("res://assets/sprites/buildings/crystal_mine_128/mine_blue_02.png"),
+		preload("res://assets/sprites/buildings/crystal_mine_128/mine_blue_03.png"),
 	],
 	## Placeholder until the AI art from WP-21 B lands: the gold tower set reads as "support"
 	## next to the blue combat tower.
 	"heal_tower": [
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_01.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_02.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_03.png"),
-		preload("res://assets/sprites/buildings/crystal_assets_128/tower_gold_04.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_01.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_02.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_03.png"),
+		preload("res://assets/sprites/buildings/tower_128/tower_gold_04.png"),
 	],
 }
 
@@ -69,8 +73,12 @@ static func texture_for_level(building_key: String, level: int, max_level: int) 
 	var textures: Array = BUILDING_TEXTURES.get(building_key, [])
 	if textures.is_empty():
 		return _fallback_icon()
-	var levels_per_texture := maxi(ceili(float(maxi(max_level, 1)) / textures.size()), 1)
-	var texture_index := mini((maxi(level, 1) - 1) / levels_per_texture, textures.size() - 1)
+	var level_count := maxi(max_level, 1)
+	var current_level := clampi(level, 1, level_count)
+	var texture_index := mini(
+		((current_level - 1) * textures.size()) / level_count,
+		textures.size() - 1,
+	)
 	return textures[texture_index]
 
 

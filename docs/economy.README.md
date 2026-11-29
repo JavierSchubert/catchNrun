@@ -145,7 +145,7 @@ Not implemented yet.
 
 ## 4. Hunter Shop and Spending
 
-A neutral **Item Shop** sits at map center (`ItemShop`, art `shop_128.png`). Hunters and Runners open it with RMB in range. v1 sells **Hunter-only** stat upgrades for Crystals; Runners can open the UI but see an empty buy list.
+A neutral **Item Shop** sits at map center (`ItemShop`, art `assets/sprites/buildings/shop_128/shop_128.png`). Hunters and Runners open it with RMB in range. v1 sells **Hunter-only** stat upgrades for Crystals; Runners can open the UI but see an empty buy list.
 
 Purchases apply `StatModifier`s via `ShopCatalog` (`src/shop/shop_catalog.gd`). Bought items appear in an inventory grid and can be sold back.
 
