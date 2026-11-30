@@ -29,14 +29,14 @@ func _process(_delta: float) -> void:
 		_display_signature = ""
 		return
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var ready := hunter.seek_is_ready()
+	var seek_ready := hunter.seek_is_ready()
 	var active_left := hunter.seek_active_left()
 	var cd := hunter.seek_cooldown_left()
-	var signature := "%s:%.0f:%.0f" % [str(ready), ceilf(active_left), ceilf(cd)]
+	var signature := "%s:%.0f:%.0f" % [str(seek_ready), ceilf(active_left), ceilf(cd)]
 	if signature == _display_signature:
 		return
 	_display_signature = signature
-	_button.disabled = not ready
+	_button.disabled = not seek_ready
 	_button.icon = SkillIcons.icon_for(SeekSkill.DEF.id)
 	if active_left > 0.0:
 		_button.text = "Seek\n%.0fs" % ceilf(active_left)

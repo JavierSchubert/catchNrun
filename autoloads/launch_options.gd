@@ -63,5 +63,9 @@ static func _parse(args: PackedStringArray) -> Dictionary:
 	var result := {}
 	for arg in args:
 		var parts := arg.trim_prefix("--").split("=", true, 1)
-		result[parts[0]] = parts[1] if parts.size() > 1 else true
+		## "--flag=value" -> String value, bare "--flag" -> true (mixed types on purpose).
+		if parts.size() > 1:
+			result[parts[0]] = parts[1]
+		else:
+			result[parts[0]] = true
 	return result

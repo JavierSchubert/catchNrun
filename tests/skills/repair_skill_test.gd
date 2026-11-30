@@ -103,7 +103,11 @@ func _test_shield_unlocks_at_its_level() -> void:
 	_near(wall.max_shield, def.shield_base, "the shield appears at shield_base on the unlock level")
 	_near(wall.shield.current, wall.max_shield, "a freshly unlocked shield starts full")
 	_near(wall.sync_current_shield, wall.shield.current, "the shield shadow is replicated state")
-	_check(wall.shield_bar.visible, "an unlocked shield shows its bar")
+	## Same rule as the HP bar (Building._on_shield_changed): hidden while full, shown once hit.
+	_check(not wall.shield_bar.visible, "a full unlocked shield hides its bar")
+	wall.apply_damage(10.0)
+	_check(wall.shield_bar.visible, "a damaged shield shows its bar")
+	wall.shield.current = wall.max_shield
 	_level_to(wall, def.shield_unlock_level + 1)
 	_near(
 		wall.max_shield,
@@ -279,8 +283,20 @@ func _test_other_commands_cancel_repair() -> void:
 	runner._request_move(Vector2(300.0, 0.0))
 	_check(not runner.is_repairing(), "a move order cancels the repair")
 	runner._server_begin_repair(wall)
+	## Chained commands never interrupt the running action (controls.README.md shift chain):
+	## a Shift waypoint waits until the structure is full, then the Runner walks on.
 	runner._server_chain_append(Vector2(300.0, 0.0))
-	_check(not runner.is_repairing(), "a chain waypoint cancels the repair")
+	_check(runner.is_repairing(), "a chain waypoint does not cancel the repair")
+	_check(runner.queued_command_count() == 1, "the chain waypoint waits behind the repair")
+	runner._server_tick_queue(1.0 / 60.0)
+	_check(runner.queued_command_count() == 1, "the queue does not advance while repairing")
+	wall.health.current = wall.max_health
+	runner.server_repair_tick(1.0 / 60.0)
+	_check(not runner.is_repairing(), "the repair ends once the structure is full")
+	runner._server_tick_queue(1.0 / 60.0)
+	_check(runner.movement.has_order(), "then the Runner walks on to the chained waypoint")
+	runner._server_begin_repair(wall)
+	wall.apply_damage(100.0)
 	runner._server_begin_repair(wall)
 	_check(runner.is_repairing(), "the repair restarts for the freed-structure check")
 	## free(), not queue_free(): the structure must be gone before the next tick.
@@ -338,7 +354,7 @@ func _test_repair_reaims_while_out_of_reach() -> void:
 
 
 ## The other checks compare against values read back from the defs; these pin the balance
-## literally so a bad edit to wall_def.tres / repair_def.tres fails loudly.
+## literally so a bad edit to balance/buildings/wall.tres / balance/skills/repair.tres fails loudly.
 func _test_shield_and_repair_numbers_are_pinned() -> void:
 	var def := ConstructionManager.WALL_DEF
 	_check(def.shield_unlock_level == 15, "wall shield unlocks at level 15")

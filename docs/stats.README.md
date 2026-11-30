@@ -106,7 +106,7 @@ All supported stats use the standard stat calculation unless explicitly document
 
 `StatBlock.Stat` is **append-only**: its ordinals are serialized in `.tres` files, so a new stat goes at the end of the enum, never in between.
 
-Towers use the same system: each Tower owns a `StatSheet` seeded from `tower_base_stats` in `tower_def.tres`, and its upgrade picks are ordinary `StatModifier`s (`construction.README.md` §5). Only `RANGED_DAMAGE`, `ATTACK_SPEED`, `ATTACK_RANGE`, and the two crit stats affect a Tower; structure HP is not taken from `max_health` but from `BuildingDef.hp_for_level()`.
+Towers use the same system: each Tower owns a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres`, and its upgrade picks are ordinary `StatModifier`s (`construction.README.md` §5). Only `RANGED_DAMAGE`, `ATTACK_SPEED`, `ATTACK_RANGE`, and the two crit stats affect a Tower; structure HP is not taken from `max_health` but from `BuildingDef.hp_for_level()`.
 
 Units currently read their real reach from `RoleConfig.attack_range` and report `attack_range = 0` through their sheet.
 
@@ -119,9 +119,9 @@ xp_to_next(level) = 100 * 1.35^(level - 1)
 ```
 
 - **Hunter:** gains **1 XP per point of applied melee damage** (units and buildings). Filling the portrait XP ring levels up; overflow XP carries into the next level.
-- **Starting Hunter balance (CP-22 / follow-up):** `22.5` melee damage at `1.25` attacks/sec (`0.8s` interval), down from `25` at `1.333` attacks/sec. This reduces opening sustained damage by about `16%`. For survivability, Hunter regeneration is `3.0` HP/s after **`regen_delay_after_damage = 3.0` seconds** without taking damage (`hunter_config.tres`) — same idea as wall shield recharge, in real seconds (not ticks). Movement is unchanged. The level-1 Tower deals `12` ranged damage at `1` attack/sec; its upgrades grant 10% damage/speed/range increments and smaller flat crit bonuses.
+- **Starting Hunter balance (CP-22 / follow-up):** `22.5` melee damage at `1.25` attacks/sec (`0.8s` interval), down from `25` at `1.333` attacks/sec. This reduces opening sustained damage by about `16%`. For survivability, Hunter regeneration is `3.0` HP/s after **`regen_delay_after_damage = 3.0` seconds** without taking damage (`balance/units/hunter.tres`) — same idea as wall shield recharge, in real seconds (not ticks). Movement is unchanged. The level-1 Tower deals `12` ranged damage at `1` attack/sec; its upgrades grant 10% damage/speed/range increments and smaller flat crit bonuses.
 - **Hunter rewards:** each gained level queues three different stat choices. The host rolls each choice's stat, rarity, and bonus; the Hunter chooses one in the bottom-right HUD panel. Overflow levels remain queued and show one offer at a time.
-- **Reward cards (WP-22):** the three choices are `StatUpgradeCard`s (`ui/hud/widgets/stat_upgrade_card.{tscn,gd}`, 200×260): a large stat icon, the stat name, a big `+X` bonus, the rarity's `(min – max)` range, and an optional footer. Rarity is shown **only** by the border / background colour (Legendary also glows), never as text. The Item Shop buy cards use the same widget with a cost + `Lv N` footer. Bonus text for both comes from one helper, `StatIcons.format_bonus(stat, value, is_percent)` (`format_amount` / `format_range` for the card lines).
+- **Reward cards (WP-22):** the three choices are `StatUpgradeCard`s (`ui/hud/widgets/stat_upgrade_card.{tscn,gd}`, 200×260; the level-up popup uses the card's `compact` mode at 172×146): a large stat icon, the stat name, a big `+X` bonus, the rarity's `(min – max)` range, and an optional footer. Rarity is shown **only** by the border / background colour (Legendary also glows), never as text. The Item Shop buy cards use the same widget with a cost + `Lv N` footer. **Level-up popup placement:** `HunterUpgradePanel` is 548×200 (18 pt title, 14 pt luck hint) — the same height as the Selection Panel — and sits directly right of it in the bottom band (`hud.gd` `_layout_chrome`); the Selection Panel (portrait + level ring, stats, Seek slot) is centred on the screen. Only if the screen is too narrow for both side by side does the popup stack above the band, right-aligned. Bonus text for both comes from one helper, `StatIcons.format_bonus(stat, value, is_percent)` (`format_amount` / `format_range` for the card lines).
 - **Rarity:** Basic (blue), Advanced (green), Rare (violet), and Legendary (gold) scale the base stat ranges by `1.0×`, `1.5×`, `2.25×`, and `3.5×`. Luck shifts the default rarity weights from `60/27/10/3` toward `43/27/20/10` at maximum Luck.
 - **Luck:** starts at `0.10` for Hunters, is displayed in the upgrade prompt, and can itself be upgraded. It affects future offers only.
 - Max-health choices raise current health by the same amount, up to the new maximum. Movement speed, melee damage, and attack speed rewards are percentage modifiers; chance and other numeric rewards are flat additions.
@@ -361,7 +361,7 @@ Defense reduces every hit with **diminishing returns** (`CombatDamage.apply_defe
 damage = raw * K / (K + max(defense, 0))
 ```
 
-`raw` is the attacker's final damage stat after the critical-hit roll. `K` is `defense_constant` in `src/combat/combat_config.tres` (`CombatConfig`); if that resource fails to load, the code falls back to `K = 100`.
+`raw` is the attacker's final damage stat after the critical-hit roll. `K` is `defense_constant` in `balance/rules/combat.tres` (`CombatConfig`); if that resource fails to load, the code falls back to `K = 100`.
 
 | Defense | Damage taken (`K = 100`) | Reduction |
 | ---: | ---: | ---: |

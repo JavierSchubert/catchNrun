@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from godot_resource import resource_values  # noqa: E402
 
 
 def _read(rel: str) -> str:
@@ -20,8 +22,10 @@ def _read(rel: str) -> str:
 def test_xp_progress_curve_grows() -> None:
     src = _read("src/progression/xp_progress.gd")
     assert "class_name XpProgress" in src
-    assert "BASE_XP" in src
-    assert "GROWTH" in src
+    assert "balance/progression/xp_curve.tres" in src
+    curve = resource_values("balance/progression/xp_curve.tres")
+    assert float(curve["base_xp"]) > 0.0
+    assert float(curve["growth"]) > 1.0, "each level needs more XP than the last"
     assert "func xp_to_next" in src
     assert "func fill_ratio" in src
     assert "func apply_gain" in src

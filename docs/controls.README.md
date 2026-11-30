@@ -180,7 +180,11 @@ Hold `Shift` or `Ctrl` and right-click the ground (or the minimap) to queue **gr
 
 Dotted lines and rings use the color of the waypoint they lead into. As the unit reaches a waypoint, that ring and its inbound dotted segment disappear.
 
+**Build sites join the same chain** (Runner, WP-25). The unit has one command queue: a placement click is a build site in that queue (`construction.README.md` §2, walk-to-build). `Shift`/`Ctrl` + placement appends the site after everything already queued, and `Shift`/`Ctrl` + right-click appends a waypoint after a queued site — e.g. build A → waypoint → build B runs in exactly that order. Sites are drawn as **cyan** footprint outlines and disappear when built (or dropped). The dotted path is shown only for a chain: a plain placement shows just the site outline, and the path appears once any `Shift`/`Ctrl` command is added to the queue (it stays until the queue is replaced). A plain placement, plain right-click, attack or repair replaces the whole queue — waypoints and unbuilt sites alike (nothing was paid for them). The unit is never locked by a build order.
+
 While a chain is active, the path has priority over enemies in attack range — the unit keeps walking waypoints and does not stop to auto-attack. Cancel the whole chain with a plain right-click or a plain (non-Shift) `A` + left-click attack-move.
+
+**Chained commands never interrupt the running action.** If the unit is moving to a plain right-click destination, attacking (RMB on an enemy), attack-moving (`A` + click) or repairing, `Shift`/`Ctrl` + right-click (or a Shift placement) is queued *behind* it: a plain move still reaches its destination first (it becomes the head of the chain, so the line runs unit → first click → chained clicks), the attack runs until the target is dead or gone, the attack-move until it arrives, the repair until the structure is full — then the chain continues. `Shift`/`Ctrl` + right-click **on an enemy** (unit or structure) queues an **attack** (red ring); when it is reached it becomes the running attack and the chain continues after the kill. Only a non-chained command interrupts: plain right-click (move / attack / repair), plain `A` + click, or a plain placement — they replace the running action and the whole queue. **Red legs are real attack-moves:** a `Shift`/`Ctrl` + `A` + click waypoint, once it is the active leg, behaves exactly like a plain `A` + click — every enemy in acquisition range on the way is engaged, then the unit carries on to that waypoint and the chain continues. A plain `A` + click that is still running becomes the first red leg when you chain onto it. **Green** legs (`Shift`/`Ctrl` + right-click) never stop for enemies: on a green leg auto-attacks do not pull the unit off the path; only attacks you ordered run. Test: `tests/navigation/chain_attack_test.tscn`.
 
 #### Attack Command
 
@@ -211,7 +215,7 @@ A Runner right-clicking one of their **own** structures that is damaged and past
 ```text
 Right Click Own Damaged Structure (Runner)
     -> Walk into repair reach if necessary
-    -> Restore HP at the skill's value_per_second (src/skills/defs/repair_def.tres)
+    -> Restore HP at the skill's value_per_second (balance/skills/repair.tres)
     -> Stop on its own at full HP
 ```
 
@@ -301,8 +305,8 @@ While an owned structure is selected (`BUILDING_MANAGE`):
 | `1`–`4` | `[1] Damage` `[2] Speed` `[3] Crit` `[4] Range` | Upgrade selected Tower(s) with that stat path — works directly, no `T` first |
 | `1` / `2` | `[1] Amount` `[2] Frequency` | Upgrade selected Heal Tower(s) with that heal pick (+20 % heal per pulse / +20 % pulse rate) — works directly; no plain Upgrade button |
 | `T` / `H` | — | No-op while a Tower / Heal Tower is selected (their levels come from the picks) |
-| `D` | `[D] Destroy` | Swap the footer to the inline **"Are you sure?"** row with `[Y] Yes` / `[N] No` |
-| `Y` / `Enter` | `[Y] Yes` | Confirm: destroy every selected structure |
+| `D` | `[D] Destroy` | Swap the footer to the inline **"Are you sure?"** row with `[D] Yes` / `[N] No` (so `D`, `D` destroys) |
+| `D` / `Enter` (while the question shows) | `[D] Yes` | Confirm: destroy every selected structure. The `D` press that opened the question does not count; `Y` does nothing. |
 | `N` / `Esc` | `[N] No` | Cancel the confirmation |
 
 While "Are you sure?" is showing, every other key is swallowed (no other hotkey fires behind the question). A selection change or a HudMode change cancels it. The Runner `A`+LMB destroy (§1.3) stays instant — it is already a deliberate two-step input.

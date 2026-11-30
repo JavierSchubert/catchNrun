@@ -12,7 +12,7 @@ extends Node2D
 ##   "Damage walls" — hits both walls through Building.apply_damage(), the same entry
 ##   point the Hunter's melee uses.
 ##
-## What to look for (numbers come from wall_def.tres and repair_def.tres):
+## What to look for (numbers come from balance/buildings/wall.tres and balance/skills/repair.tres):
 ##   - The level 1 wall has no shield bar; every hit goes straight to its HP.
 ##   - The level 15 wall shows a blue shield bar above its HP bar. A hit drains the shield
 ##     first and only the overflow reaches HP.

@@ -108,8 +108,10 @@ def test_upgrade_panel_uses_three_cards() -> None:
         block = tscn.split(f'[node name="{name}"')[1].split("[node")[0]
         assert 'instance=ExtResource("3_card")' in block, name
         assert "unique_name_in_owner = true" in block, name
-        assert "custom_minimum_size = Vector2(200, 260)" in block, name
-    assert "custom_minimum_size = Vector2(650, 340)" in tscn
+        ## Compact cards so the popup matches the 200 px selection panel height.
+        assert "custom_minimum_size = Vector2(172, 146)" in block, name
+        assert "compact = true" in block, name
+    assert "custom_minimum_size = Vector2(548, 200)" in tscn
     gd = _read("ui/hud/hunter_upgrade_panel.gd")
     # Selection / RPC behaviour unchanged.
     assert "_choice_buttons[index].pressed.connect(_on_choice_pressed.bind(index))" in gd
@@ -135,10 +137,10 @@ def test_shop_panel_uses_card() -> None:
 
 def test_hud_layout_grown() -> None:
     hud = _read("game/match/hud.gd")
-    assert "const UPGRADE_SIZE := Vector2(650.0, 340.0)" in hud
+    assert "const UPGRADE_SIZE := Vector2(548.0, 200.0)" in hud
     tscn = _read("game/match/hud.tscn")
     block = tscn.split('[node name="HunterUpgradePanel"')[1].split("[node")[0]
-    assert "offset_left = -666.0" in block and "offset_top = -568.0" in block
+    assert "offset_left = 1292.0" in block and "offset_top = -216.0" in block
 
 
 def test_ui_kit_has_card() -> None:

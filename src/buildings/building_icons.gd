@@ -75,6 +75,7 @@ static func texture_for_level(building_key: String, level: int, max_level: int) 
 		return _fallback_icon()
 	var level_count := maxi(max_level, 1)
 	var current_level := clampi(level, 1, level_count)
+	@warning_ignore("integer_division")
 	var texture_index := mini(
 		((current_level - 1) * textures.size()) / level_count,
 		textures.size() - 1,
@@ -105,6 +106,7 @@ static func _fallback_crystal_icon() -> Texture2D:
 		return _fallback_crystal_cache
 	var image := Image.create(CRYSTAL_ICON_SIZE, CRYSTAL_ICON_SIZE, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
+	@warning_ignore("integer_division")
 	var center := CRYSTAL_ICON_SIZE / 2
 	var radius := 16
 	for y in range(center - radius, center + radius):

@@ -31,9 +31,9 @@ A vision source reveals a circle around itself.
 
 | Source | Config | Default |
 | --- | --- | --- |
-| Runner | `RoleConfig.vision_range` (`runner_config.tres`) | 450 px |
-| Hunter | `RoleConfig.vision_range` (`hunter_config.tres`) | 500 px |
-| Structure (wall / tower / crystal mine) | `BuildingDef.vision_range` (`*_def.tres`) | 320 px |
+| Runner | `RoleConfig.vision_range` (`balance/units/runner.tres`) | 450 px |
+| Hunter | `RoleConfig.vision_range` (`balance/units/hunter.tres`) | 500 px |
+| Structure (wall / tower / crystal mine) | `BuildingDef.vision_range` (`balance/buildings/*.tres`) | 320 px |
 
 Rules:
 

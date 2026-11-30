@@ -4,7 +4,7 @@
 
 The **Selection Panel** is the contextual HUD element for the currently selected entity.
 
-It is displayed at the bottom of the screen when a selectable entity is selected.
+It is displayed at the bottom of the screen when a selectable entity is selected. The strip is **centred on the screen** (`hud.gd` `_layout_chrome`, 640×200 incl. the Hunter's Seek slot); the Hunter level-up popup sits directly to its right at the same height (`stats.README.md`).
 
 The panel has two responsibilities:
 

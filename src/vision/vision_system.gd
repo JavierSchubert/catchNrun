@@ -201,6 +201,14 @@ func is_world_visible(world_pos: Vector2) -> bool:
 	return false
 
 
+## Whether the local team has ever seen any part of `rect` (static neutral structures such as
+## the Item Shop stay on the minimap once spotted). Always true while fog is disabled.
+func has_explored_rect(rect: Rect2) -> bool:
+	if not fog_enabled:
+		return true
+	return knowledge.rect_has_explored(rect)
+
+
 ## Cell-quantized state for fog overlay / minimap: UNEXPLORED, PREVIOUSLY_SEEN or VISIBLE.
 ## Always VISIBLE while fog is disabled.
 func terrain_state(world_pos: Vector2) -> VisionKnowledge.State:

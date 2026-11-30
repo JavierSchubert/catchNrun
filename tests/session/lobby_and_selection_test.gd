@@ -3,6 +3,10 @@ extends Node
 ## Run with the project so autoloads exist:
 ##   godot --headless --path . res://tests/session/lobby_and_selection_test.tscn
 
+## Static helpers are called through their scripts (calling them on the autoload instance
+## raises STATIC_CALLED_ON_INSTANCE).
+const GAME_MANAGER_SCRIPT := preload("res://autoloads/game_manager.gd")
+const LAUNCH_OPTIONS_SCRIPT := preload("res://autoloads/launch_options.gd")
 const LOBBY_SCENE := "res://ui/lobby/lobby.tscn"
 const SELECTION_SCENE := "res://ui/role_selection/role_selection.tscn"
 
@@ -38,7 +42,7 @@ func _run() -> void:
 
 
 func _test_hunter_choice() -> void:
-	_check(GameManager.choose_hunter_id({}) == -1, "an empty roster has no hunter")
+	_check(GAME_MANAGER_SCRIPT.choose_hunter_id({}) == -1, "an empty roster has no hunter")
 	var only_hunter := {
 		1: _entry("Ada", RoleConfig.Role.RUNNER),
 		4: _entry("Bo", RoleConfig.Role.HUNTER),
@@ -46,12 +50,12 @@ func _test_hunter_choice() -> void:
 	var rng := RandomNumberGenerator.new()
 	for seed_value in range(1, 11):
 		rng.seed = seed_value
-		var chosen := GameManager.choose_hunter_id(only_hunter, rng)
+		var chosen := GAME_MANAGER_SCRIPT.choose_hunter_id(only_hunter, rng)
 		_check(chosen == 4, "the only Hunter request wins (seed %d)" % seed_value)
 	rng.seed = 7
-	var first := GameManager.choose_hunter_id(only_hunter, rng)
+	var first := GAME_MANAGER_SCRIPT.choose_hunter_id(only_hunter, rng)
 	rng.seed = 7
-	var second := GameManager.choose_hunter_id(only_hunter, rng)
+	var second := GAME_MANAGER_SCRIPT.choose_hunter_id(only_hunter, rng)
 	_check(first == second, "the same seed chooses the same hunter")
 
 	var several := {
@@ -62,7 +66,7 @@ func _test_hunter_choice() -> void:
 	var seen := {}
 	for seed_value in range(1, 41):
 		rng.seed = seed_value
-		var picked := GameManager.choose_hunter_id(several, rng)
+		var picked := GAME_MANAGER_SCRIPT.choose_hunter_id(several, rng)
 		_check(picked == 2 or picked == 4, "a Runner is not chosen while Hunters requested (seed %d)" % seed_value)
 		seen[picked] = true
 	_check(seen.has(2) and seen.has(4), "several Hunter requests can select either candidate")
@@ -75,7 +79,7 @@ func _test_hunter_choice() -> void:
 	var anybody := {}
 	for seed_value in range(1, 41):
 		rng.seed = seed_value
-		var picked_any := GameManager.choose_hunter_id(nobody, rng)
+		var picked_any := GAME_MANAGER_SCRIPT.choose_hunter_id(nobody, rng)
 		_check(picked_any == 1 or picked_any == 2 or picked_any == 3, "with no Hunter request the choice stays in the roster")
 		anybody[picked_any] = true
 	_check(anybody.size() >= 2, "with no Hunter request more than one player can be chosen")
@@ -83,19 +87,19 @@ func _test_hunter_choice() -> void:
 
 func _test_session_host_permissions() -> void:
 	_check(
-		GameManager.is_session_host_peer(2, false, true, 2),
+		GAME_MANAGER_SCRIPT.is_session_host_peer(2, false, true, 2),
 		"the registered client can control a dedicated-server lobby"
 	)
 	_check(
-		not GameManager.is_session_host_peer(3, false, true, 2),
+		not GAME_MANAGER_SCRIPT.is_session_host_peer(3, false, true, 2),
 		"other clients cannot control a dedicated-server lobby"
 	)
 	_check(
-		not GameManager.is_session_host_peer(1, true, true, 2),
+		not GAME_MANAGER_SCRIPT.is_session_host_peer(1, true, true, 2),
 		"the dedicated server is not treated as a player host"
 	)
 	_check(
-		GameManager.is_session_host_peer(1, true, false, 1),
+		GAME_MANAGER_SCRIPT.is_session_host_peer(1, true, false, 1),
 		"a native listen-server host keeps lobby controls"
 	)
 
@@ -108,30 +112,30 @@ func _test_abandoned_session() -> void:
 		GameManager.Phase.ENDED,
 	]:
 		_check(
-			GameManager.is_session_abandoned(current_phase, 0),
+			GAME_MANAGER_SCRIPT.is_session_abandoned(current_phase, 0),
 			"an empty server in %s returns to the lobby" % GameManager._phase_name(current_phase)
 		)
 		_check(
-			not GameManager.is_session_abandoned(current_phase, 1),
+			not GAME_MANAGER_SCRIPT.is_session_abandoned(current_phase, 1),
 			"a server in %s with a remaining player keeps its match" % GameManager._phase_name(current_phase)
 		)
 	_check(
-		not GameManager.is_session_abandoned(GameManager.Phase.LOBBY, 0),
+		not GAME_MANAGER_SCRIPT.is_session_abandoned(GameManager.Phase.LOBBY, 0),
 		"an empty lobby is not reset again"
 	)
 
 
 func _test_browser_bot_request_policy() -> void:
 	_check(
-		LaunchOptions._should_enable_sandbox(false, false, true, false, false),
+		LAUNCH_OPTIONS_SCRIPT._should_enable_sandbox(false, false, true, false, false),
 		"browser release builds enable the sandbox"
 	)
 	_check(
-		not LaunchOptions._should_enable_sandbox(false, false, true, true, false),
+		not LAUNCH_OPTIONS_SCRIPT._should_enable_sandbox(false, false, true, true, false),
 		"bot clients do not enable the sandbox"
 	)
 	_check(
-		not LaunchOptions._should_enable_sandbox(false, false, true, false, true),
+		not LAUNCH_OPTIONS_SCRIPT._should_enable_sandbox(false, false, true, false, true),
 		"headless clients do not enable the sandbox"
 	)
 	_check(
@@ -139,31 +143,31 @@ func _test_browser_bot_request_policy() -> void:
 		"dedicated servers enable browser test bots"
 	)
 	_check(
-		GameManager.test_bot_request_error("runner", 2, 2, GameManager.Phase.LOBBY, 2, 0, true, 8).is_empty(),
+		GAME_MANAGER_SCRIPT.test_bot_request_error("runner", 2, 2, GameManager.Phase.LOBBY, 2, 0, true, 8).is_empty(),
 		"the enabled lobby host can add a Runner bot"
 	)
 	_check(
-		GameManager.test_bot_request_error("hunter", 2, 2, GameManager.Phase.LOBBY, 2, 0, false, 8)
+		GAME_MANAGER_SCRIPT.test_bot_request_error("hunter", 2, 2, GameManager.Phase.LOBBY, 2, 0, false, 8)
 			== "Test bots are disabled on this server.",
 		"test bots are rejected unless the server explicitly enables them"
 	)
 	_check(
-		GameManager.test_bot_request_error("runner", 3, 2, GameManager.Phase.LOBBY, 2, 0, true, 8)
+		GAME_MANAGER_SCRIPT.test_bot_request_error("runner", 3, 2, GameManager.Phase.LOBBY, 2, 0, true, 8)
 			== "Only the lobby host can add test bots.",
 		"non-host players cannot start bot processes"
 	)
 	_check(
-		GameManager.test_bot_request_error("runner", 2, 2, GameManager.Phase.HUNTER_ACTIVE, 2, 0, true, 8)
+		GAME_MANAGER_SCRIPT.test_bot_request_error("runner", 2, 2, GameManager.Phase.HUNTER_ACTIVE, 2, 0, true, 8)
 			== "Test bots can only be added in the lobby.",
 		"test bots cannot join after the lobby closes"
 	)
 	_check(
-		GameManager.test_bot_request_error("runner", 2, 2, GameManager.Phase.LOBBY, 7, 1, true, 8)
+		GAME_MANAGER_SCRIPT.test_bot_request_error("runner", 2, 2, GameManager.Phase.LOBBY, 7, 1, true, 8)
 			== "The lobby is full.",
 		"pending bot processes count toward the lobby limit"
 	)
 	_check(
-		GameManager.test_bot_request_error("admin", 2, 2, GameManager.Phase.LOBBY, 2, 0, true, 8)
+		GAME_MANAGER_SCRIPT.test_bot_request_error("admin", 2, 2, GameManager.Phase.LOBBY, 2, 0, true, 8)
 			== "Unknown bot role.",
 		"only known bot roles can be launched"
 	)
@@ -419,15 +423,17 @@ func _test_match_presentation() -> void:
 		"movement bounds match the plateau map size"
 	)
 	var spawns := PlateauMap.runner_spawn_positions()
-	_check(spawns.size() == 4, "plateau map exposes four elevated runner spawns")
+	_check(spawns.size() == 4, "plateau map exposes four runner spawns on the ring")
+	## Players spawn on PlateauMap's ring around the centre (match.gd _position_for); the
+	## SpawnPoints markers are editor gizmos that must show those same four slots.
 	var spawn_root := match_root.get_node_or_null("SpawnPoints")
 	_check(spawn_root != null, "match scene has spawn points")
 	if spawn_root != null:
 		for i in 4:
-			var marker := spawn_root.get_node_or_null("RunnerSpawn%d" % (i + 1)) as Node2D
+			var marker := spawn_root.get_node_or_null("Spawn%d" % i) as Node2D
 			_check(
-				marker != null and marker.position.is_equal_approx(spawns[i]),
-				"runner spawn %d sits on an elevated base" % (i + 1)
+				marker != null and marker.position.distance_to(spawns[i]) < 0.01,
+				"spawn marker %d sits on the real spawn ring slot" % i
 			)
 	_check(
 		camera != null and is_equal_approx(camera.zoom_factor, float(default_camera.get("zoom_factor")))
@@ -578,7 +584,7 @@ func _test_role_selection() -> void:
 	var reroll_seed := 1
 	while true:
 		reroll_rng.seed = reroll_seed
-		if GameManager.choose_hunter_id(GameManager.players, reroll_rng) != resolved_hunter:
+		if GAME_MANAGER_SCRIPT.choose_hunter_id(GameManager.players, reroll_rng) != resolved_hunter:
 			break
 		reroll_seed += 1
 	GameManager._assign_roles(reroll_rng)
@@ -594,8 +600,12 @@ func _test_role_selection() -> void:
 		_check(_column_names(columns[2]).has(hunter_name), "the resolved Hunter appears in the Hunter team")
 		for key in GameManager.players.keys():
 			if int(key) != resolved_hunter:
+				## The selection screen labels the local player "<name> (you)".
+				var label := str(GameManager.players[key].name)
+				if int(key) == multiplayer.get_unique_id():
+					label += " (you)"
 				_check(
-					_column_names(columns[0]).has(str(GameManager.players[key].name)),
+					_column_names(columns[0]).has(label),
 					"all other players appear in the Runner team"
 				)
 	selection.queue_free()

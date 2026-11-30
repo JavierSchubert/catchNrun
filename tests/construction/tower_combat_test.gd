@@ -12,7 +12,7 @@ extends Node2D
 ##   so each press also spends the level cost and starts a short upgrade build.
 ##   "Heal dummy" refills the target when you have ground it down.
 ##
-## What to look for (every number is read from tower_def.tres and the Tower's StatSheet,
+## What to look for (every number is read from balance/buildings/tower.tres and the Tower's StatSheet,
 ## so check them against those files rather than against anything quoted here):
 ##   - The Tower spends its first ~6 seconds under construction (translucent, progress bar)
 ##     and does not shoot. Once it turns solid it starts firing.

@@ -12,8 +12,10 @@ const SEEK_SIZE := Vector2(120.0, 150.0)
 ## Includes in-panel skill slot (LoL-style) so Seek no longer sits beside the strip.
 const SELECTION_SIZE := Vector2(640.0, 200.0)
 const BUILDING_SIZE := Vector2(420.0, 600.0)
-## WP-22: three 200x260 StatUpgradeCards + title / hint.
-const UPGRADE_SIZE := Vector2(650.0, 340.0)
+## Hunter level-up popup: three compact 172x146 StatUpgradeCards + a one-line header (18 pt
+## title, 14 pt luck hint). Same height as the selection panel; it sits directly right of it
+## (_layout_chrome).
+const UPGRADE_SIZE := Vector2(548.0, 200.0)
 const STATUS_TOP := 72.0
 const STATUS_HEIGHT := 56.0
 const RESOURCE_CLEARANCE := 280.0
@@ -87,6 +89,7 @@ func _refresh() -> void:
 	var timer := ""
 	if GameManager.phase == GameManager.Phase.RUNNER_PREPARATION:
 		var secs := int(ceil(GameManager.time_left))
+		@warning_ignore("integer_division")
 		timer = " | preparation %d:%02d" % [secs / 60, secs % 60]
 	elif GameManager.phase == GameManager.Phase.HUNTER_ACTIVE:
 		timer = " | hunter is in the match"
@@ -140,16 +143,18 @@ func _layout_chrome(force: bool) -> void:
 	_layout_signature = signature
 
 	var reserve_building := is_runner
-	var bottom := view.y - MARGIN
 	var left_bound := MARGIN + MINIMAP_SIZE.x + GAP
 	var right_bound := view.x - MARGIN
 	if reserve_building:
 		right_bound -= BUILDING_SIZE.x + GAP
 
 	var middle := maxf(right_bound - left_bound, 0.0)
-	## Selection strip owns the Seek skill slot internally (no side overlap).
+	## Selection strip owns the Seek skill slot internally (no side overlap). It is centred
+	## on the screen, pushed inwards only if it would hit the minimap / building panel.
 	var selection_width := clampf(middle, 0.0, SELECTION_SIZE.x)
-	var cluster_left := left_bound + maxf((middle - selection_width) * 0.5, 0.0)
+	var cluster_left := clampf(
+		(view.x - selection_width) * 0.5, left_bound, maxf(right_bound - selection_width, left_bound)
+	)
 	var bottom_inset := MARGIN
 
 	_place_anchored(
@@ -201,19 +206,35 @@ func _layout_chrome(force: bool) -> void:
 			_building_panel.call("notify_hud_layout")
 
 	if _hunter_upgrade_panel != null:
-		## Above the bottom selection band so Seek / Selection stay clickable.
-		var upgrade_inset := bottom_inset + SELECTION_SIZE.y + GAP
-		_place_anchored(
-			_hunter_upgrade_panel,
-			Control.PRESET_BOTTOM_RIGHT,
-			-(MARGIN + UPGRADE_SIZE.x),
-			-MARGIN,
-			upgrade_inset + UPGRADE_SIZE.y,
-			upgrade_inset,
-			UPGRADE_SIZE
-		)
+		## Directly right of the selection panel, same bottom line and height, so the
+		## level / stats / Seek strip and the level-up cards read as one bottom band.
+		var upgrade_left := cluster_left + selection_width + GAP
+		if upgrade_left + UPGRADE_SIZE.x <= view.x - MARGIN:
+			_place_anchored(
+				_hunter_upgrade_panel,
+				Control.PRESET_BOTTOM_LEFT,
+				upgrade_left,
+				upgrade_left + UPGRADE_SIZE.x,
+				bottom_inset + UPGRADE_SIZE.y,
+				bottom_inset,
+				UPGRADE_SIZE
+			)
+		else:
+			## Too narrow to sit beside it: stack above the selection band instead.
+			var upgrade_inset := bottom_inset + SELECTION_SIZE.y + GAP
+			_place_anchored(
+				_hunter_upgrade_panel,
+				Control.PRESET_BOTTOM_RIGHT,
+				-(MARGIN + UPGRADE_SIZE.x),
+				-MARGIN,
+				upgrade_inset + UPGRADE_SIZE.y,
+				upgrade_inset,
+				UPGRADE_SIZE
+			)
 
-	_layout_status(reserve_building, is_hunter or upgrade_visible)
+	## The level-up popup now lives in the bottom band, so the status line only clears the
+	## building panel.
+	_layout_status(reserve_building, false)
 	if _resource_bar != null:
 		_resource_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_resource_bar.offset_left = -RESOURCE_CLEARANCE * 0.5

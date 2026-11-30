@@ -166,6 +166,20 @@ func rect_has_visible(rect: Rect2) -> bool:
 	return false
 
 
+## True when any cell touched by `rect` has ever been seen (visible now or previously seen).
+## Used for static neutral structures (the Item Shop): known for good once spotted.
+func rect_has_explored(rect: Rect2) -> bool:
+	if not rect.intersects(bounds):
+		return false
+	var min_cell := _clamped_cell(rect.position)
+	var max_cell := _clamped_cell(rect.end - Vector2(0.01, 0.01))
+	for y in range(min_cell.y, max_cell.y + 1):
+		for x in range(min_cell.x, max_cell.x + 1):
+			if explored_cells[y * cols + x] != 0:
+				return true
+	return false
+
+
 func visible_cell_count() -> int:
 	return _count(visible_cells)
 

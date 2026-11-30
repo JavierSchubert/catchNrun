@@ -9,7 +9,7 @@ extends Control
 ## Modes are mutually exclusive. Gameplay rules stay in ConstructionManager / BuildingDef.
 ##
 ## Every action is a HotkeyActionButton captioned `[Hotkey] Name` (WP-21). Destroy asks
-## inline ("Are you sure?" + [Y] Yes / [N] No) instead of a popup dialog.
+## inline ("Are you sure?" + [D] Yes / [N] No) instead of a popup dialog. D twice destroys.
 
 ## Preloaded instead of the class_name so the panel never depends on the global class cache.
 const ActionButton := preload("res://ui/hud/widgets/hotkey_action_button.gd")
@@ -140,8 +140,8 @@ func _ready() -> void:
 	_upgrade_button.pressed.connect(_on_upgrade_pressed)
 	_destroy_button.configure("D", "Destroy")
 	_destroy_button.pressed.connect(_on_destroy_pressed)
-	_yes_button.configure("Y", "Yes")
-	_yes_button.tooltip_text = "Destroy the selected structure(s) (Y / Enter)"
+	_yes_button.configure("D", "Yes")
+	_yes_button.tooltip_text = "Destroy the selected structure(s) (D / Enter)"
 	_yes_button.pressed.connect(_confirm_destroy)
 	_no_button.configure("N", "No")
 	_no_button.tooltip_text = "Keep the selected structure(s) (N / Esc)"
@@ -229,7 +229,8 @@ func _refresh_mode() -> void:
 		_info_label.text = ""
 
 
-## While the inline destroy confirmation is showing it owns the keyboard: Y / Enter confirm,
+## While the inline destroy confirmation is showing it owns the keyboard: D / Enter confirm
+## (so D, D destroys — the D press that opened the question is not seen here again),
 ## N / Esc cancel, and every other key press is swallowed here (before GUI and the
 ## unhandled pass), so no other hotkey fires behind the question. Mouse input is untouched.
 func _input(event: InputEvent) -> void:
@@ -247,7 +248,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var code := key.keycode if key.keycode != KEY_NONE else key.physical_keycode
 	match code:
-		KEY_Y, KEY_ENTER, KEY_KP_ENTER:
+		KEY_D, KEY_ENTER, KEY_KP_ENTER:
 			_confirm_destroy()
 		KEY_N, KEY_ESCAPE:
 			_cancel_destroy_confirm()
@@ -258,6 +259,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _handle_build_hotkey(event as InputEventKey):
 			return
 	if not is_armed():
+		_handle_heal_focus_click(event)
 		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
@@ -280,6 +282,56 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	_try_place()
 	get_viewport().set_input_as_handled()
+
+
+## RMB while own Heal Tower(s) are selected: an own structure under the cursor (Wall, Tower,
+## Mine, other Heal Tower) becomes their heal focus (each tower that has it in range); RMB on
+## the ground resets them to the nearest damaged structure. RMB on a selected Heal Tower itself
+## does nothing. RMB is otherwise unused while a structure is selected.
+func _handle_heal_focus_click(event: InputEvent) -> void:
+	if not event is InputEventMouseButton:
+		return
+	var click := event as InputEventMouseButton
+	if not click.pressed or click.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
+		return
+	var towers: Array[Building] = []
+	for building in _managed_buildings():
+		if building.is_heal_tower():
+			towers.append(building)
+	var manager := _construction_manager()
+	if towers.is_empty() or manager == null:
+		return
+	var target := heal_focus_structure_at(_world_mouse_position(), towers[0].owner_peer_id)
+	var focused := false
+	for tower in towers:
+		if target == null:
+			manager.request_heal_focus(str(tower.name), "")
+		elif tower.can_heal_focus(target):
+			manager.request_heal_focus(str(tower.name), str(target.name))
+			focused = true
+	if focused:
+		MoveClickMarker.spawn_on(target, MoveClickMarker.REPAIR_COLOR)
+	get_viewport().set_input_as_handled()
+
+
+## The owner's structure under `world_pos` (selection hit radius, nearest wins), or null.
+func heal_focus_structure_at(world_pos: Vector2, owner_id: int) -> Building:
+	var best: Building = null
+	var best_distance := INF
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var structure := node as Building
+		if structure == null or structure.def == null:
+			continue
+		if structure.owner_peer_id != owner_id or structure.is_queued_for_deletion():
+			continue
+		var hit_radius := maxf(structure.selection_hit_radius(), 24.0)
+		var distance := world_pos.distance_to(structure.global_position)
+		if distance <= hit_radius and distance < best_distance:
+			best_distance = distance
+			best = structure
+	return best
 
 
 func _handle_build_hotkey(key: InputEventKey) -> bool:
@@ -526,6 +578,8 @@ func _update_ghost() -> void:
 	var valid := manager.can_place_preview(_armed_key, anchor)
 	_ghost.visible = true
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
+	## Heal Tower: preview the heal radius while placing it.
+	_ghost.set_effect_radius(def.heal_radius if def.kind == BuildingDef.Kind.HEAL_TOWER else 0.0)
 
 
 func _try_place() -> void:
@@ -539,9 +593,11 @@ func _try_place() -> void:
 	var anchor := manager.grid.snap_anchor_cell(_world_mouse_position(), def.footprint)
 	if not manager.can_place_preview(_armed_key, anchor):
 		return
-	manager.request_build(_armed_key, anchor)
-	## Shift/Ctrl+LMB keeps placement armed so you can chain buildings like move waypoints.
-	if SelectionManager.is_chain_modifier_held():
+	## The Runner walks to the site and builds there (BuildOrder). Shift/Ctrl+LMB queues the
+	## site after the current ones and keeps placement armed, like move waypoints.
+	var queue := SelectionManager.is_chain_modifier_held()
+	manager.request_build(_armed_key, anchor, queue)
+	if queue:
 		return
 	_disarm()
 
@@ -660,7 +716,7 @@ func _bind_building_stat_rows(building: Building) -> void:
 			_stat_secondary.bind_text(
 				StatIcons.icon(StatBlock.Stat.HEALTH_REGENERATION),
 				"%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()),
-				"Wall heal per pulse",
+				"Heal per pulse (each target)",
 			)
 			_stat_tertiary.bind_text(
 				StatIcons.icon(StatBlock.Stat.ATTACK_SPEED),
@@ -669,8 +725,8 @@ func _bind_building_stat_rows(building: Building) -> void:
 			)
 			_stat_quaternary.bind_text(
 				StatIcons.icon(StatBlock.Stat.ATTACK_RANGE),
-				StatIcons.short_number(def.heal_radius),
-				"Heal radius",
+				HealTargetsText.radius_and_targets(building),
+				HealTargetsText.tooltip(building),
 			)
 		_:
 			_stat_secondary.visible = false

@@ -1,6 +1,6 @@
 class_name SkillDef
 extends Resource
-## Data for one role skill. Balance lives in the matching defs/*.tres; the behavior that
+## Data for one role skill. Balance lives in the matching balance/skills/<id>.tres; the behavior that
 ## reads it lives next to the skill (RepairSkill for `repair`, SeekSkill for `seek`).
 
 enum Target {

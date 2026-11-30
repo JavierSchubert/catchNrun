@@ -24,8 +24,8 @@ starting_crystals = 20
 
 The numbers in this document mirror the balance resources; when they disagree, the resources win:
 
-- `src/economy/economy_config.tres` — match-wide values (starting Crystals, Hunter damage income).
-- `src/buildings/defs/crystal_mine_def.tres`, `wall_def.tres`, `tower_def.tres`, `heal_tower_def.tres` — per-structure cost, HP, build time, and level data.
+- `balance/rules/economy.tres` — match-wide values (starting Crystals, Hunter damage income).
+- `balance/buildings/crystal_mine.tres`, `balance/buildings/wall.tres`, `balance/buildings/tower.tres`, `balance/buildings/heal_tower.tres` — per-structure cost, HP, build time, and level data.
 
 ## 2. Runner Crystal Economy
 
@@ -33,7 +33,7 @@ The numbers in this document mirror the balance resources; when they disagree, t
 
 Crystal Mines periodically generate Crystals for the owning Runner.
 
-The generation interval is configurable (`mine_interval` in `crystal_mine_def.tres`):
+The generation interval is configurable (`mine_interval` in `balance/buildings/crystal_mine.tres`):
 
 ```text
 mine_interval = 2.0 seconds
@@ -81,7 +81,7 @@ Upgrade-specific rules:
 
 - **Wall** — from level 15 (`shield_unlock_level`) the wall carries a recharging shield in front of its HP: 900 at level 15, ×1.18 per level above it. The shield absorbs damage first, waits 6 s after the last hit, then refills 5 % of its maximum per second. Repair (Runner skill) restores HP only.
 - **Tower** — every upgrade grants one stat pick out of four paths: Damage (+10 % ranged damage), Attack Speed (+10 %), Crit (+5 percentage points chance and +0.10 multiplier, flat), Range (+10 %). Percentage picks on the same path sum rather than compound.
-- **Heal Tower** (WP-24, placeholder balance) — like the Tower, every upgrade grants exactly one pick out of two `HealPath`s: Amount (+20 % of the base heal per pulse) or Frequency (+20 % pulse rate, `interval = heal_interval / (1 + 0.2 × picks)`); picks sum rather than compound, and the level-up alone only raises HP / cost / build time. Pulses heal each own finished Wall within 220 px for 6 HP every 1.0 s at no picks (= 6 HP/s; `heal_amount`, `heal_interval`, `heal_amount_per_pick`, `heal_frequency_per_pick`, `heal_radius`); several Heal Towers stack. HP only, never the shield (`construction.README.md` §5.1).
+- **Heal Tower** (WP-24, placeholder balance) — like the Tower, every upgrade grants exactly one pick out of two `HealPath`s: Amount (+20 % of the base heal per pulse) or Frequency (+20 % pulse rate, `interval = heal_interval / (1 + 0.2 × picks)`); picks sum rather than compound, and the level-up alone only raises HP / cost / build time. Pulses heal the nearest damaged own structure (Walls, Towers, Mines, other Heal Towers; 2 targets from Lv 10, 3 from Lv 18; RMB sets a focus — `construction.README.md` §5.1) within 220 px for 6 HP every 1.0 s at no picks (= 6 HP/s; `heal_amount`, `heal_interval`, `heal_amount_per_pick`, `heal_frequency_per_pick`, `heal_radius`); several Heal Towers stack. HP only, never the shield (`construction.README.md` §5.1).
 
 Balance values must not be embedded into UI logic.
 
@@ -104,7 +104,7 @@ This creates a trade-off between economy and immediate defense.
 
 The Hunter earns Crystals by dealing damage to valid Runner targets.
 
-Current balance (`economy_config.tres`):
+Current balance (`balance/rules/economy.tres`):
 
 ```text
 hunter_crystals_per_damage = 0.2
@@ -195,8 +195,8 @@ Economy balance data should be configurable and centralized.
 Where each value lives:
 
 ```text
-economy_config.tres     starting_crystals, hunter_crystals_per_damage
-<structure>_def.tres    base_cost, cost_growth, max_level, base_hp, hp_growth,
+balance/rules/economy.tres starting_crystals, hunter_crystals_per_damage
+balance/buildings/<name>.tres base_cost, cost_growth, max_level, base_hp, hp_growth,
                         base_build_seconds, build_time_growth, max_build_seconds,
                         mine_base_output, mine_interval, mine_max_output (mine),
                         shield_* (wall), tower_* + tower_base_stats (tower),

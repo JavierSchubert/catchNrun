@@ -25,8 +25,8 @@ static func is_active_runner(peer_id: int) -> bool:
 	return int(entry.get("role", RoleConfig.Role.RUNNER)) == RoleConfig.Role.RUNNER
 
 
-static func resolve(selected: Node, local_peer_id: int, is_active_runner: bool) -> Mode:
-	if not is_active_runner:
+static func resolve(selected: Node, local_peer_id: int, active_runner: bool) -> Mode:
+	if not active_runner:
 		return Mode.NONE
 	if selected == null or not is_instance_valid(selected):
 		return Mode.NONE
@@ -54,9 +54,9 @@ static func can_runner_a_destroy(
 	selected: Node,
 	target: Node,
 	local_peer_id: int,
-	is_active_runner: bool,
+	active_runner: bool,
 ) -> bool:
-	if not is_active_runner:
+	if not active_runner:
 		return false
 	if selected == null or not is_instance_valid(selected):
 		return false

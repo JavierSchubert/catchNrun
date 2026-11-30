@@ -69,10 +69,12 @@ static func _draw_arrow(image: Image, center: Vector2, direction: Vector2, color
 
 
 static func _fill_triangle(image: Image, a: Vector2, b: Vector2, c: Vector2, color: Color) -> void:
-	var min_x := int(floorf(mini(a.x, mini(b.x, c.x))))
-	var max_x := int(ceilf(maxi(a.x, maxi(b.x, c.x))))
-	var min_y := int(floorf(mini(a.y, mini(b.y, c.y))))
-	var max_y := int(ceilf(maxi(a.y, maxi(b.y, c.y))))
+	## Integer bounds of the triangle. int() truncation kept exactly as before (the icons are
+	## generated pixel art; changing it would shift edge pixels).
+	var min_x := mini(int(a.x), mini(int(b.x), int(c.x)))
+	var max_x := maxi(int(a.x), maxi(int(b.x), int(c.x)))
+	var min_y := mini(int(a.y), mini(int(b.y), int(c.y)))
+	var max_y := maxi(int(a.y), maxi(int(b.y), int(c.y)))
 	min_x = clampi(min_x, 0, SIZE - 1)
 	max_x = clampi(max_x, 0, SIZE - 1)
 	min_y = clampi(min_y, 0, SIZE - 1)

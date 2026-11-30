@@ -233,11 +233,11 @@ func _test_legacy_tower_fields_are_gone() -> void:
 
 
 ## The checks above compare against values read back from the def, so a bad edit to
-## tower_def.tres would still pass them. These pin the confirmed balance literally.
+## balance/buildings/tower.tres would still pass them. These pin the confirmed balance literally.
 func _test_tower_def_numbers_are_pinned() -> void:
 	var def := ConstructionManager.TOWER_DEF
 	var base := def.tower_base_stats
-	_check(base != null, "tower_def.tres carries tower_base_stats")
+	_check(base != null, "balance/buildings/tower.tres carries tower_base_stats")
 	if base == null:
 		return
 	_near(base.ranged_damage, 12.0, "tower base ranged damage")

@@ -53,6 +53,29 @@ At the Hunter Shop, the Hunter can purchase items and upgrades that modify chara
 
 The map uses fog of war. Hunter and Runner teams can only see entities within their team's current vision area. The minimap displays discovered structures using configured pixel colors or icons. When a structure leaves vision, its last-known information remains until that location becomes visible again and the information can be refreshed.
 
+## Testing
+
+One command runs every automated check and builds the web export:
+
+```bat
+integration_test.cmd        :: cmd, or double-click it in Explorer
+.\integration_test.cmd      :: PowerShell / VS Code terminal
+```
+
+The first time, tell it where the Godot **console** exe is (it is remembered in the gitignored `godot_path.local`):
+
+```bat
+.\integration_test.cmd -Godot "C:\Path\To\Godot_v4.7.2-stable_win64_console.exe"
+```
+
+It runs, in order: project import, `tools/test/*.py`, every automated `tests/**/*_test.tscn` scene, the multiplayer smoke test (host + 3 bots on port 9082, so stop a running game server first), and the `Web` export to `build/web/` with an HTTP serve check. Exit code `0` means everything passed. The full result list is in `build/test-reports/integration_summary.txt`; `build/test-reports/logs/` keeps logs only for what failed.
+
+Useful options: `-SkipWeb` / `-SkipSmoke` / `-SkipPython` for a quicker run, `-Filter <text>` to run only matching tests (e.g. `-Filter balance`), `-Browser` to also boot the web build in headless Edge/Chrome (needs `pip install playwright`).
+
+## Balance data
+
+Every tunable number lives in `.tres` files under `balance/`, one file per thing, named after it (`balance/buildings/tower.tres`, `balance/units/hunter.tres`, `balance/skills/seek.tres`, `balance/shop/items/shop_move.tres`, ...). Open one in the Godot Inspector to edit it. Buildings have per-level tables (`hp_per_level`, `cost_per_level`; entry 0 is level 1). `tests/balance/balance_data_test` checks that every file loads and each table has one entry per level.
+
 ## Documentation
 
 The authoritative instructions for building the game are stored as separate Markdown files under the `docs/` directory.

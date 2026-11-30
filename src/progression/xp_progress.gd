@@ -2,16 +2,18 @@ class_name XpProgress
 extends RefCounted
 ## Shared XP curve + fill math for units and the selection-panel portrait ring.
 ##
-## Level N→N+1 needs `BASE_XP * GROWTH^(N-1)` XP. Each level costs more than the last.
+## Level N→N+1 needs `base_xp * growth^(N-1)` XP (BASE_XP / GROWTH live in
+## balance/progression/xp_curve.tres), or the explicit xp_per_level entry for N when present.
 ## Level-up rewards are applied by HunterUpgradeProgression + Unit (CP-21), not here.
 
-const BASE_XP := 100.0
-const GROWTH := 1.35
+static var CURVE: XpCurveConfig = load("res://balance/progression/xp_curve.tres")
 
 
 static func xp_to_next(level: int) -> float:
 	var safe_level := maxi(level, 1)
-	return BASE_XP * pow(GROWTH, float(safe_level - 1))
+	if safe_level <= CURVE.xp_per_level.size():
+		return CURVE.xp_per_level[safe_level - 1]
+	return CURVE.base_xp * pow(CURVE.growth, float(safe_level - 1))
 
 
 static func fill_ratio(level: int, xp: float) -> float:

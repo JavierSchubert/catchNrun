@@ -1,6 +1,6 @@
 class_name CombatConfig
 extends Resource
-## Match-wide combat balance. Edit combat_config.tres to change values.
+## Match-wide combat balance. Edit balance/rules/combat.tres to change values.
 ## Read by CombatDamage; falls back to the defaults below if the .tres cannot be loaded.
 
 ## Diminishing-returns defense constant K: damage = raw * K / (K + defense).

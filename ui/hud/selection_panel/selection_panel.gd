@@ -76,10 +76,10 @@ func bind_selection(selected: Node, controllable: bool) -> void:
 func _ensure_xp_chrome() -> void:
 	if _portrait == null:
 		return
-	var wrap := _portrait.get_parent() as Control
-	if wrap == null:
+	var portrait_wrap := _portrait.get_parent() as Control
+	if portrait_wrap == null:
 		return
-	wrap.custom_minimum_size = Vector2(96, 96)
+	portrait_wrap.custom_minimum_size = Vector2(96, 96)
 	if _ring != null:
 		_ring.visible = false
 	_portrait.offset_left = PORTRAIT_INSET
@@ -92,8 +92,8 @@ func _ensure_xp_chrome() -> void:
 		_xp_ring.name = "XpRing"
 		_xp_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_xp_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		wrap.add_child(_xp_ring)
-		wrap.move_child(_xp_ring, 0)
+		portrait_wrap.add_child(_xp_ring)
+		portrait_wrap.move_child(_xp_ring, 0)
 
 	if _level_badge == null:
 		_level_badge = Panel.new()
@@ -111,7 +111,7 @@ func _ensure_xp_chrome() -> void:
 		_level_badge.offset_right = 4.0
 		_level_badge.offset_bottom = 4.0
 		_level_badge.add_theme_stylebox_override("panel", _level_badge_style(false))
-		wrap.add_child(_level_badge)
+		portrait_wrap.add_child(_level_badge)
 
 		_level_label = Label.new()
 		_level_label.name = "LevelLabel"
@@ -272,10 +272,10 @@ func _bind_building_stat_values(building: Building) -> void:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
 			var interval := building.current_heal_interval()
-			_set_stat_row(1, StatBlock.Stat.HEALTH_REGENERATION, "%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()), "Wall heal per pulse")
+			_set_stat_row(1, StatBlock.Stat.HEALTH_REGENERATION, "%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()), "Heal per pulse (each target)")
 			_set_stat_row(2, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level")
 			_set_stat_row(3, StatBlock.Stat.ATTACK_SPEED, _heal_interval_text(interval), "Heal interval (pulses per second)")
-			_set_stat_row(5, StatBlock.Stat.ATTACK_RANGE, StatIcons.short_number(building.def.heal_radius), "Heal radius")
+			_set_stat_row(5, StatBlock.Stat.ATTACK_RANGE, HealTargetsText.radius_and_targets(building), HealTargetsText.tooltip(building))
 
 
 ## "0.83s (1.2/s)": seconds between Heal Tower pulses and pulses per second.

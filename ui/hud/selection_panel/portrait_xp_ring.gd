@@ -36,7 +36,8 @@ func _notification(what: int) -> void:
 
 func _draw() -> void:
 	var center := size * 0.5
-	var outer_r := mini(size.x, size.y) * 0.5 - 1.0
+	## Integer min kept as before (size is whole pixels); explicit instead of a float->int narrowing.
+	var outer_r := mini(int(size.x), int(size.y)) * 0.5 - 1.0
 	if outer_r <= RING_W * 2.0 + BAND_W:
 		return
 	var band_mid := outer_r - RING_W - BAND_W * 0.5

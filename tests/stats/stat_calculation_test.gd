@@ -2,7 +2,7 @@ extends Node
 ## Checks final stat values from docs/stats.README.md.
 ##   godot --headless --path . res://tests/stats/stat_calculation_test.tscn
 
-const HUNTER_CONFIG: RoleConfig = preload("res://src/units/hunter/hunter_config.tres")
+const HUNTER_CONFIG: RoleConfig = preload("res://balance/units/hunter.tres")
 
 var _failures: PackedStringArray = PackedStringArray()
 
@@ -110,14 +110,14 @@ func _test_hunter_upgrade_rolls() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7341
 	var choices := HunterUpgradeProgression.roll_choices(0.1, rng)
-	if choices.size() != HunterUpgradeProgression.CHOICE_COUNT:
+	if choices.size() != HunterUpgradeProgression.choice_count():
 		_failures.append("Hunter receives three upgrade choices")
 		return
 	var seen_stats := {}
 	for choice in choices:
 		var stat_id: int = choice.stat
 		var rarity: int = choice.rarity
-		var stat: StatBlock.Stat = stat_id
+		var stat: StatBlock.Stat = stat_id as StatBlock.Stat
 		if seen_stats.has(stat_id):
 			_failures.append("Hunter choices do not repeat a stat")
 		seen_stats[stat_id] = true
@@ -149,7 +149,7 @@ func _test_hunter_survivability_balance() -> void:
 
 
 func _test_hunter_reward_icons() -> void:
-	for stat in HunterUpgradeProgression.OPTION_STATS:
+	for stat in HunterUpgradeProgression.option_stats():
 		if StatIcons.icon(stat) == null:
 			_failures.append("Hunter reward stat %s has a shared icon" % StatIcons.display_name(stat))
 

@@ -16,7 +16,7 @@ func _ready() -> void:
 	_test_percent_card()
 	_test_shop_footer()
 	_test_placeholder()
-	_test_upgrade_panel_uses_cards()
+	await _test_upgrade_panel_uses_cards()
 	_test_shop_panel_loads()
 	if _failures.is_empty():
 		print("PASS: stat upgrade card")
@@ -45,7 +45,7 @@ func _test_flat_card() -> void:
 	_check(normal != null, "card has a coloured normal style")
 	if normal != null:
 		_check(
-			normal.border_color.is_equal_approx(HunterUpgradeProgression.RARITY_COLORS[3]),
+			normal.border_color.is_equal_approx(HunterUpgradeProgression.rarity_color(3)),
 			"rarity is the border colour"
 		)
 		_check(normal.shadow_size > 0, "legendary cards glow")
@@ -87,12 +87,55 @@ func _test_placeholder() -> void:
 func _test_upgrade_panel_uses_cards() -> void:
 	var panel := UPGRADE_PANEL_SCENE.instantiate() as Control
 	add_child(panel)
+	_check(panel.custom_minimum_size == Vector2(548.0, 200.0),
+		"the level-up popup is 548x200 (same height as the selection panel)")
+	var cards: Array[CardScript] = []
 	for unique in ["%ChoiceOne", "%ChoiceTwo", "%ChoiceThree"]:
 		var card := panel.get_node_or_null(unique)
 		_check(card is CardScript, "%s is a StatUpgradeCard" % unique)
-		if card is Control:
-			var min_size := (card as Control).custom_minimum_size
-			_check(min_size.x >= 200.0 and min_size.y >= 260.0, "%s is at least 200x260" % unique)
+		if card is CardScript:
+			cards.append(card as CardScript)
+			_check((card as CardScript).compact, "%s uses the compact card layout" % unique)
+	## Worst case content: the longest stat names, the widest Legendary values and ranges.
+	var worst := [
+		[StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER, 0.525, false, Vector2(0.175, 0.525)],
+		[StatBlock.Stat.HEALTH_REGENERATION, 5.25, false, Vector2(1.75, 5.25)],
+		[StatBlock.Stat.LIFESTEAL_AMOUNT, 10.5, false, Vector2(3.5, 10.5)],
+	]
+	for i in cards.size():
+		cards[i].set_value_range(worst[i][3])
+		cards[i].set_stat(worst[i][0], worst[i][1], worst[i][2])
+	## Longest header the panel writes at runtime (hunter_upgrade_panel.gd _process).
+	(panel.get_node("%Title") as Label).text = "Hunter Upgrade — Level 99"
+	(panel.get_node("%Hint") as Label).text = "Luck 100% — improves rarity odds"
+	## No local Hunter here: stop the panel hiding itself, and show it so it gets laid out.
+	panel.set_process(false)
+	panel.visible = true
+	panel.size = panel.custom_minimum_size
+	## Wrapping labels report their real height only after a layout pass at their width.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	## The panel root is a plain Control (it does not grow with its children): measure the
+	## margin container that holds header + cards.
+	var needed := (panel.get_node("Margin") as Control).get_combined_minimum_size()
+	_check(
+		needed.x <= 548.0 + 0.5 and needed.y <= 200.0 + 0.5,
+		"header + worst-case cards fit the 548x200 popup (needs %s)" % needed
+	)
+	for card in cards:
+		var content := card.get_node("%Content") as Control
+		_check(card.size.y <= 146.0 + 0.5, "%s stays 146 px tall in the popup (is %s)" % [card.name, card.size])
+		var room := card.size - Vector2(16.0, 16.0)
+		var content_min := content.get_combined_minimum_size()
+		_check(
+			content_min.x <= room.x + 0.5 and content_min.y <= room.y + 0.5,
+			"%s content fits its compact card (needs %s, has %s)" % [card.name, content_min, room]
+		)
+	## The shop keeps the full-size card.
+	var shop_card := _card()
+	_check(not shop_card.compact, "cards default to the full-size layout (Item Shop)")
+	_check((shop_card.get_node("%Icon") as Control).custom_minimum_size.x >= 72.0, "full-size card keeps its large icon")
+	shop_card.queue_free()
 	panel.queue_free()
 
 
@@ -119,7 +162,7 @@ func _label(card: Node, unique: String) -> Label:
 func _check_no_rarity_text(card: Node) -> void:
 	for unique in ["NameLabel", "BonusLabel", "RangeLabel", "CostLabel", "LevelLabel"]:
 		var text := _label(card, unique).text
-		for rarity_name in HunterUpgradeProgression.RARITY_NAMES:
+		for rarity_name in HunterUpgradeProgression.rarity_names():
 			if text.contains(str(rarity_name)):
 				_fail("card text never shows a rarity name (%s: %s)" % [unique, text])
 

@@ -52,9 +52,9 @@ func _test_health_reaches_zero() -> void:
 		_fail("health is not alive after lethal damage")
 
 
-## WP-23: damage = raw * K / (K + defense), K = 100 from combat_config.tres.
+## WP-23: damage = raw * K / (K + defense), K = 100 from balance/rules/combat.tres.
 func _test_defense_diminishing_returns() -> void:
-	_near(CombatDamage.defense_constant(), 100.0, "defense constant K comes from combat_config.tres")
+	_near(CombatDamage.defense_constant(), 100.0, "defense constant K comes from balance/rules/combat.tres")
 	var hunter := _sheet(25.0, 0.0)
 	var result := CombatDamage.resolve_melee(hunter, _sheet(0.0, 100.0))
 	_near(float(result.damage), 12.5, "100 defense halves damage")

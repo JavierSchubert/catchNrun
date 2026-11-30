@@ -6,8 +6,8 @@ extends Control
 ## never detects hidden entities on its own. Without a VisionSystem (isolated tests) or with fog
 ## disabled, everything is drawn live and no fog is shown.
 ##
-## Draw order (bottom to top): fog, structures, last-known structure ghosts, units,
-## Seek direction arrows (Hunter skill), camera frustum.
+## Draw order (bottom to top): fog, neutral structures (Item Shop), structures, last-known
+## structure ghosts, units, Seek direction arrows (Hunter skill), camera frustum.
 
 const DOT_SIZE := 4.0
 const VIEW_RECT_COLOR := Color(1.0, 1.0, 1.0, 0.55)
@@ -22,6 +22,9 @@ const STRUCTURE_MIN_SIZE := 5.0
 const STRUCTURE_OUTLINE_COLOR := Color(0.0, 0.0, 0.0, 0.7)
 ## Last-known (hidden) structures are drawn faded so they read as remembered, not live.
 const GHOST_ALPHA := 0.6
+## Neutral structures (the central Item Shop) are yellow for every viewer, shown from the
+## moment any part of them was seen; they never change, so no ghost / last-known state.
+const NEUTRAL_COLOR := Color(1.0, 0.84, 0.2, 0.95)
 ## Hunter Seek arrows: shaft + tip size on the minimap.
 const SEEK_ARROW_WIDTH := 2.0
 const SEEK_ARROW_TIP := 7.0
@@ -54,6 +57,7 @@ func _draw() -> void:
 	var vision := _resolve_vision(tree)
 	var local_id := GameManager.local_peer_id()
 	_draw_fog(minimap, vision)
+	_draw_neutral_structures(minimap, tree, vision)
 	_draw_structures(minimap, tree, vision, local_id)
 	_draw_last_known_structures(minimap, vision)
 	_draw_units(minimap, tree, vision, local_id)
@@ -163,6 +167,28 @@ func _draw_structures(
 			continue
 		var color := _structure_color(building, local_id, viewer_role)
 		_draw_structure_rect(minimap, building.world_rect(), color)
+
+
+func _draw_neutral_structures(minimap: MatchMinimap, tree: SceneTree, vision: VisionSystem) -> void:
+	for rect in neutral_marker_rects(tree, vision):
+		_draw_structure_rect(minimap, rect, NEUTRAL_COLOR)
+
+
+## World rects of the neutral structures the local team knows about: every Item Shop whose
+## footprint was ever seen (all of them without a VisionSystem or with fog off).
+static func neutral_marker_rects(tree: SceneTree, vision: VisionSystem) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if tree == null:
+		return rects
+	for node in tree.get_nodes_in_group("item_shop"):
+		var shop := node as ItemShop
+		if shop == null or shop.is_queued_for_deletion():
+			continue
+		var rect := shop.world_rect()
+		if vision != null and not vision.has_explored_rect(rect):
+			continue
+		rects.append(rect)
+	return rects
 
 
 func _draw_last_known_structures(minimap: MatchMinimap, vision: VisionSystem) -> void:

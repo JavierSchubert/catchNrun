@@ -1,88 +1,35 @@
 class_name ShopCatalog
 extends RefCounted
-## Fixed Hunter shop items (Crystal spend → StatModifier). Runner catalog empty in v1.
+## Hunter shop items (Crystal spend -> StatModifier). Runner catalog empty in v1.
+## The items are data: balance/shop/hunter_shop.tres lists balance/shop/items/<id>.tres.
 ## Price scales per owned copy: cost_for(entry, level) = round(cost * cost_growth^level),
 ## level = copies of that id already in Unit.shop_inventory (docs/economy.README.md §4).
 
 ## Used when an entry has no "cost_growth" key.
 const DEFAULT_COST_GROWTH := 1.35
 
-const ITEMS: Array[Dictionary] = [
-	{
-		"id": "shop_max_health",
-		"stat": StatBlock.Stat.MAX_HEALTH,
-		"value": 25.0,
-		"percent": false,
-		"cost": 40.0,
-		"cost_growth": 1.35,
-	},
-	{
-		"id": "shop_hp_regen",
-		"stat": StatBlock.Stat.HEALTH_REGENERATION,
-		"value": 1.0,
-		"percent": false,
-		"cost": 35.0,
-		"cost_growth": 1.35,
-	},
-	{
-		"id": "shop_defense",
-		"stat": StatBlock.Stat.DEFENSE,
-		"value": 4.0,
-		"percent": false,
-		"cost": 35.0,
-		"cost_growth": 1.35,
-	},
-	{
-		"id": "shop_move",
-		"stat": StatBlock.Stat.MOVEMENT_SPEED,
-		"value": 0.05,
-		"percent": true,
-		"cost": 45.0,
-		"cost_growth": 1.35,
-	},
-	{
-		"id": "shop_melee",
-		"stat": StatBlock.Stat.MELEE_DAMAGE,
-		"value": 0.08,
-		"percent": true,
-		"cost": 50.0,
-		"cost_growth": 1.35,
-	},
-	{
-		"id": "shop_attack_speed",
-		"stat": StatBlock.Stat.ATTACK_SPEED,
-		"value": 0.06,
-		"percent": true,
-		"cost": 45.0,
-		"cost_growth": 1.35,
-	},
-	{
-		"id": "shop_crit",
-		"stat": StatBlock.Stat.CRITICAL_CHANCE,
-		"value": 0.03,
-		"percent": false,
-		"cost": 40.0,
-		"cost_growth": 1.35,
-	},
-	{
-		"id": "shop_lifesteal",
-		"stat": StatBlock.Stat.LIFESTEAL_CHANCE,
-		"value": 0.03,
-		"percent": false,
-		"cost": 40.0,
-		"cost_growth": 1.35,
-	},
-]
+static var HUNTER_CATALOG: ShopCatalogDef = load("res://balance/shop/hunter_shop.tres")
+
+
+## Every Hunter item as the Dictionary shape the UI and Unit use.
+static func all_items() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if HUNTER_CATALOG == null:
+		return entries
+	for item in HUNTER_CATALOG.items:
+		if item != null:
+			entries.append(item.to_entry())
+	return entries
 
 
 static func items_for_role(role: int) -> Array[Dictionary]:
-	if role != RoleConfig.Role.HUNTER:
+	if HUNTER_CATALOG == null or role != HUNTER_CATALOG.role:
 		return []
-	return ITEMS.duplicate(true)
+	return all_items()
 
 
 static func item_by_id(item_id: String) -> Dictionary:
-	for entry in ITEMS:
+	for entry in all_items():
 		if str(entry.get("id", "")) == item_id:
 			return entry
 	return {}
@@ -127,7 +74,7 @@ static func format_bonus(entry: Dictionary) -> String:
 
 static func make_modifier(entry: Dictionary) -> StatModifier:
 	var modifier := StatModifier.new()
-	modifier.stat = int(entry.get("stat", 0))
+	modifier.stat = int(entry.get("stat", 0)) as StatBlock.Stat
 	modifier.value = float(entry.get("value", 0.0))
 	modifier.kind = StatModifier.Kind.PERCENT if bool(entry.get("percent", false)) \
 			else StatModifier.Kind.FLAT
