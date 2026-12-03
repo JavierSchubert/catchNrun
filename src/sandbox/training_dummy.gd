@@ -117,8 +117,9 @@ func dps() -> float:
 	var sum := 0.0
 	for hit in _hits:
 		sum += hit.y
-	var span := minf(_clock, DPS_WINDOW)
-	return sum / span if span > 0.0 else 0.0
+	## At least one second, so a hit right after a reset (clock still 0) reads as DPS, not 0.
+	var span := clampf(_clock, 1.0, DPS_WINDOW)
+	return sum / span
 
 
 ## Damage per second averaged over every second in which this dummy was under fire.

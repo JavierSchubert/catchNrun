@@ -98,7 +98,8 @@ func toggle() -> void:
 		open_editor()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+## _input, not _unhandled_input: the search field has focus right after F2 and would swallow Esc.
+func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey:
 		return
 	var key := event as InputEventKey
@@ -340,7 +341,7 @@ func _add_table_rows(resource: Resource, path: String, field: Dictionary) -> voi
 		var row := _row("%s  ·  level %d" % [str(field["label"]), index + 1])
 		var is_int := typeof(table) == TYPE_PACKED_INT32_ARRAY
 		var spin := _spin_box(float(table[index]), is_int)
-		var entry := index
+		var entry: int = index
 		spin.value_changed.connect(func(value: float) -> void:
 			if _building_rows:
 				return

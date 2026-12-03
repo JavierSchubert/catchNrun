@@ -1,37 +1,30 @@
 extends RefCounted
-## Placement of the god-mode (sandbox / debug) chrome: the debug panels built by
-## `game/sandbox/sandbox_panel.gd` and the start-menu `SandboxControls` in the match HUD.
+## Placement of the god-mode chrome: the single tabbed panel built by
+## `game/sandbox/sandbox_panel.gd`. The start-menu `SandboxControls` (match HUD) dock into that
+## panel's Sandbox tab (SANDBOX_PAGE_GROUP); only without the god-mode panel (a release build
+## started without --sandbox) do they use a slot of their own copy of this layout.
 ## Loaded with `preload` (no class_name), so it needs no global-class cache refresh.
 ##
-## The positions live in the scene `game/sandbox/sandbox_layout.tscn`, so they can be moved by
-## hand in the editor. Every slot (Controls, Stack, Stats, Tests) is a MarginContainer; the
-## real panel is added into it at runtime. By default all slots sit in one VBox ("LeftColumn")
-## flush with the left screen edge, so minimizing / expanding a panel moves the ones below it.
-## Drag the column to move everything, reorder its children to change the order, or move a
-## slot out of the column (and give it anchors / offsets) to place that panel on its own.
-## The yellow "EditorOutline" boxes are editor-only helpers; they are removed at runtime.
-## Units are logical pixels of the 1920x1080 base viewport (`canvas_items` stretch).
+## The position lives in the scene `game/sandbox/sandbox_layout.tscn`, so it can be moved by
+## hand in the editor: one slot ("GodMode", a MarginContainer) in the "LeftColumn" VBox flush
+## with the left screen edge. The yellow "EditorOutline" boxes are editor-only helpers; they are
+## removed at runtime. Units are logical pixels of the 1920x1080 base viewport.
 
-enum Slot { STACK, TESTS, STATS, CONTROLS }
+enum Slot { GOD_MODE }
 
 const SCENE := preload("res://game/sandbox/sandbox_layout.tscn")
 ## Node name of each slot inside sandbox_layout.tscn (searched recursively).
 const SLOT_NODES := {
-	Slot.STACK: "Stack",
-	Slot.TESTS: "Tests",
-	Slot.STATS: "Stats",
-	Slot.CONTROLS: "Controls",
+	Slot.GOD_MODE: "GodMode",
 }
 const EDITOR_HELPER := "EditorOutline"
-## Group of the layout instance owned by the sandbox debug panel (autoload).
+## Group of the layout instance owned by the god-mode panel (autoload).
 const GROUP := "sandbox_layout"
+## Group of the god-mode panel's Sandbox tab page; SandboxControls dock into it.
+const SANDBOX_PAGE_GROUP := "god_mode_sandbox_page"
 
 ## Panel width inside the column.
 const COLUMN_WIDTH := 260.0
-## Separation of the action bar -> log VBox inside the Stack slot.
-const STACK_SEPARATION := 8.0
-## Width of a minimized stack panel (action bar / log).
-const COLLAPSED_WIDTH := 200.0
 
 
 ## A fresh layout instance with the editor-only helpers stripped.

@@ -1295,8 +1295,11 @@ func prepare_sandbox(scenario_id := "") -> void:
 	hunter.crystals = crystals
 	players[SANDBOX_HUNTER_ID] = hunter
 	resolved_hunter_id = SANDBOX_HUNTER_ID
-	## The match scene only reports the local peer as loaded; the Hunter has no scene of its own.
-	_loaded_peers[SANDBOX_HUNTER_ID] = true
+	## The match scene reports only the character the local player is playing (sender_id()
+	## resolves to sandbox_active_peer); the other one has no scene of its own. Which one that
+	## is depends on the scenario (hunter_dummy starts on the Hunter).
+	var unplayed := SANDBOX_HUNTER_ID if sandbox_active_peer == SANDBOX_RUNNER_ID else SANDBOX_RUNNER_ID
+	_loaded_peers[unplayed] = true
 	time_left = SandboxScenarios.head_start_for(scenario, head_start_duration)
 	match_elapsed = 0.0
 	_set_phase(Phase.RUNNER_PREPARATION if SandboxScenarios.prepares(scenario) else Phase.HUNTER_ACTIVE)

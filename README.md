@@ -199,7 +199,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel; audio overlay opens to the gear's left, top-aligned |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
 | Match map | `game/maps/volcano_map/volcano_map.tscn` (Volcano map, 6144×4096, plateaus + ramps + gates; `docs/volcano_map.README.md`) |
-| Sandbox | All god-mode chrome in one column flush left (x 16), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slots Controls / Stack / Stats / Tests, loaded by `sandbox_layout.gd`); headless default **on** |
+| Sandbox | One tabbed god-mode panel flush left (x 16, tabs Sandbox / Test / Dummies / Session / Log, fixed size, `G` minimizes), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slot GodMode, loaded by `sandbox_layout.gd`); bot headless default **on** |
 | Sandbox scenarios | Lobby **Sandbox** opens a scenario picker: Free play / Hunter training ground / Early game (`docs/sandbox.README.md`) |
 | Balance editor | `F2` in the sandbox: edit every `balance/*.tres` value live, reset per field, optionally save back |
 | Match HUD status | Top-center (not offset for the sandbox) |

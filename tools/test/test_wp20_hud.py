@@ -93,35 +93,30 @@ def _layout_rects() -> dict[str, tuple[float, float, float, float]]:
     return {k: (r[0] - w, r[1], r[2] - w, r[3]) for k, r in rects.items()}
 
 
-def test_tests_and_stats_panels_clear_of_gear() -> None:
+def test_god_mode_panel_clear_of_gear() -> None:
     text = _read(SANDBOX_PANEL)
-    for func, slot in (("_build_tests_panel", "TESTS"), ("_build_stats_panel", "STATS")):
-        body = _func_body(text, func)
-        assert "offset_right = -16.0" not in body, func
-        assert f"SandboxLayout.place(panel, _layout, SandboxLayout.Slot.{slot})" in body, func
-    ## Since the god-mode chrome moved to the LEFT half, nothing of it is near the gear.
+    body = _func_body(text, "_build_panel")
+    assert "offset_right = -16.0" not in body
+    assert "SandboxLayout.place(_panel, _layout, SandboxLayout.Slot.GOD_MODE)" in body
+    ## The god-mode chrome lives in the LEFT half; nothing of it is near the gear.
     for name, rect in _layout_rects().items():
         assert not _rects_overlap(rect, _gear_rect()), f"{name} overlaps gear: {rect}"
         assert rect[2] <= _settings_consts()["DOCK_RESERVED_RIGHT"], f"{name} right of reserve: {rect}"
 
 
-def test_collapse_keeps_right_edge() -> None:
-    # Slotted panels fold through their min size; free-floating ones (a slot moved out of the
-    # column) restore their stored offsets and only shrink toward their anchor corner.
-    text = _read(SANDBOX_PANEL)
-    body = _func_body(text, "_set_collapsed")
-    assert 'panel.offset_right = entry["right"]' in body
-    assert "_register_collapsible(panel, toggle, hidden)" in _func_body(text, "_build_tests_panel")
-    assert "_register_collapsible(panel, toggle, hidden)" in _func_body(text, "_build_stats_panel")
+def test_collapse_keeps_left_edge() -> None:
+    # The slotted panel folds through its min size only; its offsets are never touched.
+    body = _func_body(_read(SANDBOX_PANEL), "_set_collapsed")
+    assert "custom_minimum_size" in body
+    assert "offset_" not in body
 
 
-def test_sandbox_controls_clear_of_gear() -> None:
+def test_sandbox_controls_dock_into_god_mode() -> None:
     text = _read(SANDBOX_CONTROLS)
     assert "offset_right = -16.0" not in _func_body(text, "_ready")
-    assert "SandboxLayout.place(self, layout, SandboxLayout.Slot.CONTROLS)" in _func_body(text, "_dock")
-    rect = _layout_rects()["SandboxControls"]
-    assert not _rects_overlap(rect, _gear_rect()), rect
-    assert not _rects_overlap(rect, _layout_rects()["Stats"]), rect
+    dock = _func_body(text, "_dock")
+    assert "SandboxLayout.SANDBOX_PAGE_GROUP" in dock
+    assert "SandboxLayout.place(self, layout, SandboxLayout.Slot.GOD_MODE)" in dock
 
 
 # --- B ---------------------------------------------------------------------

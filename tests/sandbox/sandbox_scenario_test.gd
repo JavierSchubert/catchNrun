@@ -14,6 +14,7 @@ func _ready() -> void:
 	_test_prepare_early_game()
 	_test_restart_keeps_scenario()
 	_test_unknown_scenario_falls_back()
+	_test_scene_ready_spawns_everyone()
 	if _failures.is_empty():
 		print("PASS: sandbox scenarios (%d scenarios)" % SandboxScenarios.ids().size())
 		get_tree().quit(0)
@@ -22,6 +23,19 @@ func _ready() -> void:
 		for failure in _failures:
 			print(" - %s" % failure)
 		get_tree().quit(1)
+
+
+## The match scene reports only the played character as loaded (sender_id() resolves to
+## sandbox_active_peer). In every scenario that single report must complete the roster, or
+## match.gd never spawns the characters — hunter_dummy, which starts on the Hunter, once did.
+func _test_scene_ready_spawns_everyone() -> void:
+	for scenario_id in SandboxScenarios.ids():
+		GameManager.prepare_sandbox(scenario_id)
+		_check(not GameManager.everyone_loaded(),
+			"%s: not loaded before the match scene reports" % scenario_id)
+		GameManager.report_scene_ready()
+		_check(GameManager.everyone_loaded(),
+			"%s: the played character's scene-ready completes the roster" % scenario_id)
 
 
 ## Every scenario is complete and distinguishable: the picker shows title + summary, and the
@@ -65,10 +79,16 @@ func _test_scenario_values() -> void:
 	## MATCH_VALUE means "ask balance/", a fixed number means "ignore balance/".
 	_check(is_equal_approx(SandboxScenarios.crystals_for(SandboxScenarios.EARLY_GAME, 20.0), 20.0),
 		"the early game uses the match starting Crystals")
+	_check(is_equal_approx(SandboxScenarios.crystals_for(SandboxScenarios.FREE, 20.0), 20.0),
+		"free play uses the match starting Crystals")
+	_check(SandboxScenarios.uses_match_crystals(SandboxScenarios.FREE)
+		and SandboxScenarios.uses_match_crystals(SandboxScenarios.EARLY_GAME)
+		and not SandboxScenarios.uses_match_crystals(SandboxScenarios.HUNTER_DUMMY),
+		"only free play and early game read the match starting Crystals")
 	_check(is_equal_approx(
-			SandboxScenarios.crystals_for(SandboxScenarios.FREE, 20.0),
+			SandboxScenarios.crystals_for(SandboxScenarios.HUNTER_DUMMY, 20.0),
 			SandboxScenarios.TEST_CRYSTALS),
-		"free play uses the test budget, not the match economy")
+		"the training ground keeps the test budget")
 	_check(is_equal_approx(SandboxScenarios.head_start_for(SandboxScenarios.EARLY_GAME, 60.0), 60.0),
 		"the early game uses the match head start")
 	## A scenario that does not prepare has no preparation time, whatever match.tres says.
@@ -91,8 +111,21 @@ func _test_prepare_free() -> void:
 		"the sandbox Hunter has the Hunter role")
 	_check(GameManager.resolved_hunter_id == GameManager.SANDBOX_HUNTER_ID,
 		"the Hunter is the resolved Hunter")
-	_check(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID) >= SandboxScenarios.TEST_CRYSTALS,
-		"free play funds the Runner with the test budget")
+	var starting := GameManager.economy_config.starting_crystals
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting),
+		"free play gives the Runner the match starting Crystals")
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID), starting),
+		"free play gives the Hunter the match starting Crystals")
+	## The sandbox panel's Start Crystals dial: edit the balance value, restart, it applies.
+	var economy := GameManager.economy_config
+	SandboxBalanceTuner.set_value(economy, "starting_crystals", starting + 500.0, "res://balance/rules/economy.tres")
+	GameManager.prepare_sandbox(SandboxScenarios.FREE)
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting + 500.0),
+		"an edited starting_crystals applies on the next sandbox start")
+	SandboxBalanceTuner.reset(economy, "starting_crystals")
+	GameManager.prepare_sandbox(SandboxScenarios.FREE)
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting),
+		"resetting starting_crystals restores the default on the next start")
 
 
 func _test_prepare_hunter_dummy() -> void:

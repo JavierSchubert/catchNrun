@@ -34,11 +34,11 @@ const DEFS: Array[Dictionary] = [
 	{
 		"id": FREE,
 		"title": "Free play",
-		"summary": "Both characters, Hunter phase already open, a million Crystals each. Build anything, switch sides at any time.",
+		"summary": "Both characters, Hunter phase already open, the match's starting Crystals (adjustable in the sandbox panel). Switch sides at any time.",
 		"active": RoleConfig.Role.RUNNER,
 		"prepares": false,
 		"head_start": 0.0,
-		"crystals": TEST_CRYSTALS,
+		"crystals": MATCH_VALUE,
 		"dummies": 0,
 	},
 	{
@@ -119,6 +119,10 @@ static func dummy_count(scenario_id: String) -> int:
 
 ## Crystals both sandbox characters start with. `match_starting` is
 ## EconomyConfig.starting_crystals, used when the scenario asks for MATCH_VALUE.
+static func uses_match_crystals(scenario_id: String) -> bool:
+	return float(get_def(scenario_id).get("crystals", TEST_CRYSTALS)) < 0.0
+
+
 static func crystals_for(scenario_id: String, match_starting: float) -> float:
 	var value := float(get_def(scenario_id).get("crystals", TEST_CRYSTALS))
 	return match_starting if value < 0.0 else value

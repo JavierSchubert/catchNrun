@@ -114,7 +114,7 @@ func _refresh() -> void:
 	if GameManager.sandbox_mode:
 		controls = "Click a character to play it | RMB command | F centers on it (hold to follow)"
 	if LaunchOptions.sandbox_enabled:
-		controls += " | G toggles the debug panels | F2 opens the balance editor"
+		controls += " | G toggles the god-mode panel | F2 opens the balance editor"
 	var lines := [
 		"%s%s" % [GameManager.phase_label(), timer],
 		_local_unit_text(),

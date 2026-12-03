@@ -14,86 +14,26 @@ layout_mode = 0
 offset_left = 16.0
 offset_top = 12.0
 offset_right = 276.0
-offset_bottom = 444.0
+offset_bottom = 60.0
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Controls" type="MarginContainer" parent="LeftColumn"]
+[node name="GodMode" type="MarginContainer" parent="LeftColumn"]
 layout_mode = 2
 size_flags_horizontal = 0
 mouse_filter = 2
 
-[node name="EditorOutline" type="ReferenceRect" parent="LeftColumn/Controls"]
-custom_minimum_size = Vector2(260, 100)
-layout_mode = 2
-mouse_filter = 2
-border_color = Color(0.95, 0.82, 0.35, 1)
-border_width = 2.0
-
-[node name="Label" type="Label" parent="LeftColumn/Controls/EditorOutline"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 4.0
-offset_right = 252.0
-offset_bottom = 27.0
-text = "Controls (SandboxControls)"
-
-[node name="Stack" type="MarginContainer" parent="LeftColumn"]
-layout_mode = 2
-size_flags_horizontal = 0
-mouse_filter = 2
-
-[node name="EditorOutline" type="ReferenceRect" parent="LeftColumn/Stack"]
-custom_minimum_size = Vector2(260, 104)
-layout_mode = 2
-mouse_filter = 2
-border_color = Color(0.95, 0.82, 0.35, 1)
-border_width = 2.0
-
-[node name="Label" type="Label" parent="LeftColumn/Stack/EditorOutline"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 4.0
-offset_right = 252.0
-offset_bottom = 27.0
-text = "Stack (Action bar + Game log)"
-
-[node name="Stats" type="MarginContainer" parent="LeftColumn"]
-layout_mode = 2
-size_flags_horizontal = 0
-mouse_filter = 2
-
-[node name="EditorOutline" type="ReferenceRect" parent="LeftColumn/Stats"]
+[node name="EditorOutline" type="ReferenceRect" parent="LeftColumn/GodMode"]
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
 mouse_filter = 2
 border_color = Color(0.95, 0.82, 0.35, 1)
 border_width = 2.0
 
-[node name="Label" type="Label" parent="LeftColumn/Stats/EditorOutline"]
+[node name="Label" type="Label" parent="LeftColumn/GodMode/EditorOutline"]
 layout_mode = 0
 offset_left = 8.0
 offset_top = 4.0
 offset_right = 252.0
 offset_bottom = 27.0
-text = "Stats"
-
-[node name="Tests" type="MarginContainer" parent="LeftColumn"]
-layout_mode = 2
-size_flags_horizontal = 0
-mouse_filter = 2
-
-[node name="EditorOutline" type="ReferenceRect" parent="LeftColumn/Tests"]
-custom_minimum_size = Vector2(260, 48)
-layout_mode = 2
-mouse_filter = 2
-border_color = Color(0.95, 0.82, 0.35, 1)
-border_width = 2.0
-
-[node name="Label" type="Label" parent="LeftColumn/Tests/EditorOutline"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 4.0
-offset_right = 252.0
-offset_bottom = 27.0
-text = "Tests"
+text = "God mode (tabbed panel)"

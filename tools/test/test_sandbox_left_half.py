@@ -2,8 +2,8 @@
 
 Run:  python tools/test/test_sandbox_left_half.py
 
-Mirrors game/sandbox/sandbox_layout.tscn (slot column used by sandbox_panel.gd and
-SandboxControls via game/sandbox/sandbox_layout.gd) and the HUD layout in game/match/hud.gd.
+Mirrors game/sandbox/sandbox_layout.tscn (the one GodMode slot used by sandbox_panel.gd's
+tabbed panel; SandboxControls dock into its Sandbox tab) and the HUD layout in game/match/hud.gd.
 At 1280x720, 1600x900 and 1920x1080 it checks that every panel starts at the same left edge,
 that the default (minimized) column stays in the left half, above the match timer and clear of
 every HUD panel, the Settings gear and its audio overlay, and that expanded panels keep that
@@ -32,20 +32,11 @@ WINDOWS = ((1280, 720), (1600, 900), (1920, 1080))
 OVERLAY_MEASURED_HEIGHT = 139.0
 ## HUD status: up to 4 lines (phase, unit, controls, winner) at font 15 -> 24 px per line.
 STATUS_LINE_HEIGHT = 24.0
-## Expanded panel heights measured in Godot (min sizes); minimized panels are COLLAPSED_HEIGHT.
-EXPANDED_HEIGHT = {
-    "SandboxControls": 178.0,  # not collapsible
-    "ActionBar": 214.0,
-    "GameLog": 350.0,
-    "Stats": 242.0,
-    "Tests": 85.0,
-}
-## Slot node name in sandbox_layout.tscn -> panels it holds (top to bottom).
+## Slot node name in sandbox_layout.tscn -> panels it holds (top to bottom). Since the god-mode
+## chrome became one tabbed panel there is exactly one slot and one panel; SandboxControls dock
+## into its Sandbox tab. Its heights are fixed constants (COLLAPSED_HEIGHT / EXPANDED_HEIGHT).
 SLOT_PANELS = {
-    "Controls": ("SandboxControls",),
-    "Stack": ("ActionBar", "GameLog"),
-    "Stats": ("Stats",),
-    "Tests": ("Tests",),
+    "GodMode": ("GodMode",),
 }
 
 Rect = tuple[float, float, float, float]  # left, top, right, bottom
@@ -94,9 +85,10 @@ def _column() -> dict:
 
 
 def _layout() -> dict[str, float]:
-    text = _read(LAYOUT)
-    c = {name: _num(text, name) for name in ("COLUMN_WIDTH", "STACK_SEPARATION", "COLLAPSED_WIDTH")}
-    c["COLLAPSED_HEIGHT"] = _num(_read(PANEL), "COLLAPSED_HEIGHT")
+    c = {"COLUMN_WIDTH": _num(_read(LAYOUT), "COLUMN_WIDTH")}
+    panel = _read(PANEL)
+    c["COLLAPSED_HEIGHT"] = _num(panel, "COLLAPSED_HEIGHT")
+    c["EXPANDED_HEIGHT"] = _num(panel, "EXPANDED_HEIGHT")
     return c
 
 
@@ -130,7 +122,7 @@ def _anchored(view: tuple[float, float], anchors: tuple[float, float, float, flo
 
 
 def sandbox_rects(view: tuple[float, float], collapsed: bool) -> dict[str, Rect]:
-    """Mirror of the LeftColumn VBox flow + the collapse rules in sandbox_panel._set_collapsed."""
+    """Mirror of the LeftColumn VBox flow + sandbox_panel._set_collapsed (fixed heights)."""
     c = _layout()
     col = _column()
     w, h = view
@@ -140,14 +132,9 @@ def sandbox_rects(view: tuple[float, float], collapsed: bool) -> dict[str, Rect]
     for i, slot in enumerate(col["slots"]):
         if i > 0:
             y += col["separation"]
-        for j, name in enumerate(SLOT_PANELS[slot]):
-            if j > 0:
-                y += c["STACK_SEPARATION"]
-            folds = collapsed and name != "SandboxControls"
-            height = c["COLLAPSED_HEIGHT"] if folds else EXPANDED_HEIGHT[name]
-            narrow = folds and name in ("ActionBar", "GameLog")
-            width = c["COLLAPSED_WIDTH"] if narrow else c["COLUMN_WIDTH"]
-            rects[name] = (left, y, left + width, y + height)
+        for name in SLOT_PANELS[slot]:
+            height = c["COLLAPSED_HEIGHT"] if collapsed else c["EXPANDED_HEIGHT"]
+            rects[name] = (left, y, left + c["COLUMN_WIDTH"], y + height)
             y += height
     return rects
 
@@ -238,15 +225,25 @@ def test_panels_use_layout_scene() -> None:
     panel = _read(PANEL)
     assert 'const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")' in panel
     assert "SandboxLayout.instantiate()" in panel
-    for slot in ("STACK", "TESTS", "STATS"):
-        assert f"SandboxLayout.Slot.{slot})" in panel, slot
+    assert "SandboxLayout.place(_panel, _layout, SandboxLayout.Slot.GOD_MODE)" in panel
     ## No hard-coded positions left in the debug panel.
     assert "PRESET_TOP_LEFT" not in panel and "PRESET_TOP_RIGHT" not in panel
-    assert "offset_top = " not in panel.split("func _set_collapsed")[0]
+    assert "offset_top = " not in panel
     controls = _read(CONTROLS)
     assert 'preload("res://game/sandbox/sandbox_layout.gd")' in controls
-    assert "SandboxLayout.place(self, layout, SandboxLayout.Slot.CONTROLS)" in controls
+    ## SandboxControls join the god-mode panel's Sandbox tab, never a second floating panel.
+    assert "SandboxLayout.SANDBOX_PAGE_GROUP" in controls
+    assert "SandboxLayout.place(self, layout, SandboxLayout.Slot.GOD_MODE)" in controls
     assert "PRESET_TOP_RIGHT" not in controls
+
+
+def test_one_panel_fixed_size() -> None:
+    """Tabs switch pages inside a fixed-size panel, so nothing can grow over the HUD."""
+    panel = _read(PANEL)
+    body = panel[panel.index("func _set_collapsed") :]
+    body = body[: body.index("\nfunc ")]
+    assert "COLLAPSED_HEIGHT if collapsed else EXPANDED_HEIGHT" in body
+    assert panel.count("PanelContainer.new()") == 1, "the god-mode chrome must be one panel"
 
 
 def test_scene_has_every_slot_in_left_column() -> None:
@@ -311,6 +308,15 @@ def test_expanded_panels_stay_left_of_status() -> None:
         status = hud_rects(view, "runner")["Status"]
         for name, r in sandbox_rects(view, collapsed=False).items():
             assert r[2] <= status[0], (window, name, _fmt(r), "must stay left of the HUD status")
+
+
+def test_expanded_panel_above_match_timer() -> None:
+    """The open panel ends above the match timer / minimap in the bottom-left corner."""
+    for window in WINDOWS:
+        view = _logical(window)
+        timer = hud_rects(view, "runner")["MatchTimer"]
+        for name, r in sandbox_rects(view, collapsed=False).items():
+            assert r[3] + 12.0 <= timer[1], (window, name, _fmt(r), "overlaps the match timer")
 
 
 def _report() -> None:

@@ -30,12 +30,19 @@ button that restarts into another one.
 
 | Id | Title | Opens in | Crystals | You play | Dummies |
 | --- | --- | --- | --- | --- | --- |
-| `free` | Free play | Hunter phase | 1 000 000 each | Runner (switchable) | – |
+| `free` | Free play | Hunter phase | `EconomyConfig.starting_crystals` each (adjustable) | Runner (switchable) | – |
 | `hunter_dummy` | Hunter training ground | Hunter phase | 1 000 000 each | Hunter | 3 |
 | `early_game` | Early game | Runner preparation | `EconomyConfig.starting_crystals` | Runner | – |
 
-- **Free play** is the sandbox as it was before scenarios existed: both characters on the map,
-  everything affordable, swap sides by clicking a character or using the Runner / Hunter buttons.
+- **Free play**: both characters on the map with the match's real starting Crystals, swap
+  sides by clicking a character or using the Runner / Hunter buttons. For balancing the opening
+  economy, the sandbox panel has a **Start Crystals** dial: **Apply & Restart** sets
+  `EconomyConfig.starting_crystals` and restarts, **Default** restores the `.tres` value and
+  restarts. The dial edits the balance value itself through `SandboxBalanceTuner` (it shows up
+  as a change in F2 and can be saved from there), so there is no second, sandbox-only number. It
+  is shown only for scenarios that read the match starting Crystals (Free play, Early game).
+- **Restart** resets the current scenario at any time: characters respawn, buildings are
+  removed, Crystals go back to the scenario's start value.
 - **Hunter training ground** drops you straight onto the Hunter with a ring of training dummies
   around the Hunter spawn. For trying skills, items, levels and the damage they really produce.
 - **Early game** is a real match opening: the Runner's actual starting Crystals and the full
@@ -87,15 +94,16 @@ fewer.
 > `can_upgrade()` already false. They are kept explicit because "a dummy is worth no bounty"
 > should be readable in the dummy, not inferred from a cost table.
 
-Dials in the sandbox **Test** panel: **HP**, **Invincible** (never goes down — for sustained
-DPS runs), **Reset dummies**, **Clear DPS**. They are static, so they survive a sandbox restart.
+Dials in the god-mode panel's **Dummies** tab (shown while dummies are on the map): **HP**,
+**Invincible** (never goes down — for sustained DPS runs), **Reset dummies**, **Clear DPS**.
+They are static, so they survive a sandbox restart.
 
 ## 4. Balance editor (F2)
 
 The answer to "I want to try a different tower damage / upgrade cost / Hunter damage without
 restarting".
 
-- **Open:** `F2`, or *Test panel → Balance → Edit values*. `Esc` closes it.
+- **Open:** `F2`, or *god-mode panel → Test → Edit values*. `Esc` or `F2` closes it.
 - **Left:** every `.tres` under `res://balance/`, grouped by directory. Discovered at runtime,
   not listed by hand — `src/sandbox/balance_catalog.gd` walks the directory and reads each
   resource's `@export` fields through `get_property_list()`. A balance field added to
@@ -140,7 +148,8 @@ Two kinds of value need more than the write, and `SandboxBalanceTuner.apply_live
 
 Values that are only read once, when a match or sandbox is set up — `MatchConfig.min_players`,
 `runner_head_start_duration`, `EconomyConfig.starting_crystals` — change the *next* sandbox
-start, not the running one. Restart the sandbox (Scenario / Restart) to see them.
+start, not the running one. Restart the sandbox (Scenario / Restart) to see them; for the
+starting Crystals the sandbox panel's **Apply & Restart** does both in one click.
 
 ## 5. Where the code lives
 
@@ -154,9 +163,12 @@ start, not the running one. Restart the sandbox (Scenario / Restart) to see them
 | Balance writes / reset / save | `src/sandbox/balance_tuner.gd` |
 | Balance editor UI | `ui/sandbox/balance_editor.gd` |
 | Scenario picker UI | `ui/sandbox/scenario_picker.gd` |
-| Debug panels, F2, dummy dials | `game/sandbox/sandbox_panel.gd` |
-| In-match sandbox chrome | `game/match/sandbox_controls.gd` |
+| God-mode panel (tabs), F2, dummy dials | `game/sandbox/sandbox_panel.gd` |
+| Sandbox tab content (Runner / Hunter, Scenario, Restart, Exit, Start Crystals) | `game/match/sandbox_controls.gd` |
 | Panel placement | `game/sandbox/sandbox_layout.tscn` |
+
+The god-mode panel is one fixed-size panel with tabs (Sandbox, Test, Dummies, Session, Log);
+layout and dedup rules: `ui_audio.README.md` §6.
 
 ## 6. Tests
 
@@ -174,7 +186,7 @@ written to disk by a careless Save.
 
 | Key | Effect |
 | --- | --- |
-| `G` | Minimize / expand all debug panels |
+| `G` | Minimize / expand the god-mode panel |
 | `F2` | Balance editor |
 | `Esc` | Close the balance editor or the scenario picker |
 
