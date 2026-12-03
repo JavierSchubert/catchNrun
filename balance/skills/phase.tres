@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SkillDef" format=3]
+
+[ext_resource type="Script" path="res://src/skills/skill_def.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = "phase"
+display_name = "Phase"
+role = 0
+target = 1
+cast_range = 0.0
+value_per_second = 0.0
+max_rank = 3
+unlock_levels = PackedInt32Array(6, 11, 16)
+description = "Become invulnerable for a moment to escape. You cannot attack while phased."
+icon_stat = 2
+cooldown_per_rank = PackedFloat64Array(60, 50, 40)
+duration_per_rank = PackedFloat64Array(2, 2.5, 3)
+metadata/effect = "duration = seconds of invulnerability; no attacks while active; movement unchanged"

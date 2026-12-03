@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="PackedScene" path="res://ui/hud/selection_panel/selection_panel.tscn" id="1_selection"]
-[ext_resource type="PackedScene" path="res://ui/hud/hunter_seek_panel.tscn" id="2_seek"]
+[ext_resource type="PackedScene" path="res://ui/hud/hunter_skill_bar.tscn" id="2_skills"]
 
 [node name="SelectionMenu" type="Control"]
 layout_mode = 3
@@ -10,7 +10,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-## Editor entry for selection strip + in-panel Seek skill slot.
+## Editor entry for selection strip + in-panel Hunter skill bar Q / W / E / R.
 
 [node name="SelectionPanel" parent="." instance=ExtResource("1_selection")]
 layout_mode = 1
@@ -24,9 +24,9 @@ offset_top = -216.0
 offset_right = 320.0
 offset_bottom = -16.0
 
-[node name="HunterSeekPanel" parent="SelectionPanel" instance=ExtResource("2_seek")]
+[node name="HunterSkillBar" parent="SelectionPanel" instance=ExtResource("2_skills")]
 layout_mode = 0
-offset_left = 520.0
-offset_top = 20.0
-offset_right = 640.0
-offset_bottom = 170.0
+offset_left = 476.0
+offset_top = 25.0
+offset_right = 626.0
+offset_bottom = 175.0

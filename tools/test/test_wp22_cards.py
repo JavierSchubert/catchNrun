@@ -82,9 +82,9 @@ def test_no_rarity_text_in_card() -> None:
         for rarity in RARITY_NAMES:
             assert rarity not in text, f"{rel} mentions {rarity}"
     panel = _read("ui/hud/hunter_upgrade_panel.gd")
-    assert "rarity_name" not in panel, "level-up panel no longer prints rarity names"
-    assert "rarity_color" in panel, "rarity is shown by colour"
-    assert "Rarity.LEGENDARY" in panel, "legendary glow"
+    assert "rarity_name" not in panel, "level-up panel never prints rarity names"
+    ## WP-32: the card colour is the skill colour (former rarity palette), never text.
+    assert "HunterSkills.COLORS[index]" in panel, "skills are told apart by colour"
 
 
 def test_shared_format_helper() -> None:
@@ -92,47 +92,51 @@ def test_shared_format_helper() -> None:
     assert "static func format_bonus(stat: int, value: float, is_percent: bool) -> String:" in icons
     assert "static func format_amount(stat: int, value: float, is_percent: bool) -> String:" in icons
     assert "static func format_range(stat: int, value_range: Vector2, is_percent: bool) -> String:" in icons
-    progression = _read("src/progression/hunter_upgrade_progression.gd")
-    body = progression.split("static func format_bonus")[1].split("static func ")[0]
-    assert "StatIcons.format_bonus(" in body and "short_number" not in body
     shop = _read("src/shop/shop_catalog.gd")
     body = shop.split("static func format_bonus")[1].split("static func ")[0]
     assert "StatIcons.format_bonus(" in body and "short_number" not in body
 
 
-def test_upgrade_panel_uses_three_cards() -> None:
+def test_upgrade_panel_uses_skill_cards() -> None:
+    """WP-32: one compact card per skill Q / W / E / R in the same 548x200 popup."""
     tscn = _read("ui/hud/hunter_upgrade_panel.tscn")
     assert _load_steps_ok(tscn)
     assert 'path="res://ui/hud/widgets/stat_upgrade_card.tscn"' in tscn
-    for name in ("ChoiceOne", "ChoiceTwo", "ChoiceThree"):
+    for name in ("ChoiceOne", "ChoiceTwo", "ChoiceThree", "ChoiceFour"):
         block = tscn.split(f'[node name="{name}"')[1].split("[node")[0]
         assert 'instance=ExtResource("3_card")' in block, name
         assert "unique_name_in_owner = true" in block, name
         ## Compact cards so the popup matches the 200 px selection panel height.
-        assert "custom_minimum_size = Vector2(172, 146)" in block, name
+        assert "custom_minimum_size = Vector2(124, 146)" in block, name
         assert "compact = true" in block, name
     assert "custom_minimum_size = Vector2(548, 200)" in tscn
     gd = _read("ui/hud/hunter_upgrade_panel.gd")
-    # Selection / RPC behaviour unchanged.
     assert "_choice_buttons[index].pressed.connect(_on_choice_pressed.bind(index))" in gd
-    assert "hunter.request_hunter_upgrade(index)" in gd
-    assert "card.disabled = not complete" in gd
-    assert "HunterUpgradeProgression.value_range(stat, rarity)" in gd
+    assert "hunter.request_skill_rank_up(index)" in gd
+    assert "card.disabled = status != HunterSkills.Status.OK" in gd
+    assert "card.set_entry(" in gd
 
 
 def test_shop_panel_uses_card() -> None:
+    ## WP-41: the shop is a slim left dock; its entries are UpgradeRows (same setter API as
+    ## StatUpgradeCard: set_entry / set_cost / set_level / set_custom_tooltip).
     gd = _read("ui/hud/item_shop_panel/item_shop_panel.gd")
-    assert 'preload("res://ui/hud/widgets/stat_upgrade_card.tscn")' in gd
+    assert 'preload("res://ui/hud/widgets/upgrade_row.gd")' in gd
     body = gd.split("func _make_buy_card")[1].split("\nfunc ")[0]
-    assert "STAT_UPGRADE_CARD.instantiate()" in body
+    assert "UpgradeRowScript.new()" in body
     assert "ShopCatalog.cost_for(entry, level)" in body
     assert "card.set_cost(cost, affordable)" in body
     assert "card.set_level(level)" in body
-    assert "card.disabled = not affordable" in body
+    ## WP-32 H-15: a card is also disabled at the item's top level ("Max").
+    assert "card.disabled = maxed or not affordable" in body
+    assert "ShopCatalog.is_max_level(entry, level)" in body
     assert "ShopCatalog.level_of(inventory" in gd
     assert "ShopCatalog.refund_for(" in gd, "sell cards show the real refund"
     tscn = _read("ui/hud/item_shop_panel/item_shop_panel.tscn")
-    assert "offset_left = -410.0" in tscn and "offset_bottom = 350.0" in tscn
+    ## Left dock (HudDock): 16..376 px wide, below the status line, above the match timer.
+    assert "offset_left = 16.0" in tscn and "offset_right = 376.0" in tscn
+    assert "offset_top = 136.0" in tscn and "offset_bottom = -222.0" in tscn
+    assert 'name="Dim"' not in tscn, "no full-screen dim: the world stays clickable"
 
 
 def test_hud_layout_grown() -> None:

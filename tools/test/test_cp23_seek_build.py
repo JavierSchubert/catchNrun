@@ -28,13 +28,19 @@ def test_skill_def_has_self_cooldown_duration() -> None:
 def test_seek_def_balance() -> None:
     seek = resource_values("balance/skills/seek.tres")
     assert seek["id"] == '"seek"'
-    assert float(seek["cooldown"]) == 30.0
-    assert float(seek["duration"]) == 10.0
+    ## WP-32: Seek is ranked (Q); rank 1 = 6 s / 40 s cooldown, rank 5 = 10 s / 24 s.
+    ## WP-43: it reveals a clicked area; value = radius 250 … 350 px.
+    assert seek["max_rank"] == "5"
+    assert seek["cooldown_per_rank"] == "PackedFloat64Array(40, 36, 32, 28, 24)"
+    assert seek["duration_per_rank"] == "PackedFloat64Array(6, 7, 8, 9, 10)"
     assert seek["role"] == "0"  # HUNTER
+    assert seek["target"] == "2"  # SkillDef.Target.POINT
+    assert seek["value_per_rank"] == "PackedFloat64Array(250, 275, 300, 325, 350)"
     skill = _read("src/skills/seek_skill.gd")
     assert "class_name SeekSkill" in skill
     assert "can_cast" in skill
-    assert "gather_target_positions" in skill
+    assert "radius_at" in skill
+    assert "gather_target_positions" not in skill  # WP-43: no more Runner positions
 
 
 def test_unit_seek_rpc_and_hotkey() -> None:
@@ -42,39 +48,52 @@ def test_unit_seek_rpc_and_hotkey() -> None:
     assert "func request_seek" in unit
     assert "_server_cast_seek" in unit
     assert "_rpc_seek_started" in unit
-    assert "_rpc_seek_targets" in unit
-    assert "KEY_Q" in unit
+    assert "_rpc_seek_targets" not in unit  # WP-43: no arrows, only the reveal
+    assert "func _submit_seek(target: Vector2)" in unit
+    ## WP-32: Q is Seek's cast key in HunterSkills.CAST_KEYS (Q / W / E / R), read by the unit.
+    assert "HunterSkills.CAST_KEYS" in unit
+    assert "const CAST_KEYS := [KEY_Q, KEY_W, KEY_E, KEY_R]" in _read("src/skills/hunter_skills.gd")
     assert "SeekPresentation" in unit
 
 
-def test_seek_presentation_and_minimap_arrows() -> None:
+def test_seek_presentation_and_minimap_reveal() -> None:
     pres = _read("src/skills/seek_presentation.gd")
     assert "class_name SeekPresentation" in pres
     assert "func begin" in pres
     assert "caster_peer_id" in pres
-    assert "visible_for_local_peer" in pres
+    assert "reveal_visible_for_local_peer" in pres
+    assert "func cast_at" in pres
     dots = _read("ui/hud/minimap/minimap_dots.gd")
-    assert "_draw_seek_arrows" in dots
-    assert "SeekPresentation" in dots
-    assert "visible_for_local_peer" in dots
+    assert "_draw_seek_arrows" not in dots
+    assert "_draw_seek_reveal" in dots
+    assert "reveal_visible_for_local_peer" in dots
+    vision = _read("src/vision/vision_system.gd")
+    assert "SeekPresentation.reveal_visible_for_local_peer()" in vision
 
 
-def test_hunter_seek_panel_wired() -> None:
-    panel = _read("ui/hud/hunter_seek_panel.gd")
-    assert "class_name HunterSeekPanel" in panel
-    assert "request_seek" in panel
-    assert "SkillIcons" in panel
+def test_hunter_skill_bar_wired() -> None:
+    ## WP-32: the Seek button became slot Q of the Hunter skill bar Q / W / E / R.
+    bar = _read("ui/hud/hunter_skill_bar.gd")
+    assert "class_name HunterSkillBar" in bar
+    assert "request_skill" in bar
+    assert "SkillIcons" in bar
+    assert "can_cast_skill" in bar
+    slot = _read("ui/hud/widgets/skill_slot_button.gd")
+    assert "class_name SkillSlotButton" in slot
+    assert "func sweep_polygon" in slot
+    assert "_draw_pips" in slot
     icons = _read("src/skills/skill_icons.gd")
     assert "class_name SkillIcons" in icons
     assert "seek_icon" in icons
     hud = _read("game/match/hud.tscn")
-    assert "hunter_seek_panel.tscn" in hud
-    assert "HunterSeekPanel" in hud
+    assert "hunter_skill_bar.tscn" in hud
+    assert "HunterSkillBar" in hud
+    assert not (ROOT / "ui/hud/hunter_seek_panel.gd").exists()
 
 
 def test_hunter_standard_regen() -> None:
     tres = _read("balance/units/hunter.tres")  # health_regeneration lives in a sub_resource
-    assert "health_regeneration = 3.0" in tres  # docs/stats.README.md (CP-22 follow-up)
+    assert "health_regeneration = 6.0" in tres  # docs/stats.README.md (doubled in WP-39)
     assert float(resource_values("balance/units/hunter.tres")["regen_delay_after_damage"]) == 3.0
     role = _read("src/units/role_config.gd")
     assert "regen_delay_after_damage" in role
@@ -116,11 +135,15 @@ def test_one_crystal_mine_cap() -> None:
 
 def test_hunter_damage_crystals_wired() -> None:
     unit = _read("src/units/unit/unit.gd")
-    assert unit.count("award_damage_crystals") >= 2
+    ## Both melee paths pay through _award_hunter_crystals (Plunder multiplier, WP-32).
+    assert unit.count("_award_hunter_crystals(applied)") >= 2
+    assert "GameManager.award_damage_crystals" in unit
     gm = _read("autoloads/game_manager.gd")
     assert "func award_damage_crystals" in gm
     econ = resource_values("balance/rules/economy.tres")
-    assert float(econ["hunter_crystals_per_damage"]) == 0.2
+    ## WP-32 H-14: 0.05 Crystals per point of damage (was 0.2), so farming does not snowball;
+    ## since 2026-12-02 all Crystal numbers x10 and Hunter income x2 -> 1.0.
+    assert float(econ["hunter_crystals_per_damage"]) == 1.0
 
 
 def test_docs_and_checkpoint() -> None:
@@ -140,8 +163,8 @@ def main() -> int:
         test_skill_def_has_self_cooldown_duration,
         test_seek_def_balance,
         test_unit_seek_rpc_and_hotkey,
-        test_seek_presentation_and_minimap_arrows,
-        test_hunter_seek_panel_wired,
+        test_seek_presentation_and_minimap_reveal,
+        test_hunter_skill_bar_wired,
         test_hunter_standard_regen,
         test_build_hotkeys_and_destroy_d,
         test_multi_select_double_click,

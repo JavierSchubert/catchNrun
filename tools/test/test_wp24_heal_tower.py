@@ -1,9 +1,9 @@
 """Offline WP-24 checks — Heal Tower (no Godot required).
 
 Kind appended (never inserted), def / scene / preload wiring, host pulse `_tick_heal` via
-`Building.repair`, HealPath picks (AMOUNT / FREQUENCY, host-validated like tower picks),
-UI kind matches, docs, plus a Python mirror of the pulse rules fed from the real
-`balance/buildings/heal_tower.tres`.
+`Building.repair`, WP-33 R-4 (one target per pulse, +15 % heal per level, plain upgrade —
+the HealPath picks are gone), UI kind matches, docs, plus a Python mirror of the pulse rules
+fed from the real `balance/buildings/heal_tower.tres`.
 
 Run:  python -m pytest tools/test/test_wp24_heal_tower.py -q
   or: python tools/test/test_wp24_heal_tower.py
@@ -59,7 +59,7 @@ def _check_scene_format(rel: str) -> None:
 def test_kind_is_append_only() -> None:
     src = _read("src/buildings/building_def.gd")
     enum = re.search(r"enum Kind \{([^}]*)\}", src).group(1)
-    assert [k.strip() for k in enum.split(",")] == ["WALL", "TOWER", "CRYSTAL_MINE", "HEAL_TOWER"]
+    assert [k.strip() for k in enum.split(",")] == ["WALL", "TOWER", "CRYSTAL_MINE", "HEAL_TOWER", "RESEARCH_CENTER"]
     ## The stored ints of the existing defs must not move.
     assert "kind" not in _tres_values("balance/buildings/wall.tres")  # default 0 = WALL
     assert _tres_values("balance/buildings/tower.tres")["kind"] == "1"
@@ -69,37 +69,34 @@ def test_kind_is_append_only() -> None:
 
 def test_def_fields_and_helper() -> None:
     src = _read("src/buildings/building_def.gd")
-    for field in ("heal_radius", "heal_amount", "heal_interval", "heal_amount_per_pick", "heal_frequency_per_pick"):
+    for field in ("heal_radius", "heal_amount", "heal_interval", "heal_amount_growth"):
         assert re.search(rf"@export var {field} := ", src), field
-    ## The old continuous per-level model is gone.
-    for gone in ("heal_per_second", "heal_growth"):
+    ## The old continuous per-level model and the WP-24 picks are gone (WP-33 R-4).
+    for gone in ("heal_per_second", "heal_amount_per_pick", "heal_frequency_per_pick",
+                 "heal_amount_for_picks", "heal_interval_for_picks", "heal_extra_target_levels"):
         assert gone not in src, gone
-    assert "heal_amount * (1.0 + heal_amount_per_pick * maxi(amount_picks, 0))" in _func_body(src, "heal_amount_for_picks")
-    assert "heal_interval / (1.0 + heal_frequency_per_pick * maxi(frequency_picks, 0))" in _func_body(src, "heal_interval_for_picks")
+    assert "heal_amount * pow(heal_amount_growth, maxi(level, 1) - 1)" in _func_body(src, "heal_amount_for_level")
 
 
-def test_heal_path_enum_is_separate_and_tower_path_untouched() -> None:
+def test_pick_enums_are_gone() -> None:
+    """WP-33 R-3 / R-4: neither Towers nor Heal Towers have stat picks any more."""
     src = _read("src/buildings/building_def.gd")
-    tower = re.search(r"enum TowerPath \{([^}]*)\}", src).group(1)
-    assert [k.strip() for k in tower.split(",")] == ["RANGED_DAMAGE", "ATTACK_SPEED", "CRIT", "ATTACK_RANGE"]
-    heal = re.search(r"enum HealPath \{([^}]*)\}", src).group(1)
-    assert [k.strip() for k in heal.split(",")] == ["AMOUNT", "FREQUENCY"]
-
-
-def test_heal_picks_replicated_and_host_validated() -> None:
-    src = _read("src/buildings/building.gd")
-    assert "var heal_picks := PackedInt32Array([0, 0])" in src
-    for fn in ("queue_heal_pick", "pending_heal_pick", "heal_pick_count", "is_valid_heal_pick", "current_heal_amount", "current_heal_interval"):
-        assert f"func {fn}(" in src, fn
-    complete = _func_body(src, "_complete_construction")
-    assert "heal_picks[_pending_pick] += 1" in complete
+    assert "enum TowerPath" not in src and "enum HealPath" not in src
+    building = _read("src/buildings/building.gd")
+    for gone in ("tower_picks", "heal_picks", "queue_heal_pick", "is_valid_upgrade_pick", "upgrade_requires_pick"):
+        assert gone not in building, gone
     tscn = _read("src/buildings/building.tscn")
-    assert 'NodePath(".:heal_picks")' in tscn
+    assert 'NodePath(".:heal_picks")' not in tscn and 'NodePath(".:tower_picks")' not in tscn
+
+
+def test_heal_tower_upgrade_is_plain() -> None:
+    src = _read("src/buildings/building.gd")
+    assert "def.heal_amount_for_level(level)" in _func_body(src, "current_heal_amount")
+    assert "def.heal_interval" in _func_body(src, "current_heal_interval")
     cm = _read("src/construction/construction_manager.gd")
     upgrade = _func_body(cm, "_server_upgrade")
-    assert "upgrade_requires_pick()" in upgrade and "is_valid_upgrade_pick(pick)" in upgrade
-    ## Validation happens before the spend; the pick is queued only after it.
-    assert upgrade.index("is_valid_upgrade_pick") < upgrade.index("try_spend_crystals") < upgrade.index("queue_upgrade_pick")
+    assert "pick" not in upgrade
+    assert upgrade.index("can_upgrade()") < upgrade.index("try_spend_crystals") < upgrade.index("begin_upgrade()")
 
 
 def test_heal_tower_def_values() -> None:
@@ -107,15 +104,15 @@ def test_heal_tower_def_values() -> None:
     v = _def_values("balance/buildings/heal_tower.tres")
     assert v["id"] == '"heal_tower"'
     assert v["footprint"] == "Vector2i(2, 2)"
-    assert float(v["base_cost"]) == 30.0
-    assert float(v["cost_growth"]) == 1.8
-    assert int(v["max_level"]) == 20
+    ## Rebalance 2026-12-02: Crystal numbers x10, cost x1.35, max level 12, heal x1.2 per level.
+    assert float(v["base_cost"]) == 300.0
+    assert float(v["cost_growth"]) == 1.35
+    assert int(v["max_level"]) == 12
     assert float(v["heal_radius"]) == 220.0
     assert float(v["heal_amount"]) == 6.0
     assert float(v["heal_interval"]) == 1.0
-    assert float(v["heal_amount_per_pick"]) == 0.2
-    assert float(v["heal_frequency_per_pick"]) == 0.2
-    assert "heal_per_second" not in v and "heal_growth" not in v
+    assert float(v["heal_amount_growth"]) == 1.2
+    assert "heal_per_second" not in v and "heal_amount_per_pick" not in v
     assert float(v["base_hp"]) > 0.0, "HealthComponent.setup(0.0) trap"
 
 
@@ -172,38 +169,44 @@ def test_tick_heal_host_only_via_repair() -> None:
         assert snippet in targets, snippet
     assert "Kind.WALL" not in targets, "every own structure is healed, not only Walls"
     assert "FloatingNumber.Kind.REGEN" in pulse and "healed >= 1.0" in pulse
-    ## Never writes the shield.
-    assert "shield" not in heal and "shield" not in pulse and "shield" not in targets
+    ## The shield is touched only through the Shield Restore research (WP-27): the pulse refills
+    ## it by BaseResearchEffects.shield_restore_share, and only then a dented shield is a target.
+    assert "shield" not in heal
+    assert "BaseResearchEffects.shield_restore_share(owner_peer_id)" in pulse
+    assert "if shield_share > 0.0" in pulse
+    assert "BaseResearchEffects.shield_restore_share(owner_peer_id) > 0.0" in targets
 
 
-def test_pulse_heals_limited_targets() -> None:
-    """One wall per pulse (most damaged first); more from heal_extra_target_levels."""
+def test_pulse_heals_one_target() -> None:
+    """WP-33 R-4: one structure per pulse at every level (focus first, else the nearest)."""
     src = _read("src/buildings/building.gd")
     assert "for structure in heal_pulse_targets():" in _func_body(src, "_heal_pulse")
     pulse = _func_body(src, "heal_pulse_targets")
     assert "heal_target_count()" in pulse and "sort_custom" in pulse
+    assert "return 1" in _func_body(src, "heal_target_count")
     v = _tres_values("balance/buildings/heal_tower.tres")
-    assert v["heal_extra_target_levels"] == "PackedInt32Array(10, 18)"
+    assert "heal_extra_target_levels" not in v
 
 
 def test_ui_and_vision_kind_matches() -> None:
     panel = _read("ui/hud/building_panel/building_panel.gd")
     assert '"heal_tower"' in panel and "KEY_H" in panel
     assert "BuildingDef.Kind.HEAL_TOWER:\n\t\t\treturn \"heal_tower\"" in _func_body(panel, "_build_key_for_kind")
-    for fn in ("_bind_building_stat_rows", "_upgrade_hotkey_label"):
+    ## The upgrade key comes from UPGRADE_HOTKEYS (checked below); the tooltip names the kind.
+    for fn in ("_bind_building_stat_rows", "_upgrade_tooltip_for", "_upgrade_delta_text"):
         assert "BuildingDef.Kind.HEAL_TOWER" in _func_body(panel, fn), fn
-    ## Heal Tower upgrades are picks only: own pick grid, no plain Upgrade button, no H upgrade.
+    ## WP-33 R-6: the Heal Tower has the plain Upgrade button with its build key H.
     area = _func_body(panel, "_refresh_upgrade_area")
-    assert "var is_heal_tower := def.kind == BuildingDef.Kind.HEAL_TOWER" in area
-    assert "_upgrade_button.visible = not is_tower and not is_heal_tower" in area
-    assert "_heal_pick_grid.visible = is_heal_tower" in area
-    assert 'HEAL_PICK_NAMES := ["Amount", "Frequency"]' in panel
+    assert "_upgrade_button.visible = true" in area
+    assert "_heal_pick_grid" not in panel and "HEAL_PICK_NAMES" not in panel
+    assert "KEY_H: BuildingDef.Kind.HEAL_TOWER" in panel
     assert "heal_per_second" not in panel
     rows = _func_body(panel, "_bind_building_stat_rows")
     assert "current_heal_amount()" in rows and "current_heal_interval()" in rows
     assert "HealTargetsText.radius_and_targets(building)" in rows, "radius row also shows the target count"
     shared = _read("src/buildings/heal_targets_text.gd")
-    assert "def.heal_radius" in shared and "heal_target_count()" in shared and "next_heal_target_level" in shared
+    assert "def.heal_radius" in shared and "heal_target_count()" in shared
+    assert "next_heal_target_level" not in shared
     sel = _read("ui/hud/selection_panel/selection_panel.gd")
     body = _func_body(sel, "_bind_building_stat_values")
     assert "BuildingDef.Kind.HEAL_TOWER" in body
@@ -238,14 +241,10 @@ def test_python_mirror_of_heal_rules() -> None:
     radius = float(v["heal_radius"])
     amount = float(v["heal_amount"])
     interval = float(v["heal_interval"])
-    amount_step = float(v["heal_amount_per_pick"])
-    frequency_step = float(v["heal_frequency_per_pick"])
+    growth = float(v["heal_amount_growth"])
 
-    def amount_for(picks: int) -> float:
-        return amount * (1.0 + amount_step * max(picks, 0))
-
-    def interval_for(picks: int) -> float:
-        return interval / (1.0 + frequency_step * max(picks, 0))
+    def amount_for(level: int) -> float:
+        return amount * growth ** (max(level, 1) - 1)
 
     def pulses(seconds: float, step: float, pulse_interval: float) -> int:
         timer, count = 0.0, 0
@@ -270,15 +269,13 @@ def test_python_mirror_of_heal_rules() -> None:
     ]
     names = [w["name"] for w in _heal_targets(tower, walls, radius)]
     assert names == ["own", "tower", "upgrading"], names
-    ## Lv 1 keeps the old 6 HP/s.
-    assert math.isclose(amount_for(0) / interval_for(0), 6.0)
-    assert math.isclose(amount_for(1), 7.2)
-    assert math.isclose(interval_for(1), 1.0 / 1.2)
-    assert math.isclose(amount_for(3), 6.0 * 1.6), "picks sum, never compound"
-    assert pulses(5.0, 1.0 / 60.0, interval_for(0)) == 5
-    assert pulses(5.05, 1.0 / 60.0, interval_for(1)) == 6
+    ## Lv 1 keeps the old 6 HP/s; each level x1.2, compounding (rebalance 2026-12-02).
+    assert math.isclose(amount_for(1) / interval, 6.0)
+    assert math.isclose(amount_for(2), 7.2)
+    assert math.isclose(amount_for(3), 6.0 * 1.2 ** 2), "the level growth compounds"
+    assert pulses(5.0, 1.0 / 60.0, interval) == 5
     ## A Lv 1 wall (250 HP) refills from half in a reasonable time at Lv 1.
-    assert 5.0 <= 125.0 / (amount_for(0) / interval_for(0)) <= 60.0
+    assert 5.0 <= 125.0 / (amount_for(1) / interval) <= 60.0
 
 
 def test_tests_and_runner_exist() -> None:
@@ -291,9 +288,9 @@ def test_tests_and_runner_exist() -> None:
         "_test_never_restores_the_shield",
         "_test_ignores_wall_under_construction",
         "_test_pulse_timing",
-        "_test_amount_pick",
-        "_test_frequency_pick",
-        "_test_upgrade_requires_a_heal_pick",
+        "_test_heal_grows_per_level",
+        "_test_upgrade_is_plain",
+        "_test_always_one_target",
     ):
         assert f"func {name}" in gd, name
     assert 'print("PASS: heal tower")' in gd and "get_tree().quit(" in gd
@@ -305,13 +302,14 @@ def test_docs() -> None:
     construction = _read("docs/construction.README.md")
     assert "### 5.1. Heal Tower" in construction
     assert "heal_radius" in construction and "repair()" in construction
-    assert "HealPath" in construction and "heal_interval" in construction
-    assert "heal_per_second" not in construction
+    assert "heal_amount_growth" in construction and "heal_interval" in construction
+    assert "HealPath" not in construction and "heal_per_second" not in construction
     economy = _read("docs/economy.README.md")
-    assert "| Heal Tower | 30 | ×1.8 | 20 |" in economy
-    assert "heal_per_second" not in economy and "heal_growth" not in economy
+    assert "| Heal Tower | 300 | ×1.35 | 12 |" in economy
+    assert "heal_per_second" not in economy
     controls = _read("docs/controls.README.md")
-    assert "`[1] Amount`" in controls and "`[2] Frequency`" in controls
+    assert "`[1] Amount`" not in controls and "`[2] Frequency`" not in controls
+    assert "`[H] Upgrade`" in controls
     assert "`[U] Upgrade`" not in controls
 
 

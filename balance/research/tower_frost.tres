@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchDef" format=3 uid="uid://dkofqxdj85526"]
+
+[ext_resource type="Script" uid="uid://bckclxexxdowc" path="res://src/research/research_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "tower_frost"
+display_name = "Frost"
+description = "Tower hits slow the Hunter's movement and attacks."
+icon_stat = 3
+cost_per_level = PackedFloat64Array(600, 1500, 3500)
+seconds_per_level = PackedFloat64Array(20, 35, 50)
+value_per_level = PackedFloat64Array(0.2, 0.3, 0.4)
+duration = 2.0
+metadata/effect = "value = movement and attack speed slow (0.2 = -20 %) for `duration` seconds after each hit"

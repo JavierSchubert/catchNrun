@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="SkillDef" format=3]
+
+[ext_resource type="Script" path="res://src/skills/skill_def.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = "breaker"
+display_name = "Breaker"
+role = 0
+target = 1
+cast_range = 0.0
+value_per_second = 0.0
+max_rank = 5
+description = "Your next hit is a heavy strike, extra strong against structures."
+icon_stat = 4
+cooldown_per_rank = PackedFloat64Array(10, 9, 8, 7, 6)
+duration_per_rank = PackedFloat64Array(4, 4, 4, 4, 4)
+value_per_rank = PackedFloat64Array(1.5, 1.75, 2, 2.25, 2.5)
+secondary_per_rank = PackedFloat64Array(2, 2, 2, 2, 2)
+metadata/effect = "value = damage multiplier of the next hit within `duration` seconds; secondary = further multiplier against structures"

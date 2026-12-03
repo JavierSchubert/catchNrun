@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/hud/hunter_skill_bar.gd" id="1_script"]
+
+[node name="HunterSkillBar" type="Control"]
+custom_minimum_size = Vector2(150, 150)
+layout_mode = 3
+anchors_preset = 0
+visible = false
+mouse_filter = 2
+script = ExtResource("1_script")

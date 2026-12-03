@@ -107,9 +107,10 @@ def test_building_panel_has_stat_rows_and_sections() -> None:
         "StatHp",
         "DestroyButton",
         "UpgradeButton",
-        "PickGrid",
     ):
         assert name in text
+    ## WP-33 R-6: the Tower / Heal Tower pick grids are gone (plain Upgrade for every kind).
+    assert "PickGrid" not in text and "HealPickGrid" not in text
     assert 'path="res://ui/hud/widgets/stat_icon_row.tscn"' in text
 
 

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ResearchDef" format=3 uid="uid://ngkgptuha3u2"]
+
+[ext_resource type="Script" uid="uid://bckclxexxdowc" path="res://src/research/research_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "first_aid"
+display_name = "First Aid"
+tab = 2
+description = "Your Runner regenerates health out of combat."
+icon_stat = 1
+cost_per_level = PackedFloat64Array(600, 1500, 3500)
+seconds_per_level = PackedFloat64Array(20, 35, 50)
+value_per_level = PackedFloat64Array(2, 4, 6)
+duration = 5.0
+metadata/effect = "value = HP per second; starts duration seconds after the last hit taken"

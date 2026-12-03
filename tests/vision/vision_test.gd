@@ -37,6 +37,9 @@ func _ready() -> void:
 	_test_dead_unit_is_not_a_source()
 	_test_building_grants_vision()
 	_test_terrain_states()
+	_test_vision_stops_at_cliffs()
+	_test_seek_reveal_is_a_caster_only_source()
+	_test_minimap_camera_frame()
 	_test_structure_last_known()
 	_test_units_leave_no_last_known()
 	_test_destroyed_structure_is_purged_on_re_reveal()
@@ -235,6 +238,112 @@ func _test_terrain_states() -> void:
 		"explored terrain grows beyond what is visible now"
 	)
 	_end()
+
+
+## §3.1: vision does not cross cliffs. A source reveals only its own level; a ramp belongs to
+## the lowland and its plateau. Without terrain levels (above) the map is one level.
+func _test_vision_stops_at_cliffs() -> void:
+	_begin(RoleConfig.Role.RUNNER)
+	var runner := _spawn_unit(RUNNER_SCENE, ALLY_PEER_A, Vector2.ZERO)
+	var reach := runner.get_vision_range()
+	## Plateau east of the Runner, inside its vision circle; its ramp between both.
+	var plateau := _rect_polygon(Rect2(reach * 0.3, -reach * 0.3, reach * 0.6, reach * 0.6))
+	var ramp := _rect_polygon(Rect2(reach * 0.1, -reach * 0.1, reach * 0.2, reach * 0.2))
+	var plateaus: Array[PackedVector2Array] = [plateau]
+	var ramps: Array[PackedVector2Array] = [ramp]
+	_vision.set_terrain_levels(plateaus, ramps)
+	var top := Vector2(reach * 0.6, 0.0)
+	var low := Vector2(-reach * 0.5, 0.0)
+	var on_ramp := Vector2(reach * 0.2, 0.0)
+	var hunter := _spawn_unit(HUNTER_SCENE, ENEMY_PEER, top)
+
+	_vision.update_vision()
+	_check(_vision.terrain_state(low) == VisionKnowledge.State.VISIBLE, "lowland source lights the lowland")
+	_check(_vision.terrain_state(top) == VisionKnowledge.State.UNEXPLORED, "lowland source does not light the plateau")
+	_check(not _vision.is_world_visible(top), "a plateau point is not visible from below")
+	_check(not _vision.can_see_unit(hunter), "an enemy on the plateau is hidden from below")
+	_check(_vision.is_world_visible(on_ramp), "the ramp is visible from the lowland")
+
+	_place(runner, top + Vector2(0.0, reach * 0.1))
+	_vision.update_vision()
+	_check(_vision.terrain_state(top) == VisionKnowledge.State.VISIBLE, "a source on the plateau lights it")
+	_check(_vision.can_see_unit(hunter), "an enemy on the same plateau is visible")
+	_check(not _vision.is_world_visible(Vector2(0.0, 0.0)), "the lowland is not visible from the plateau")
+	_check(_vision.is_world_visible(on_ramp), "the ramp is visible from its plateau")
+
+	_place(runner, on_ramp)
+	_vision.update_vision()
+	_check(_vision.is_world_visible(top) and _vision.is_world_visible(Vector2(0.0, reach * 0.4)),
+		"a source on the ramp sees its plateau and the lowland")
+
+	var none: Array[PackedVector2Array] = []
+	_vision.set_terrain_levels(none, none)
+	_place(runner, Vector2.ZERO)
+	_vision.update_vision()
+	_check(_vision.terrain_state(top) == VisionKnowledge.State.VISIBLE, "without levels vision is a plain circle")
+	_end()
+
+
+## WP-43: the Hunter's Seek reveal is an extra vision source for the casting peer only; it
+## shows Runners far from the Hunter and ignores cliff levels.
+func _test_seek_reveal_is_a_caster_only_source() -> void:
+	_begin(RoleConfig.Role.HUNTER)
+	var hunter := _spawn_unit(HUNTER_SCENE, ALLY_PEER_A, Vector2.ZERO)
+	var reach := hunter.get_vision_range()
+	var far := Vector2(_far_distance(reach), 0.0)
+	var runner := _spawn_unit(RUNNER_SCENE, ENEMY_PEER, far)
+	## The Runner stands on a plateau; the Hunter is in the lowland.
+	var plateaus: Array[PackedVector2Array] = [_rect_polygon(Rect2(far - Vector2(200.0, 200.0), Vector2(400.0, 400.0)))]
+	var ramps: Array[PackedVector2Array] = []
+	_vision.set_terrain_levels(plateaus, ramps)
+	_vision.update_vision()
+	_check(not _vision.can_see_unit(runner), "a far Runner is hidden without Seek")
+
+	SeekPresentation.begin(5.0, 30.0, LOCAL_PEER_ID, far, 150.0)
+	_vision.update_vision()
+	_check(_vision.can_see_unit(runner), "the Seek reveal shows the Runner (even on a plateau)")
+	_check(_vision.terrain_state(far) == VisionKnowledge.State.VISIBLE, "the revealed area is lit")
+	_check(_vision.terrain_state(far + Vector2(0.0, 350.0)) != VisionKnowledge.State.VISIBLE,
+		"only a small area is revealed")
+
+	SeekPresentation.begin(5.0, 30.0, LOCAL_PEER_ID + 50, far, 150.0)
+	_vision.update_vision()
+	_check(not _vision.can_see_unit(runner), "another peer's Seek reveals nothing here")
+
+	## A reveal away from every Runner: a Runner viewer must not get it as a source.
+	var empty_spot := Vector2(-far.x, 0.0)
+	SeekPresentation.begin(5.0, 30.0, LOCAL_PEER_ID, empty_spot, 150.0)
+	_set_viewer_role(RoleConfig.Role.RUNNER)
+	_vision.update_vision()
+	_check(not _vision.is_world_visible(empty_spot), "a Runner viewer never sees through a Seek reveal")
+	SeekPresentation.reset()
+	_set_viewer_role(RoleConfig.Role.HUNTER)
+	_vision.update_vision()
+	_check(not _vision.can_see_unit(runner), "the Runner is hidden again after the reveal")
+	_end()
+
+
+## The minimap camera frame is VIEW_RECT_SCALE of the real view, centred on the camera.
+func _test_minimap_camera_frame() -> void:
+	var minimap := MatchMinimap.new()
+	minimap.size = Vector2(220.0, 146.0)
+	var bounds := minimap.map_bounds
+	var view := Vector2(1920.0, 1080.0)
+	var rect: Rect2 = MINIMAP_DOTS.camera_view_rect(minimap, bounds.get_center(), view, Vector2.ONE)
+	var full := minimap.draw_area_size() * (view / bounds.size)
+	_check(MINIMAP_DOTS.VIEW_RECT_SCALE < 1.0, "the camera frame is drawn smaller than the view")
+	_near(rect.size.x, full.x * MINIMAP_DOTS.VIEW_RECT_SCALE, "frame width is the scaled view width", 0.5)
+	_near(rect.size.y, full.y * MINIMAP_DOTS.VIEW_RECT_SCALE, "frame height is the scaled view height", 0.5)
+	_check(rect.get_center().distance_to(minimap.world_to_minimap(bounds.get_center())) < 0.5,
+		"the frame stays centred on the camera")
+	_check(MINIMAP_DOTS.camera_view_rect(minimap, Vector2.ZERO, view, Vector2.ZERO).size == Vector2.ZERO,
+		"a degenerate zoom draws no frame")
+	minimap.free()
+
+
+func _rect_polygon(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+		Vector2(rect.position.x, rect.end.y)])
 
 
 ## §5.3: a structure that was seen stays on the map at its last-known state while hidden.

@@ -6,6 +6,17 @@ extends Resource
 @export var starting_crystals := 20.0 ## Crystals every player starts a match with.
 
 ## Crystals the Hunter earns per point of damage actually applied to a target.
-## 0.2 means a 25-damage swing pays 5 Crystals (docs/economy.README.md §3.1).
+## 0.05 means a 22.5-damage swing pays about 1.1 Crystals (docs/economy.README.md §3.1).
 ## The conversion lives in GameManager.award_damage_crystals(), never at the combat call site.
 @export var hunter_crystals_per_damage := 0.2
+
+## Structure bounty (WP-32 H-22): when the Hunter destroys a structure he gets
+## hunter_structure_bounty_base + hunter_structure_bounty_share x the Crystals invested in it
+## (every level, plus a running upgrade). Paid once per structure, in
+## GameManager.award_structure_bounty(); repair / heal / shields only delay it. The base makes
+## early kills count too (a Lv 1 Wall cost only 8).
+@export_range(0.0, 1.0, 0.01) var hunter_structure_bounty_share := 0.3
+@export var hunter_structure_bounty_base := 15.0
+## Seconds after the Hunter's last hit during which the owner's own demolish still pays the
+## Hunter his bounty, so demolishing a dying structure never denies it.
+@export var bounty_deny_window := 10.0

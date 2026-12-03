@@ -132,7 +132,7 @@ Default column at 1920×1080, top to bottom (8 px apart; a minimized panel pulls
 | `SandboxControls` | `Controls` (sandbox match only) | 16–276 × 12–190 (not minimizable) | Start-menu sandbox: Runner / Hunter / Restart / Exit |
 | Action bar | `Stack` | 260 × 214 → 200 × 48 | Native: Host, Runner/Hunter icon buttons, quick start, continue, skip, reset (wrapping `HFlowContainer`); Headless **on by default**; Godot path. Browser host: Runner/Hunter bot requests, quick start, continue, skip, reset |
 | Status + game log | `Stack`, directly under the action bar | 260 × 350 → 200 × 48 | Phase, peers, last action text, scrolling game log |
-| Stats (active) | `Stats` | 260 × 242 → 260 × 48 | Crit / lifesteal / damage / regen / XP buttons (2 columns) for combat-FX testing |
+| Test (active) | `Stats` | 260 × ~440 → 260 × 48 | WP-32: Hunter level − / + / Lv 1 / Max, Choose skills (opens the skill picker), Reset skills; switches No skill cooldowns / Instant build (`GameManager.debug_*`, session-wide); crit / lifesteal / damage / regen / reset buttons (2 columns) for combat-FX testing |
 | Tests | `Tests` (native only) | 260 × 85 → 260 × 48 | Open lobby / roles / game alone (one row) |
 
 The default (everything minimized) column ends at y 414: clear of the HUD status (starts at x 280), the match timer / minimap and every other HUD panel. With **every** panel expanded the column is taller than the screen — press `G` to fold all, or rearrange the slots in the scene.
@@ -140,6 +140,8 @@ The default (everything minimized) column ends at y 414: clear of the HUD status
 Every panel has a **Minimize / Expand** button in its header; a minimized panel shrinks to its header and keeps its anchor corner. `G` (god mode) minimizes all panels at once, or expands them all again when everything is already minimized. `G` is ignored while the Godot-path field has focus.
 
 Match HUD status sits **top-center** (`hud.gd` `_layout_status`, not offset for the sandbox); the sandbox chrome starts below it. Bottom chrome is laid out at runtime in `game/match/hud.gd`: minimap bottom-left (220×146) with an elapsed-match timer tile directly above it (220×36), selection strip (~640×200) with Hunter Seek nested in an in-panel skill slot, Runner building/manage panel bottom-right (~420×600) with a pinned Upgrade/Destroy footer and 2-column structure stats, Hunter level-up rewards bottom-right **above** the selection band (~430×250). Settings gear docks **top-right** (not inside the build panel). Editor menu shells: `ui/hud/menus/{build,manage,selection}_menu.tscn`. Build vs manage visibility is gated by `HudMode`. Shared HUD widget: `ui/hud/widgets/stat_icon_row.tscn`. Sandbox hosts a **Stats (active)** panel in the left sandbox column for combat FX testing.
+
+**Left HUD dock (WP-41):** the Item Shop and the Research panel share one slim column on the left edge (`ui/hud/widgets/hud_dock.gd`): x 16–376, from y 136 (below the status line) down to 222 px above the bottom (clear of the match timer / minimap), no full-screen dim. Rows are `ui/hud/widgets/upgrade_row.gd` (340×48: icon, name + `Lv N`, effect line, price). Only one dock is open at a time. While the sandbox chrome column is visible (group `sandbox_layout`, checked on every open) the dock starts at x 288, right of the god-mode column. Close rules: `controls.README.md` (shop) and `research.README.md` §3.
 
 ### 6.1. Start-menu Sandbox (Runner + Hunter)
 
@@ -152,9 +154,26 @@ The lobby's **Sandbox** button (hidden in browsers; also `--scene=sandbox`) call
 
 ---
 
-## 7. Related map / camera notes
+## 7. Hunter skill effects in the world (WP-32)
 
-- Active match map: `game/maps/arena_plateau.tscn` (lava / `tiles/v3` tileset), not the space atlas.
+Every player must be able to read what the Hunter is doing, without extra numbers. `SkillEffects` (`src/skills/skill_effects.gd`) is created as a child of every Hunter unit (`Unit._ready`), so fog / visibility hide it together with the Hunter. It only reads the replicated skill state (`Unit.skill_effect_left`, slot-based, any loadout), so host and clients draw the same.
+
+| Skill | World effect |
+| --- | --- |
+| Sprint | Faint afterimages of the Hunter sprite behind him (5-sample ring buffer, every 0.05 s) |
+| Breaker (armed) | The sword glows orange (additive pulse over the blade, `HunterWeapon.set_glow`) until the strike is used |
+| Frenzy | Pulsing red aura ring under the Hunter |
+| Plunder | Four light blue crystal sparks circling him |
+| Phase | The unit draws him see-through (`Unit.PHASE_ALPHA`); a soft pale shimmer ring on top |
+| Seek | Caster only: dashed aim ring at the cursor, then a blue ring around the revealed area (`SeekOverlay`, above the fog) and on the minimap |
+
+Above the name label a small row of **status icons** (18 px, `SkillIcons`, dark backdrop) lists every running effect in the order Sprint, Breaker, Frenzy, Plunder, Phase. Aura and afterimages draw under the sprite (`z_index -1`), the icons above it. Cost: one `_process` per Hunter reading five timers; a layer only redraws while visible; no per-frame allocations. No cast sounds: `SoundManager` has no fitting positional one-shot yet. Test: `tests/skills/skill_effects_test.tscn`.
+
+---
+
+## 8. Related map / camera notes
+
+- Active match map: `game/maps/volcano_map/volcano_map.tscn` (`assets/sprites/maps/volcano_map/map.png` ×4); the minimap shows the same art scaled to its 220×146 frame (3:2).
 - Optional props + editor spawn-ring preview on the arena; gizmos hide at runtime.
 - Camera overscroll, UI-aware edge scroll, and no kill-recenter: `docs/controls.README.md` §2.
 - Optional style gallery: `ui/widgets/ui_kit/ui_kit.tscn`.

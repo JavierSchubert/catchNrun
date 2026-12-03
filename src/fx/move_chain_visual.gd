@@ -34,7 +34,8 @@ static func site_entry(rect: Rect2) -> Dictionary:
 
 
 func _ready() -> void:
-	z_index = 4
+	## Above the world fog (10) like the click markers, so a chain into the fog stays readable.
+	z_index = 11
 	set_process(true)
 
 

@@ -5,21 +5,19 @@ extends Node2D
 
 @export var hunter_scene: PackedScene
 @export var runner_scene: PackedScene
-## Players spawn on a ring around map center so they do not stack on top of each other.
+## Fallback without a map: players spawn on a ring around map center so they do not stack.
+## With the Volcano map (WP-38) Runners use its Spawns/Player* markers, the Hunter Spawns/Hunter.
 @export var spawn_ring_radius := 220.0
-## Sandbox only: Runner and Hunter spawn this far left / right of the map center.
-const SANDBOX_SPAWN_OFFSET := 450.0
 const ITEM_SHOP_SCENE := preload("res://src/buildings/item_shop/item_shop.tscn")
 
 var _spawned: Dictionary = {}
 
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
 @onready var players_root: Node2D = $Players
-@onready var spawn_points: Node2D = $SpawnPoints
+@onready var map: VolcanoMap = get_node_or_null("VolcanoMap") as VolcanoMap
 
 
 func _ready() -> void:
-	_hide_spawn_gizmos()
 	_spawn_item_shop()
 	spawner.spawn_function = _spawn_unit
 	GameManager.all_players_loaded.connect(_spawn_pending)
@@ -38,28 +36,15 @@ func _spawn_item_shop() -> void:
 		return
 	var construction := get_node_or_null("ConstructionManager") as ConstructionManager
 	var shop := ITEM_SHOP_SCENE.instantiate() as ItemShop
+	## WP-38: the map centre is the lava spire; the shop stands on the map's ShopSpot.
+	var spot := map.shop_position() if map != null else PlateauMap.spawn_center()
 	if construction != null:
 		shop.grid = construction.grid
-		shop.anchor_cell = construction.grid.snap_anchor_cell(
-			PlateauMap.spawn_center(), ItemShop.FOOTPRINT
-		)
+		shop.anchor_cell = construction.grid.snap_anchor_cell(spot, ItemShop.FOOTPRINT)
 	else:
-		shop.global_position = PlateauMap.spawn_center()
+		shop.global_position = spot
 	shop.name = "ItemShop"
 	add_child(shop)
-
-
-func _hide_spawn_gizmos() -> void:
-	## Spawn_mark sprites are editor/layout aids; hide them during play.
-	for marker in spawn_points.get_children():
-		var gizmo := marker.get_node_or_null("Gizmo") as CanvasItem
-		if gizmo != null:
-			gizmo.visible = false
-	var arena := get_node_or_null("ArenaPlateau")
-	if arena != null:
-		var preview := arena.get_node_or_null("EditorSpawnPreview") as CanvasItem
-		if preview != null:
-			preview.visible = false
 
 
 func _on_phase_changed(_phase: GameManager.Phase) -> void:
@@ -102,18 +87,36 @@ func _spawn_unit(data: Dictionary) -> Node:
 
 
 func _position_for(peer_id: int, role: int) -> Vector2:
-	if GameManager.sandbox_mode:
-		## Far enough apart that the Hunter's acquisition range (500) does not reach the Runner.
-		var side := 1.0 if role == RoleConfig.Role.HUNTER else -1.0
-		return PlateauMap.spawn_center() + Vector2(SANDBOX_SPAWN_OFFSET * side, 0.0)
+	if map != null and role == RoleConfig.Role.HUNTER:
+		return map.hunter_spawn_position()
 	var ids: Array[int] = []
 	for key in GameManager.players.keys():
-		ids.append(int(key))
+		if int(GameManager.players[key].get("role", RoleConfig.Role.RUNNER)) != RoleConfig.Role.HUNTER:
+			ids.append(int(key))
 	ids.sort()
 	var count := maxi(ids.size(), 1)
 	var slot := maxi(ids.find(peer_id), 0)
-	var positions := PlateauMap.spawn_ring_positions(count, spawn_ring_radius)
+	if GameManager.sandbox_mode and map != null:
+		## Sandbox Runner: the spawn furthest from the Hunter's, outside his acquisition (500).
+		return _sandbox_runner_spawn()
+	var positions: Array[Vector2]
+	if map != null:
+		positions = map.runner_spawn_positions(count)
+	else:
+		positions = PlateauMap.spawn_ring_positions(count, spawn_ring_radius)
 	return positions[slot % positions.size()]
+
+
+func _sandbox_runner_spawn() -> Vector2:
+	var hunter_at := map.hunter_spawn_position()
+	var best := Vector2.ZERO
+	var best_distance := -1.0
+	for spot in map.runner_spawn_positions(4):
+		var distance := spot.distance_to(hunter_at)
+		if distance > best_distance:
+			best_distance = distance
+			best = spot
+	return best
 
 
 func _on_player_removed(peer_id: int) -> void:

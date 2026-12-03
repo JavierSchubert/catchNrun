@@ -125,7 +125,7 @@ runner_head_start_duration = 60.0
 
 During this period the Runners can establish their economy and defenses. The Hunter has not yet spawned and therefore cannot attack them.
 
-All players (Runners and later the Hunter) spawn on a ring around **map center** so units do not collide on top of each other (`PlateauMap.spawn_ring_positions`, configurable `Match.spawn_ring_radius`, default `160`). Timing is unchanged: Runners appear in preparation; the Hunter only after the head start ends.
+Runners spawn on the Volcano map's `Spawns/Player1…4` markers in the lowland around the central lava spire; more players share them in a small ring so units never stack. The Hunter spawns on `Spawns/Hunter` once the head start ends; the Item Shop stands on `ShopSpot` south of the spire (`match.gd _position_for`, `docs/volcano_map.README.md` §5). Timing is unchanged: Runners appear in preparation; the Hunter only after the head start ends.
 
 When the timer expires:
 

@@ -57,25 +57,32 @@ func _test_building_def_formulas() -> void:
 	_near(def.build_seconds_for_level(1), 2.5, "build_seconds_per_level[0] is the level 1 build time")
 
 
+## Rebalance 2026-12-02 (Crystal numbers x10, flatter curves): Wall and Tower cost x1.35 per
+## level (tables rounded to readable numbers, so each step stays within ~6 % of x1.35). The Mine
+## follows its own table, checked below.
 func _test_cost_table() -> void:
-	var expected := {"wall": 8.0, "tower": 24.0, "crystal_mine": 16.0}
+	var expected := {"wall": 80.0, "tower": 240.0, "crystal_mine": 160.0}
 	for key in expected.keys():
 		var def := _def(str(key))
 		if def == null:
 			continue
 		var base: float = expected[key]
 		_near(def.cost_for_level(1), base, "%s level 1 costs %s crystals" % [key, base])
-		_near(def.cost_growth, 1.8, "%s cost grows x1.8 per level" % key)
-		_near(def.cost_for_level(2), roundf(base * 1.8), "%s level 2 costs round(base x1.8)" % key)
-		_near(
-			def.cost_for_level(def.max_level),
-			roundf(base * pow(1.8, def.max_level - 1)),
-			"%s max level cost follows the x1.8 curve in cost_per_level" % key
-		)
+		_check(def.cost_per_level.size() == def.max_level, "%s has one cost per level" % key)
+		for level in range(2, def.max_level + 1):
+			_check(def.cost_for_level(level) > def.cost_for_level(level - 1), "%s cost rises into Lv %d" % [key, level])
+	for key in ["wall", "tower"]:
+		var def := _def(key)
+		if def == null:
+			continue
+		_near(def.cost_growth, 1.35, "%s cost grows x1.35 per level" % key)
+		for level in range(2, def.max_level + 1):
+			_near(def.cost_for_level(level) / def.cost_for_level(level - 1), 1.35,
+				"%s cost x1.35 into Lv %d" % [key, level], 0.08)
 
 
 func _test_max_levels() -> void:
-	var expected := {"wall": 20, "tower": 20, "crystal_mine": 11}
+	var expected := {"wall": 12, "tower": 12, "crystal_mine": 11}
 	for key in expected.keys():
 		var def := _def(str(key))
 		if def == null:
@@ -89,8 +96,8 @@ func _test_build_time_cap() -> void:
 		if def == null:
 			continue
 		_check(
-			def.build_seconds_for_level(20) <= def.max_build_seconds,
-			"%s build time at level 20 stays within max_build_seconds" % key
+			def.build_seconds_for_level(def.max_level) <= def.max_build_seconds,
+			"%s build time at its max level stays within max_build_seconds" % key
 		)
 
 
@@ -99,25 +106,39 @@ func _test_crystal_mine_def_matches_docs() -> void:
 	if def == null:
 		return
 	_check(def.kind == BuildingDef.Kind.CRYSTAL_MINE, "crystal mine def is kind CRYSTAL_MINE")
-	_near(def.mine_output_for_level(1), 2.0, "level 1 mine produces 2 crystals/tick")
-	_near(def.mine_output_for_level(2), 4.0, "level 2 mine produces 4 crystals/tick")
-	_near(def.mine_output_for_level(3), 8.0, "level 3 mine produces 8 crystals/tick")
-	_near(def.mine_output_for_level(11), 2048.0, "level 11 mine produces 2048 crystals/tick")
-	_near(def.mine_output_for_level(12), 2048.0, "mine output is capped at 2048 crystals/tick")
+	## Output per 2 s tick, max 540 (270 / s) at Lv 11 (rebalance 2026-12-02, x10 numbers).
+	var outputs := [20.0, 30.0, 45.0, 65.0, 90.0, 125.0, 170.0, 230.0, 310.0, 410.0, 540.0]
+	for i in outputs.size():
+		_near(def.mine_output_for_level(i + 1), outputs[i], "Lv %d mine produces %s crystals/tick" % [i + 1, outputs[i]])
+	## Payback rises from 70 s (Lv 2) to 400 s (Lv 11), see balance_curve_test A-1 / E-1.
+	var costs := [160.0, 350.0, 710.0, 1200.0, 1900.0, 3200.0, 4800.0, 7600.0, 12000.0, 18000.0, 26000.0]
+	for i in costs.size():
+		_near(def.cost_for_level(i + 1), costs[i], "Lv %d mine costs %s" % [i + 1, costs[i]])
 	_near(def.mine_interval, 2.0, "mine generation interval defaults to 2.0 seconds")
 
 
+## Lastenheft R-2: no wall shield without the "wall_shield" research (WP-27, not wired yet).
 func _test_wall_shield() -> void:
 	var def := _def("wall")
 	if def == null:
 		return
-	_check(def.shield_unlock_level == 15, "wall shield unlocks at level 15")
-	_near(def.shield_for_level(14), 0.0, "wall has no shield below the unlock level")
-	_check(def.shield_for_level(15) > 0.0, "wall gains a shield at the unlock level")
-	_check(
-		def.shield_for_level(16) > def.shield_for_level(15),
-		"wall shield grows past the unlock level"
-	)
+	for legacy in ["shield_unlock_level", "shield_base", "shield_growth"]:
+		_check(not _has_property(def, legacy), "the level-based wall shield field %s is gone" % legacy)
+	var wall := (load("res://src/buildings/wall.tscn") as PackedScene).instantiate() as Building
+	add_child(wall)
+	wall.state = Building.State.IDLE
+	while wall.level < def.max_level:
+		wall.begin_upgrade()
+		wall._complete_construction()
+	_near(wall.max_shield, 0.0, "even a max-level wall has no shield without the research")
+	wall.free()
+
+
+func _has_property(object: Object, property: String) -> bool:
+	for entry in object.get_property_list():
+		if str(entry.get("name", "")) == property:
+			return true
+	return false
 
 
 func _test_construction_catalog() -> void:
@@ -164,7 +185,8 @@ func _test_building_icons() -> void:
 	var wall := _def("wall")
 	if wall == null:
 		return
-	var wall_stage_levels := [1, 4, 6, 9, 11, 14, 16, 19]
+	## Eight art stages spread over max level 12.
+	var wall_stage_levels := [1, 3, 4, 6, 7, 9, 10, 12]
 	for stage_index in wall_stage_levels.size():
 		var stage := stage_index + 1
 		var expected_path := "res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_%02d.png" % stage
@@ -183,7 +205,7 @@ func _test_building_icons() -> void:
 func _test_economy_spend_and_grant() -> void:
 	GameManager.prepare_game_test()
 	var starting := GameManager.crystals_for(1)
-	_near(starting, 20.0, "a fresh match grants 20 starting crystals")
+	_near(starting, 200.0, "a fresh match grants 200 starting crystals")
 	_near(starting, GameManager.economy_config.starting_crystals, "starting crystals match EconomyConfig")
 
 	var spent := GameManager.try_spend_crystals(1, 8.0)
@@ -199,16 +221,18 @@ func _test_economy_spend_and_grant() -> void:
 
 	_check(not GameManager.try_spend_crystals(999, 1.0), "spending for an unknown player fails")
 
+	## WP-32 H-14: 0.05 Crystals per point of damage; since 2026-12-02 x10 numbers and x2 Hunter
+	## income = 1.0 per point.
 	_near(
 		GameManager.economy_config.hunter_crystals_per_damage,
-		0.2,
-		"the hunter earns 20% of the damage dealt"
+		1.0,
+		"the hunter earns 1 Crystal per point of damage"
 	)
 	var before := GameManager.crystals_for(1)
-	GameManager.award_damage_crystals(1, 25.0)
-	_near(GameManager.crystals_for(1), before + 5.0, "25 damage pays the hunter 5 crystals")
+	GameManager.award_damage_crystals(1, 100.0)
+	_near(GameManager.crystals_for(1), before + 100.0, "100 damage pays the hunter 100 crystals")
 	GameManager.award_damage_crystals(1, 0.0)
-	_near(GameManager.crystals_for(1), before + 5.0, "zero damage pays nothing")
+	_near(GameManager.crystals_for(1), before + 100.0, "zero damage pays nothing")
 
 
 func _test_damage_resolution() -> void:

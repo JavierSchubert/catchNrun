@@ -52,6 +52,8 @@ static func key_for_kind(kind: BuildingDef.Kind) -> String:
 			return "crystal_mine"
 		BuildingDef.Kind.HEAL_TOWER:
 			return "heal_tower"
+		BuildingDef.Kind.RESEARCH_CENTER:
+			return "research_center"
 	return "wall"
 
 
@@ -70,6 +72,8 @@ static func icon_for(building_key: String) -> Texture2D:
 
 
 static func texture_for_level(building_key: String, level: int, max_level: int) -> Texture2D:
+	if building_key == "research_center":
+		return research_center_icon()
 	var textures: Array = BUILDING_TEXTURES.get(building_key, [])
 	if textures.is_empty():
 		return _fallback_icon()
@@ -117,6 +121,29 @@ static func _fallback_crystal_icon() -> Texture2D:
 		image.fill_rect(Rect2i(center - half_width, y, half_width * 2, 1), Color(0.3, 0.85, 0.95, 1.0))
 	_fallback_crystal_cache = ImageTexture.create_from_image(image)
 	return _fallback_crystal_cache
+
+
+static var _research_cache: Texture2D
+
+
+## Placeholder art for the Research Center (WP-27) until real art lands: a violet plinth with
+## a white flask. Drawn once, headless-safe.
+static func research_center_icon() -> Texture2D:
+	if _research_cache != null:
+		return _research_cache
+	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	image.fill_rect(Rect2i(10, 18, SIZE - 20, SIZE - 28), Color(0.32, 0.22, 0.52, 1.0))
+	image.fill_rect(Rect2i(14, 22, SIZE - 28, SIZE - 36), Color(0.55, 0.4, 0.85, 1.0))
+	## Flask: neck + widening body.
+	var white := Color(0.95, 0.95, 1.0, 1.0)
+	image.fill_rect(Rect2i(56, 30, 16, 26), white)
+	for row in 34:
+		var half := 8 + row
+		image.fill_rect(Rect2i(64 - half, 56 + row, half * 2, 1), white)
+	image.fill_rect(Rect2i(40, 76, 48, 12), Color(0.35, 0.85, 0.95, 1.0))
+	_research_cache = ImageTexture.create_from_image(image)
+	return _research_cache
 
 
 static func _fallback_icon() -> Texture2D:

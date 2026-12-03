@@ -19,7 +19,7 @@ Hunter Economy
 Every player starts a match with:
 
 ```text
-starting_crystals = 20
+starting_crystals = 200
 ```
 
 The numbers in this document mirror the balance resources; when they disagree, the resources win:
@@ -39,49 +39,50 @@ The generation interval is configurable (`mine_interval` in `balance/buildings/c
 mine_interval = 2.0 seconds
 ```
 
-A level 1 mine produces 2 Crystals per tick. Output doubles with each level and stops at level 11, the mine's maximum level:
+**Rebalance 2026-12-02** (user decision): all Crystal numbers ×10 (bigger numbers for both sides), the Mine peaks at 270 Crystals/s instead of 100, and maxing it takes 15–20 min when ~30 % of the income goes into other buildings (≥ 12 min even all-in; `balance_curve_test` E-1). Data: `mine_output_per_level` / `cost_per_level` in `balance/buildings/crystal_mine.tres`. Every level costs more per extra Crystal than the one before, so the payback (cost ÷ extra income) rises at every level — from 70 s to 400 s — and a big Mine stays a long-term investment, not a snowball:
 
-| Mine Level | Crystals / Tick |
-| ---: | ---: |
-| 1 | 2 |
-| 2 | 4 |
-| 3 | 8 |
-| 4 | 16 |
-| 5 | 32 |
-| 6 | 64 |
-| 7 | 128 |
-| 8 | 256 |
-| 9 | 512 |
-| 10 | 1024 |
-| 11 | 2048 |
-
-Conceptually:
+| Mine Level | Crystals / Tick | Crystals / s | Cost into the level | Payback of the upgrade |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 20 | 10 | 160 | — |
+| 2 | 30 | 15 | 350 | 70 s |
+| 3 | 45 | 22.5 | 710 | 95 s |
+| 4 | 65 | 32.5 | 1200 | 120 s |
+| 5 | 90 | 45 | 1900 | 152 s |
+| 6 | 125 | 62.5 | 3200 | 183 s |
+| 7 | 170 | 85 | 4800 | 213 s |
+| 8 | 230 | 115 | 7600 | 253 s |
+| 9 | 310 | 155 | 12000 | 300 s |
+| 10 | 410 | 205 | 18000 | 360 s |
+| 11 | 540 | 270 | 26000 | 400 s |
 
 ```text
-crystals_per_tick = min(mine_base_output * 2^(mine_level - 1), mine_max_output)
-                  = min(2 * 2^(mine_level - 1), 2048)
+crystals_per_tick = mine_output_per_level[level - 1]        # fallback: base * mine_output_growth^(level - 1)
+payback(level)    = cost(level) / ((output(level) - output(level - 1)) / mine_interval)
 ```
 
-A mine keeps producing while it is being upgraded.
+`tests/balance/balance_curve_test` checks that the payback rises at every level (Lastenheft A-1) and the 15–20 min timeline (E-1, greedy model, build times ignored). A mine keeps producing while it is being upgraded.
 
-Structure costs grow by the same factor for every type. The cost of a level is paid both to build level 1 and to upgrade into each later level:
+The cost of a level is paid both to build level 1 and to upgrade into each later level. The per-level tables follow these growth factors (rounded to readable numbers):
 
 ```text
-cost(level) = base_cost * cost_growth^(level - 1)
+cost(level) = cost_per_level[level - 1]                     # ≈ base_cost * cost_growth^(level - 1)
 ```
 
 | Structure | Level 1 cost | `cost_growth` | Max level |
 | --- | ---: | ---: | ---: |
-| Crystal Mine | 16 | ×1.8 | 11 |
-| Wall | 8 | ×1.8 | 20 |
-| Tower | 24 | ×1.8 | 20 |
-| Heal Tower | 30 | ×1.8 | 20 |
+| Crystal Mine | 160 | table above | 11 |
+| Wall | 80 | ×1.35 | 12 |
+| Tower | 240 | ×1.35 | 12 |
+| Heal Tower | 300 | ×1.35 | 12 |
+| Research Center | 800 | 800 / 4000 / 15000 | 3 |
 
-Upgrade-specific rules:
+Why ×1.35 and max level 12 (2026-12-02): with ×1.6 per level but only +15–20 % value, Lv 20 was unreachable (Wall 161k, Tower 484k Crystals in total) and upgrading was 10–30× worse than spamming Lv 1 buildings. Now Lv 12 costs in total 8,130 (Wall), 24,435 (Tower) and 30,535 (Heal Tower), i.e. 30–113 s of a max-level Mine (E-2), and each level is worth more: Wall HP ×1.25, Tower damage ×1.2, Heal ×1.2 per level. Upgrading stays less efficient per Crystal than building new — the price of space (plateaus, ramp gates).
 
-- **Wall** — from level 15 (`shield_unlock_level`) the wall carries a recharging shield in front of its HP: 900 at level 15, ×1.18 per level above it. The shield absorbs damage first, waits 6 s after the last hit, then refills 5 % of its maximum per second. Repair (Runner skill) restores HP only.
-- **Tower** — every upgrade grants one stat pick out of four paths: Damage (+10 % ranged damage), Attack Speed (+10 %), Crit (+5 percentage points chance and +0.10 multiplier, flat), Range (+10 %). Percentage picks on the same path sum rather than compound.
-- **Heal Tower** (WP-24, placeholder balance) — like the Tower, every upgrade grants exactly one pick out of two `HealPath`s: Amount (+20 % of the base heal per pulse) or Frequency (+20 % pulse rate, `interval = heal_interval / (1 + 0.2 × picks)`); picks sum rather than compound, and the level-up alone only raises HP / cost / build time. Pulses heal the nearest damaged own structure (Walls, Towers, Mines, other Heal Towers; 2 targets from Lv 10, 3 from Lv 18; RMB sets a focus — `construction.README.md` §5.1) within 220 px for 6 HP every 1.0 s at no picks (= 6 HP/s; `heal_amount`, `heal_interval`, `heal_amount_per_pick`, `heal_frequency_per_pick`, `heal_radius`); several Heal Towers stack. HP only, never the shield (`construction.README.md` §5.1).
+Upgrade-specific rules (WP-33; every kind upgrades with a plain **Upgrade** button, its build key `W` / `T` / `C` / `H` — the Tower / Heal Tower stat picks are gone):
+
+- **Wall** — HP ×1.2 per level (250 at Lv 1). **No shield** without the Runner's "Wall Shield" research (WP-27, `docs/progression_rework.README.md` §5); the old level-15 shield is removed. When a shield exists it absorbs damage first, waits `shield_recharge_delay` (6 s) after the last hit, then refills `shield_recharge_per_second` (5 %) of its maximum per second. Repair (Runner skill) restores HP only.
+- **Tower** — each level multiplies the ranged damage by `tower_damage_growth` (×1.2, compounding: Lv 3 = ×1.44, Lv 12 ≈ ×7.4); attack speed, range and crit stay at `tower_base_stats`. HP ×1.15 per level.
+- **Heal Tower** — each level multiplies the heal per pulse by `heal_amount_growth` (×1.2, compounding); the interval stays `heal_interval` (1 s). Every pulse heals **one** damaged own structure (Walls, Towers, Mines, other Heal Towers) within `heal_radius` (220 px): the focus set with RMB first, else the nearest (`construction.README.md` §5.1). 6 HP per pulse at Lv 1; several Heal Towers stack. HP only, never the shield.
 
 Balance values must not be embedded into UI logic.
 
@@ -107,16 +108,18 @@ The Hunter earns Crystals by dealing damage to valid Runner targets.
 Current balance (`balance/rules/economy.tres`):
 
 ```text
-hunter_crystals_per_damage = 0.2
+hunter_crystals_per_damage = 1.0          # 0.05 until 2026-12-02 (x10 numbers, x2 Hunter income)
 ```
 
 Conceptually:
 
 ```text
-crystals_earned = damage_applied * hunter_crystals_per_damage
+crystals_earned = damage_applied * hunter_crystals_per_damage * plunder_multiplier
 ```
 
-`damage_applied` is what the hit actually removed (overkill does not pay). Against a shielded wall, damage absorbed by the shield counts as applied. The conversion lives in `GameManager.award_damage_crystals()`, never at the combat call site.
+`damage_applied` is what the hit actually removed (overkill does not pay). Against a shielded wall, damage absorbed by the shield counts as applied. The conversion lives in `GameManager.award_damage_crystals()`, never at the combat call site. `plunder_multiplier` is 1, or ×2 … ×3 while the Hunter's Plunder skill runs (WP-32).
+
+The farmed Crystals get **no number in the world** (it would crowd the fight). Instead the top resource bar shows the Hunter's **farm rate** next to his balance, the same `+X/s` line a Runner sees for his Mines: Crystals from his hits over the last 5 s (`Unit.FARM_RATE_WINDOW`) divided by 5, host-computed and replicated (`Unit.farm_rate`). It appears while he farms (Plunder visibly raises it) and fades a few seconds after the last hit; the tooltip splits Mines and hits. Shop refunds do not count as income. Steady farming at the start reads about +28/s (22.5 damage every 0.8 s × 1.0).
 
 Valid damage targets include:
 
@@ -128,7 +131,32 @@ Valid damage targets include:
 
 The conversion factor must remain configurable because damage-based progression can create a strong snowball effect.
 
-### 3.2. Passive Hunter Income
+### 3.2. Structure Bounty (WP-32 H-22)
+
+When the Hunter **destroys** a structure he gets a fixed base plus a share of everything its owner put into it, on top of the per-damage Crystals (raised 2026-12-01 from 20 % without base, so that actually destroying something feels worth it — also early, when a Lv 1 Wall paid only 2):
+
+```text
+bounty = round(hunter_structure_bounty_base + invested * hunter_structure_bounty_share)   # 150 + 0.3 x invested
+invested = sum(cost_for_level(1 .. level))                    # + the running upgrade, already paid
+```
+
+| Destroyed | Invested | Bounty |
+| --- | ---: | ---: |
+| Wall Lv 1 | 80 | 174 |
+| Tower Lv 1 | 240 | 222 |
+| Wall Lv 10 | 4380 | 1464 |
+| Tower Lv 10 | 13085 | 4076 |
+| Crystal Mine Lv 8 | 19920 | 6126 |
+| Crystal Mine Lv 11 | 75920 | 22926 |
+
+Side effect of the base: a Lv 1 Wall now pays the Hunter more (174) than it cost its owner (80), so spamming cheap Walls as blockers feeds the Hunter. Intended: blockers should cost something.
+
+- **Paid once per structure**, by the host (`GameManager.award_structure_bounty`, rate in `balance/rules/economy.tres`). Repair, Heal Towers and shields only delay the kill; healed HP never creates extra bounty. That is why the bounty is paid on destruction and not per point of damage, where a repaired wall could be farmed forever.
+- **No denying**: a structure its owner demolishes (`D`) within `bounty_deny_window` (10 s) after a Hunter hit still pays that Hunter (`Building.server_demolish`).
+- **Display**: the Hunter's own top resource bar pops the amount once in gold next to his balance (`ResourceBar.show_bounty`, routed to his machine by `GameManager.bounty_route` / `_rpc_bounty_paid`). No number in the world.
+- Why: the Hunter's income grows with what the Runners invest (also with later income sources), and a big Mine becomes a target worth defending. Model (2026-11-30): roughly 1 : 2 to 1 : 3 against one Runner over a whole match instead of 1 : 30 with the flat rate alone.
+
+### 3.3. Passive Hunter Income
 
 The Hunter additionally receives passive Crystal income associated with the central Hunter Shop / base.
 
@@ -149,30 +177,29 @@ A neutral **Item Shop** sits at map center (`ItemShop`, art `assets/sprites/buil
 
 Purchases apply `StatModifier`s via `ShopCatalog` (`src/shop/shop_catalog.gd`). Bought items appear in an inventory grid and can be sold back.
 
-### 4.1. Price scaling and item levels (WP-23)
+### 4.1. Items and levels (WP-32 H-15, replaces the WP-23 stackable items)
 
-Every copy of an item that the Hunter already owns raises the price of the next one:
+Six distinct items with **three levels** each. Every level adds the same bonus for its own price:
 
 ```text
-level          = ShopCatalog.level_of(shop_inventory, id)     # copies already owned
-next price     = ShopCatalog.cost_for(entry, level) = round(cost * cost_growth^level)
+level          = ShopCatalog.level_of(shop_inventory, id)     # levels (copies) already owned
+next price     = ShopCatalog.cost_for(entry, level) = level_costs[level]   # 1000 / 5000 / 25000
+top level      = ShopCatalog.is_max_level(entry, level)       # level >= max_level (3)
 sell refund    = ShopCatalog.refund_for(entry, level) = cost_for(entry, level - 1)
 ```
 
-`cost_growth` is a per-item field in `ShopCatalog.ITEMS` (default `1.35`, `ShopCatalog.DEFAULT_COST_GROWTH`). The host charges the scaled price in `Unit._server_shop_buy`. The client only displays it. Selling refunds the price that was paid for the **last** level, so buying and then selling an item is always Crystal-neutral.
+Data: `balance/shop/items/<id>.tres` (`ShopItemDef`: main bonus, optional second bonus, `max_level`, `level_costs`). An item without `level_costs` falls back to the WP-23 rule `cost_for(entry, level) = round(cost * cost_growth^level)`. The host checks the level cap and charges the price in `Unit._server_shop_buy`; the client only displays it. Selling removes the **last** level and refunds its price, so buying and then selling is always Crystal-neutral.
 
-| Item | Bonus | Lv 0 → 1 | Lv 1 → 2 | Lv 2 → 3 | Lv 3 → 4 | Lv 4 → 5 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `shop_max_health` | +25 Health | 40 | 54 | 73 | 98 | 133 |
-| `shop_hp_regen` | +1 HP Regen | 35 | 47 | 64 | 86 | 116 |
-| `shop_defense` | +4 Defense | 35 | 47 | 64 | 86 | 116 |
-| `shop_move` | +5% Movement Speed | 45 | 61 | 82 | 111 | 149 |
-| `shop_melee` | +8% Damage | 50 | 68 | 91 | 123 | 166 |
-| `shop_attack_speed` | +6% Attack Speed | 45 | 61 | 82 | 111 | 149 |
-| `shop_crit` | +3% Crit Chance | 40 | 54 | 73 | 98 | 133 |
-| `shop_lifesteal` | +3% Lifesteal Chance | 40 | 54 | 73 | 98 | 133 |
+| Item | Per level | Lv 1 | Lv 2 | Lv 3 |
+| --- | --- | ---: | ---: | ---: |
+| `shop_siege_hammer` Siege Hammer | +20 % Damage vs Structures (`STRUCTURE_DAMAGE`, only the Hunter's melee on a structure) | 1000 | 5000 | 25000 |
+| `shop_blade` Blade | +10 % Damage | 1000 | 5000 | 25000 |
+| `shop_armor` Armor | +10 Defense | 1000 | 5000 | 25000 |
+| `shop_bloodthirst` Bloodthirst | +10 % Lifesteal Chance, +3 Lifesteal Amount | 1000 | 5000 | 25000 |
+| `shop_boots` Boots | +5 % Movement Speed | 1000 | 5000 | 25000 |
+| `shop_vitality` Vitality | +60 Health (arrives filled), +1 HP Regen | 1000 | 5000 | 25000 |
 
-The shop's buy cards show the next price and the current level (`Lv N`) of each item.
+The shop is a slim **left dock** (WP-41, like the League of Legends shop; `ui/hud/widgets/hud_dock.gd`). Buy rows (`ui/hud/widgets/upgrade_row.gd`, 340×48) show the item name, what the next level adds, the price (green / red) and the owned level (`Lv N`); at level 3 the row reads **Max** and is disabled. The inventory shows one row per item with its level and the refund for its last level.
 
 Crystal costs in the shop (and elsewhere) use the painted currency icon `crystal_currency_128.png` via `BuildingIcons.crystal_icon()`.
 
@@ -181,9 +208,10 @@ Conceptually:
 ```text
 RMB Item Shop (in range)
 -> Shop UI (Upgrades / Inventory)
--> Buy: spend Crystals → StatModifier + inventory slot
--> Sell: remove modifier → refund the last level's price
--> Leave / Esc / RMB closes
+-> Buy: spend Crystals → next item level (StatModifiers) + inventory entry
+-> Sell: remove the last level's modifiers → refund that level's price
+-> closes on any world click (RMB also moves / commands, LMB also selects), RMB on the dock,
+   Esc, ×, or by walking out of the shop's reach
 ```
 
 The shop must use the Stats system instead of implementing separate stat calculations. XP level-up rewards remain separate.
@@ -195,14 +223,16 @@ Economy balance data should be configurable and centralized.
 Where each value lives:
 
 ```text
-balance/rules/economy.tres starting_crystals, hunter_crystals_per_damage
-balance/buildings/<name>.tres base_cost, cost_growth, max_level, base_hp, hp_growth,
+balance/rules/economy.tres starting_crystals, hunter_crystals_per_damage,
+                        hunter_structure_bounty_share, bounty_deny_window
+balance/buildings/<name>.tres cost_per_level / hp_per_level (+ base_cost, cost_growth,
+                        base_hp, hp_growth fallback), max_level,
                         base_build_seconds, build_time_growth, max_build_seconds,
-                        mine_base_output, mine_interval, mine_max_output (mine),
-                        shield_* (wall), tower_* + tower_base_stats (tower),
-                        heal_radius, heal_amount, heal_interval,
-                        heal_amount_per_pick, heal_frequency_per_pick (heal tower)
-shop_catalog.gd ITEMS   shop item cost + cost_growth (per item, default 1.35)
+                        mine_output_per_level, mine_interval (mine),
+                        shield_recharge_* (wall, once researched),
+                        tower_damage_growth + tower_base_stats (tower),
+                        heal_radius, heal_amount, heal_interval, heal_amount_growth (heal tower)
+balance/shop/items/<id>.tres  shop item bonuses, max_level, level_costs (1000 / 5000 / 25000)
 not implemented yet     hunter_passive_crystal_income, hunter_passive_income_interval
 ```
 

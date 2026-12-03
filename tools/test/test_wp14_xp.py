@@ -37,7 +37,9 @@ def test_unit_grants_xp_on_hunter_melee() -> None:
     assert "var xp := 0.0" in unit
     assert "func grant_xp" in unit
     assert "func xp_fill_ratio" in unit
-    assert unit.count("grant_xp(applied)") >= 2
+    ## WP-32: XP per damage depends on the target (structures pay less than Runners).
+    assert "grant_xp(XpProgress.xp_for_damage(applied, false))" in unit
+    assert "grant_xp(XpProgress.xp_for_damage(applied, true))" in unit
     sync = _read("src/units/unit/unit.tscn")
     assert 'NodePath(".:level")' in sync
     assert 'NodePath(".:xp")' in sync
@@ -63,10 +65,16 @@ def test_selection_panel_binds_level_badge() -> None:
     assert "Vector2(96, 96)" in tscn
 
 
-def test_sandbox_xp_button() -> None:
+def test_sandbox_level_controls() -> None:
+    ## WP-32: the sandbox Test panel sets the Hunter level directly (replaced "XP +50").
     sandbox = _read("game/sandbox/sandbox_panel.gd")
-    assert "XP +50" in sandbox
-    assert "_sandbox_add_xp" in sandbox
+    assert "_sandbox_set_level" in sandbox
+    assert "_sandbox_change_level" in sandbox
+    assert "debug_set_level" in sandbox
+    assert "No skill cooldowns" in sandbox
+    assert "Instant build" in sandbox
+    unit = _read("src/units/unit/unit.gd")
+    assert "func debug_set_level" in unit
 
 
 def test_docs_mention_xp_ring() -> None:
@@ -83,7 +91,7 @@ def main() -> int:
         test_unit_grants_xp_on_hunter_melee,
         test_portrait_xp_ring_draws_ccw_violet,
         test_selection_panel_binds_level_badge,
-        test_sandbox_xp_button,
+        test_sandbox_level_controls,
         test_docs_mention_xp_ring,
     ]
     failed = 0

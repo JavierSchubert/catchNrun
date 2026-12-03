@@ -139,6 +139,18 @@ icon_px = 56
 min_height = 128.0
 art_key = "build_heal_tower"
 
+[node name="ResearchCenterButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 128)
+layout_mode = 2
+toggle_mode = true
+hotkey = "R"
+action_name = "Research"
+icon_on_top = true
+icon_px = 56
+min_height = 128.0
+art_key = "build_research_center"
+
 [node name="SelectedSection" type="VBoxContainer" parent="Margin/VBox/Content"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -223,6 +235,70 @@ theme_override_colors/font_color = Color(0.95, 0.82, 0.35, 1)
 theme_override_font_sizes/font_size = 18
 text = "Max level reached"
 
+[node name="SpecSection" type="VBoxContainer" parent="Margin/VBox/Content/SelectedSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="SpecLabel" type="Label" parent="Margin/VBox/Content/SelectedSection/SpecSection"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.72, 0.78, 0.84, 1)
+theme_override_font_sizes/font_size = 16
+text = "Specialize (free, once) [1]–[4]"
+text_overrun_behavior = 3
+
+[node name="SpecGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection/SpecSection"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="SpecFocusButton" parent="Margin/VBox/Content/SelectedSection/SpecSection/SpecGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+hotkey = "1"
+action_name = "Focus"
+icon_px = 24
+min_height = 44.0
+
+[node name="SpecFrostButton" parent="Margin/VBox/Content/SelectedSection/SpecSection/SpecGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+hotkey = "2"
+action_name = "Frost"
+icon_px = 24
+min_height = 44.0
+
+[node name="SpecWoundButton" parent="Margin/VBox/Content/SelectedSection/SpecSection/SpecGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+hotkey = "3"
+action_name = "Wound"
+icon_px = 24
+min_height = 44.0
+
+[node name="SpecWardenButton" parent="Margin/VBox/Content/SelectedSection/SpecSection/SpecGrid" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+hotkey = "4"
+action_name = "Warden"
+icon_px = 24
+min_height = 44.0
+
 [node name="FooterSpacer" type="Control" parent="Margin/VBox/Content/SelectedSection"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -234,6 +310,17 @@ layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_override_constants/separation = 6
+
+[node name="ResearchButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+hotkey = "E"
+action_name = "Research"
+icon_px = 28
+min_height = 56.0
+art_key = "research"
 
 [node name="UpgradeArea" type="VBoxContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter"]
 unique_name_in_owner = true
@@ -258,85 +345,6 @@ action_name = "Upgrade"
 icon_px = 28
 min_height = 72.0
 art_key = "upgrade"
-
-[node name="PickGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/h_separation = 6
-theme_override_constants/v_separation = 6
-columns = 2
-
-[node name="PickDamageButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-hotkey = "1"
-action_name = "Damage"
-icon_px = 28
-min_height = 72.0
-art_key = "pick_damage"
-
-[node name="PickSpeedButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-hotkey = "2"
-action_name = "Speed"
-icon_px = 28
-min_height = 72.0
-art_key = "pick_speed"
-
-[node name="PickCritButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-hotkey = "3"
-action_name = "Crit"
-icon_px = 28
-min_height = 72.0
-art_key = "pick_crit"
-
-[node name="PickRangeButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/PickGrid" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-hotkey = "4"
-action_name = "Range"
-icon_px = 28
-min_height = 72.0
-art_key = "pick_range"
-
-[node name="HealPickGrid" type="GridContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/h_separation = 6
-theme_override_constants/v_separation = 6
-columns = 2
-
-[node name="PickHealAmountButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/HealPickGrid" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-size_flags_horizontal = 3
-hotkey = "1"
-action_name = "Amount"
-icon_px = 28
-min_height = 72.0
-art_key = "pick_heal_amount"
-
-[node name="PickHealFrequencyButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter/UpgradeArea/HealPickGrid" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-size_flags_horizontal = 3
-hotkey = "2"
-action_name = "Frequency"
-icon_px = 28
-min_height = 72.0
-art_key = "pick_heal_frequency"
 
 [node name="DestroyButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter" instance=ExtResource("6_action")]
 unique_name_in_owner = true

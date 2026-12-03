@@ -20,4 +20,5 @@ script = ExtResource("1_role")
 display_name = "Runner"
 color = Color(0.2, 0.5, 1, 1)
 base_stats = SubResource("Resource_stats")
+body_radius = 22.0
 acquisition_range = 400.0

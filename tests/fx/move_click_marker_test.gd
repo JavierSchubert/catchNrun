@@ -52,6 +52,10 @@ func _test_spawns_at_world_position() -> void:
 		_fail("marker should start at the pop-in scale (got %s)" % marker.scale)
 	if marker.ring_color != MoveClickMarker.MOVE_COLOR:
 		_fail("default spawn color must be move blue")
+	var fog := WorldFogOverlay.new()
+	if marker.z_index <= fog.fog_z_index:
+		_fail("marker must draw above the world fog (got z %d)" % marker.z_index)
+	fog.free()
 	marker.queue_free()
 	host.queue_free()
 	await get_tree().process_frame

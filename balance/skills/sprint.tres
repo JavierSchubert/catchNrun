@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SkillDef" format=3]
+
+[ext_resource type="Script" path="res://src/skills/skill_def.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = "sprint"
+display_name = "Sprint"
+role = 0
+target = 1
+cast_range = 0.0
+value_per_second = 0.0
+max_rank = 5
+description = "Run faster for a short time."
+icon_stat = 3
+cooldown_per_rank = PackedFloat64Array(16, 15, 14, 13, 12)
+duration_per_rank = PackedFloat64Array(2, 2.25, 2.5, 2.75, 3)
+value_per_rank = PackedFloat64Array(0.4, 0.45, 0.5, 0.55, 0.6)
+metadata/effect = "value = movement speed bonus (0.4 = +40 %) for `duration` seconds"

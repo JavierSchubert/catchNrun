@@ -136,7 +136,7 @@ alignment = 1
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
-theme_override_constants/separation = 28
+theme_override_constants/separation = 20
 alignment = 0
 
 [node name="PortraitWrap" type="Control" parent="Root/Content/Body" unique_id=1548111253]
@@ -185,7 +185,7 @@ theme_override_constants/separation = 6
 
 [node name="SkillSlot" type="Control" parent="Root/Content/Body"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 150)
+custom_minimum_size = Vector2(150, 150)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -197,7 +197,7 @@ size_flags_horizontal = 0
 mouse_filter = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 4
-columns = 2
+columns = 3
 
 [node name="StatDamage" type="HBoxContainer" parent="Root/Content/Body/RightCol/StatsGrid" unique_id=1360515193]
 layout_mode = 2
@@ -217,7 +217,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatDamage" unique_id=798988392]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
@@ -248,7 +248,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatCrit" unique_id=116450893]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
@@ -257,6 +257,34 @@ theme_override_colors/default_color = Color(0.78, 0.82, 0.86, 0.95)
 theme_override_font_sizes/normal_font_size = 17
 bbcode_enabled = true
 text = "20%"
+fit_content = true
+scroll_active = false
+autowrap_mode = 0
+
+[node name="StatRegen" type="HBoxContainer" parent="Root/Content/Body/RightCol/StatsGrid"]
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Icon" type="TextureRect" parent="Root/Content/Body/RightCol/StatsGrid/StatRegen"]
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 0
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatRegen"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.78, 0.82, 0.86, 0.95)
+theme_override_font_sizes/normal_font_size = 17
+bbcode_enabled = true
+text = "3"
 fit_content = true
 scroll_active = false
 autowrap_mode = 0
@@ -279,7 +307,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatDefense" unique_id=1319967203]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
@@ -310,7 +338,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatLifesteal" unique_id=450269663]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
@@ -322,6 +350,10 @@ text = "10%"
 fit_content = true
 scroll_active = false
 autowrap_mode = 0
+
+[node name="SpacerRow2" type="Control" parent="Root/Content/Body/RightCol/StatsGrid"]
+layout_mode = 2
+mouse_filter = 2
 
 [node name="StatAttackSpeed" type="HBoxContainer" parent="Root/Content/Body/RightCol/StatsGrid" unique_id=488668141]
 layout_mode = 2
@@ -341,7 +373,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatAttackSpeed" unique_id=1080636027]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
@@ -372,7 +404,7 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatMoveSpeed" unique_id=2147024009]
-custom_minimum_size = Vector2(72, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 4
@@ -385,33 +417,9 @@ fit_content = true
 scroll_active = false
 autowrap_mode = 0
 
-[node name="StatLuck" type="HBoxContainer" parent="Root/Content/Body/RightCol/StatsGrid"]
+[node name="SpacerRow3" type="Control" parent="Root/Content/Body/RightCol/StatsGrid"]
 layout_mode = 2
-size_flags_horizontal = 0
 mouse_filter = 2
-theme_override_constants/separation = 5
-
-[node name="Icon" type="TextureRect" parent="Root/Content/Body/RightCol/StatsGrid/StatLuck"]
-custom_minimum_size = Vector2(34, 34)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 0
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Value" type="RichTextLabel" parent="Root/Content/Body/RightCol/StatsGrid/StatLuck"]
-custom_minimum_size = Vector2(72, 0)
-layout_mode = 2
-size_flags_horizontal = 0
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_colors/default_color = Color(0.78, 0.82, 0.86, 0.95)
-theme_override_font_sizes/normal_font_size = 17
-bbcode_enabled = true
-text = "10%"
-fit_content = true
-scroll_active = false
-autowrap_mode = 0
 
 [node name="HealthRow" type="HBoxContainer" parent="Root/Content/Body/RightCol" unique_id=818702874]
 layout_mode = 2

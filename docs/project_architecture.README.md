@@ -401,13 +401,13 @@ The game scene assembles the match. It does not implement every gameplay rule it
 ```text
 Game
 ├── Match
-├── Arena          (arena_plateau.tscn — TileMaps + props / editor spawn preview)
+├── VolcanoMap     (game/maps/volcano_map/volcano_map.tscn at PlateauMap.MAP_ORIGIN — art, obstacles, plateaus, ramps + gates, spawn / shop markers; docs/volcano_map.README.md)
 ├── Camera
 ├── HUD            (hud.tscn — status, resource bar, minimap, selection panel, building panel)
 └── Debug Tools
 ```
 
-Players spawn on a ring around map center (`PlateauMap.spawn_ring_positions`, `Match.spawn_ring_radius`) so units do not stack.
+Players spawn on the map's `Spawns/*` markers (`VolcanoMap.runner_spawn_positions` / `hunter_spawn_position`); the ring around map center (`PlateauMap.spawn_ring_positions`, `Match.spawn_ring_radius`) is only the fallback without a map.
 
 ### 6.3. Scene Transition Manager
 
@@ -598,6 +598,16 @@ Capabilities may include:
 - Disconnect cleanly
 
 Bots help validate simultaneous connections, synchronization, RPC behavior, spawning, replication, disconnect handling, and basic server performance.
+
+### 9.1. Hunter bot behaviour (WP-32)
+
+The Hunter bot (`--bot=hunter`) plays the Hunter systems, so bot games and the smoke test exercise them. The decisions live in `src/units/bot/hunter_bot_brain.gd` (`HunterBotBrain`, pure and unit-tested in `tests/bots/hunter_bot_brain_test`); `Unit._hunter_bot_tick` carries them out through the **public request paths only** (`request_skill_rank_up`, `request_skill`, `request_shop_buy`, move / attack RPCs). A bot is usually a client peer, so the host validates every request exactly as for a player.
+
+- **Pacing:** one decision every 0.4 s, which also covers the replication delay of a client bot.
+- **Skill points:** the ultimate as soon as it opens, then Breaker → Plunder → Sprint → Seek (skills not in the loadout are skipped), then any slot that can still take a point. Slot-based through `skill_loadout`, so every valid loadout works; the bot keeps the default loadout.
+- **Casting:** Phase when Health is below 30 % and it took damage in the last 1.5 s (then it runs away from its target while phased); Seek when no Runner is the target (aimed at the plateaus in turn, `Unit._bot_seek_target`, without peeking at Runner positions); Breaker, then Frenzy on a target in range; Plunder while hitting a structure; Sprint on a chase of 450 px or more.
+- **Shop:** when the cheapest next item level (`ShopCatalog.cost_for` / `is_max_level`, never hard-coded prices) is affordable and it is not fighting (no damage taken recently, no Runner within 400 px), it walks to the central Item Shop, buys one level every 0.5 s while it can afford one, and returns to hunting. A trip ends on damage or after 25 s; the next one waits 45 s.
+- **Smoke test:** `scripts/test/smoke_test.ps1` requires the host log line `[SKILL] … raised … to rank` (the Hunter bot spent its level-1 point over the network); casts are reported but not required (they need a target in range within the short bot lifetime).
 
 ---
 

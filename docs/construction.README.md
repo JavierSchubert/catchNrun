@@ -40,11 +40,24 @@ Placement validation must at least consider:
 - Build-grid bounds.
 - Footprint cell coverage (size of the entity in cells).
 - Collisions with obstacles, units, buildings, and destructibles (`building.README.md` §4–§5).
-- **At most one Crystal Mine per player** (`ConstructionManager.owns_crystal_mine`).
+- **At most one Crystal Mine and one Research Center per player** (`ConstructionManager.owns_crystal_mine` / `owns_research_center`, both through `is_capped`; a queued site counts at click time; a structure queued for deletion no longer blocks a rebuild).
 - **Walk-to-build:** there is no build range. A placement click gives the Runner a build order (`BuildOrder`, `src/construction/build_order.gd`); it walks until it stands next to the footprint (body outside it, within `BuildOrder.REACH` = 40 px of its edge) and the host then calls `ConstructionManager.place_now`, which re-validates and **only then spends the Crystals**. At click time the host checks the Runner gate, the mine cap (queued mines count), that the Runner can afford it now, and that the site is free apart from the builder. If someone stands on the site when the Runner arrives it retries for `BLOCKED_WAIT` (3 s) and then drops the order; an order it can no longer afford is dropped too. Build sites and Shift+RMB waypoints share **one command queue** (`Unit._command_queue`): Shift/Ctrl appends a site or waypoint after everything queued, in click order, and any plain command (move, attack, repair, a plain placement) or death replaces the whole queue — nothing was paid for unbuilt sites. The unit is never locked: it is free to take a new command at any time, and once a site is placed construction runs on the building, not the Runner. The owner sees queued sites as cyan footprint outlines — with the dotted shift-chain path only when the queue was built with Shift/Ctrl, never for a plain placement — (`MoveChainVisual`, fed by the host's queue; `controls.README.md` shift-click chain). A peer without a unit (headless build sandboxes) still builds instantly. Test: `tests/construction/build_order_test.tscn`.
+- **No building in the shop sanctuary** (WP-39): a footprint that touches the 300 px circle around the Item Shop is rejected (`PlacementValidator.no_build_zones` ← `ItemShop.sanctuary_zones`), on the host, in the ghost and in the build raster alike, so Runners cannot deny the Hunter's recovery spot.
 - Other gameplay-specific restrictions (spacing, ownership) as the map design develops.
 
-Build grid (2×2) while `UNIT_BUILD`: `[W] Wall` · `[T] Tower` / `[C] Mine` · `[H] Heal Tower`. While `BUILDING_MANAGE`: `[W] Upgrade` for Walls and `[C] Upgrade` for Crystal Mines (the kind's build key; there is no `U` key); Towers have no Upgrade button — `[1] Damage` `[2] Speed` `[3] Crit` `[4] Range` upgrade directly with that stat path as soon as a tower (or a group of towers) is selected; Heal Towers likewise only have `[1] Amount` `[2] Frequency` (§5.1). `[D] Destroy` swaps the footer to an inline **"Are you sure?"** row with `[D] Yes` / `[N] No`: `D` (again) / Enter confirms — so `D`, `D` destroys (`request_destroy` for every selected structure), `N` / Esc, a selection change or a HudMode change cancels, and every other hotkey is blocked while it shows. There is no `ConfirmationDialog`. Double-click an owned building to select all of that kind and upgrade / destroy them together. No prose hint labels in the panel — buttons carry the hotkeys (`controls.README.md` §1.6).
+Build grid (2 columns) while `UNIT_BUILD`: `[W] Wall` · `[T] Tower` / `[C] Mine` · `[H] Heal Tower` / `[R] Research` (Research Center, §5.2). While `BUILDING_MANAGE`: a plain `[W]` / `[T]` / `[C]` / `[H]` / `[R] Upgrade` (the kind's build key; there is no `U` key; WP-33 removed the Tower / Heal Tower stat picks). A Tower without a specialization additionally shows `[1] Focus` `[2] Frost` `[3] Wound` `[4] Warden` (WP-27 U-5, §5.2); a Research Center shows `[E] Research`. `[D] Destroy` swaps the footer to an inline **"Are you sure?"** row with `[D] Yes` / `[N] No`: `D` (again) / Enter confirms — so `D`, `D` destroys (`request_destroy` for every selected structure), `N` / Esc, a selection change or a HudMode change cancels, and every other hotkey is blocked while it shows. There is no `ConfirmationDialog`. Double-click an owned building to select all of that kind and upgrade / destroy them together. No prose hint labels in the panel — buttons carry the hotkeys (`controls.README.md` §1.6).
+
+### 2.1. Build raster and footprint plates (2026-12-02)
+
+- **Build raster:** while a structure is armed for placement, the 64 px build cells around the cursor are drawn, 13 cells across and fading towards the edge (`src/construction/build_grid_overlay.gd`, owned by the BuildingPanel next to the BuildGhost).
+  - **Green:** a 1×1 footprint could go there.
+  - **Darkened and red-hatched:** blocked by terrain, lava, a structure or a unit. The hatching is there because the map is red rock.
+  - The colours come from the placement rules themselves (`ConstructionManager.cell_buildable` → `PlacementValidator`), ignoring only the builder's own body.
+  - The raster is re-checked whenever the cursor moves to another cell, and every 0.25 s.
+- **Footprint plates:** every structure with art stands on a dark base plate with an outline, exactly the size of its collider (`Building.FOOTPRINT_PLATE_COLOR`).
+  - Tower / Mine art covers only 55–97 % of the footprint width.
+  - Without the plate, two neighbouring Towers show a gap of up to ~58 px that looks walkable but is solid.
+  - Colliders stay on the grid (predictable placement, ramp gates rely on it).
 
 ## 3. Crystal Mine
 
@@ -84,7 +97,7 @@ Wall Upgrade
 
 Exact costs and health values must be configurable.
 
-From `shield_unlock_level` (15) a Wall also carries a **shield** in front of its health. The shield absorbs damage first; only the overflow reaches health. It waits `shield_recharge_delay` seconds after the last hit, then refills `shield_recharge_per_second` of its maximum per second. The shield grows by `shield_growth` per level above the unlock. Values live in `balance/buildings/wall.tres` (see `economy.README.md` §2.1).
+A Wall level multiplies its HP by ×1.2 (250 at Lv 1) and costs ×1.6 more (WP-33 R-2). A Wall has **no shield** until its owner researches "Wall Shield" at the Research Center (WP-27, `docs/research.README.md`; the old level-15 shield is removed). Then the shield is 20 / 35 / 50 % of the Wall's max HP at research level 1 / 2 / 3 (`Building._shield_for_level` → `BaseResearchEffects.wall_shield_for`), follows every Wall level-up, and reaches the Walls that already stand the moment the research finishes (F-9, `Building._on_research_changed`). When a shield exists it sits in front of the health: it absorbs damage first, only the overflow reaches health; it waits `shield_recharge_delay` seconds after the last hit, then refills `shield_recharge_per_second` of its maximum per second. Values live in `balance/buildings/wall.tres` (see `economy.README.md` §2.1).
 
 Destroying a Wall must update navigation so that previously blocked paths can become available.
 
@@ -100,18 +113,9 @@ Towers:
 - Attack according to their configured attack behavior.
 - May be upgradeable.
 
-A Tower fires a homing projectile at the nearest living Hunter in range. Damage is resolved when the shot is fired (`CombatDamage.resolve_ranged`), but applied only when the projectile lands; a target that dies or disappears in flight takes nothing. Its combat numbers come from a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres` — never from a per-level damage curve. Its HP comes from `hp_for_level()` alone.
+A Tower fires a homing projectile at the nearest living Hunter in range. Damage is resolved when the shot is fired (`CombatDamage.resolve_ranged`), but applied only when the projectile lands; a target that dies or disappears in flight takes nothing. Its combat numbers come from a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres`. Its HP comes from `hp_for_level()` alone.
 
-Every Tower upgrade requires one **stat pick**, chosen by the owner in the build panel:
-
-| Path | Effect per pick |
-| --- | --- |
-| Damage | +`tower_damage_per_pick` of base ranged damage |
-| Attack Speed | +`tower_attack_speed_per_pick` of base attack speed |
-| Crit | +`tower_crit_chance_per_pick` crit chance and +`tower_crit_damage_per_pick` crit multiplier (flat) |
-| Range | +`tower_range_per_pick` of base attack range |
-
-Percentage picks on the same path sum rather than compound. The host validates the pick before spending anything, and the pick takes effect when the upgrade finishes — together with the new level and its HP — so a Tower never holds more picks than levels.
+A Tower upgrade is a plain **Upgrade** (`[T]`, WP-33 R-3 / R-6 — the four stat picks are gone): each level multiplies the ranged damage by `tower_damage_growth` (×1.15, compounding — `BuildingDef.tower_damage_multiplier(level)`, applied as one PERCENT modifier and rebuilt from the replicated level on clients). Attack speed, range and crit stay at `tower_base_stats`; cost ×1.6, HP ×1.15 per level. The new damage arrives when the upgrade finishes, together with the level and its HP. Tower roles (Focus, Frost, Wound, Warden) come later as a researched specialization (WP-27).
 
 A common defensive pattern is:
 
@@ -133,28 +137,24 @@ Heal Towers:
 - Have health and can be attacked and destroyed by the Hunter (no shield).
 - Heal in **pulses**: every `heal_interval` seconds (host only), **one** own, finished, damaged structure whose center lies within `heal_radius` px gets `heal_amount` HP — by default the **nearest** damaged one (`Building.heal_pulse_targets`). A Runner repairing the same structure adds its own repair on top (both heal at once).
 - Can be given a **heal focus**: with the Heal Tower selected, **right-click an own structure in its radius** — it is healed first whenever it is damaged (a full focus is kept; the tower heals the nearest damaged structure meanwhile). Right-click the ground to reset. Works for every selected Heal Tower that has the target in range; a tower cannot focus itself. Host-validated (`ConstructionManager.request_heal_focus`: own tower, own structure, in range); `Building.heal_focus_name` is replicated, and the selected tower draws a dashed line + ring to its focus (`RangeRing`). A green click marker confirms the click.
-- Heal **more structures per pulse from set levels**: `heal_extra_target_levels` in `heal_tower.tres` (default `10, 18`) adds one target per unlock level reached — 1 target at Lv 1–9, 2 from Lv 10, 3 from Lv 18 (`BuildingDef.heal_target_count_for_level`), like the Wall shield unlock. The extra targets follow the same order (focus first, then the nearest damaged structures).
+- Heal **one structure per pulse at every level** (WP-33 R-4; the extra targets at Lv 10 / 18 are gone): `Building.heal_target_count()` is always 1.
 - Show their **heal radius**: a green circle of `heal_radius` around the tower while it is selected (`RangeRing`, `Building._refresh_heal_range_ring`) and around the build ghost while one is being placed (`BuildGhost.set_effect_radius`).
-- Heal through `Building.repair()` — HP only, never the shield; structures still under their first construction are skipped (upgrading ones are healed). Ownership is the same `owner_peer_id` match `RepairSkill.can_repair` uses.
+- Heal through `Building.repair()` — HP only; structures still under their first construction are skipped (upgrading ones are healed). Ownership is the same `owner_peer_id` match `RepairSkill.can_repair` uses.
+- Research (WP-27, `docs/research.README.md` Base tab): **Emergency Heal** — once per `cooldown` (15 s) per tower, the most-hurt own structure in the radius below 35 % HP gets 20 / 30 / 40 % of its max HP at once; **Shield Restore** (needs Wall Shield) — every pulse also refills the target's shield by 50 / 100 % of the pulse heal, and a Wall whose shield is not full counts as a heal target.
 - Show one `FloatingNumber.Kind.REGEN` popup per healed structure per pulse (when ≥ 1 HP was restored).
 - Stack: several Heal Towers in range of one structure all heal it (each picks its own target); Heal Towers heal each other, never themselves.
-- Do not heal while under their own first construction; keep pulsing (with their current picks) while upgrading.
-- Upgrade **only through a stat pick**, like Towers: every level-up requires exactly one `BuildingDef.HealPath` pick — `[1] Amount` (`AMOUNT`) or `[2] Frequency` (`FREQUENCY`). There is no plain Upgrade button and no `H` upgrade. The level-up itself raises HP, cost and build time as before; the heal numbers change **only** through the picks.
-
-Picks (`Building.heal_picks`, one counter per `HealPath`, replicated like `tower_picks`):
+- Do not heal while under their own first construction; keep pulsing (at their current level) while upgrading.
+- Upgrade with the plain **Upgrade** button `[H] Upgrade` (WP-33 R-4 / R-6; the old Amount / Frequency heal picks are gone). Each level multiplies the heal per pulse by `heal_amount_growth` (×1.2, compounding); the interval stays `heal_interval`; cost ×1.35, HP ×1.15, max level 12 (rebalance 2026-12-02). The new heal arrives when the upgrade finishes.
 
 ```text
-amount(a)   = heal_amount   * (1 + heal_amount_per_pick    * a)   a = AMOUNT picks
-interval(f) = heal_interval / (1 + heal_frequency_per_pick * f)   f = FREQUENCY picks
+amount(level) = heal_amount * heal_amount_growth^(level - 1)     # BuildingDef.heal_amount_for_level
+interval      = heal_interval
 ```
 
-Both steps are +20 % of the base and **sum** (three Amount picks are +60 %, not 1.2³). `HealPath` is a separate append-only enum next to `TowerPath` (not appended to it), so `TowerPath.size()` stays the tower pick count and a heal pick can never reach a combat Tower.
-
 ```text
-BuildingPanel [1] / [2] (or the pick button) -> ConstructionManager.request_upgrade(name, path)
--> host _server_upgrade: owner + can_upgrade + upgrade_requires_pick / is_valid_upgrade_pick
-   (rejected before any Crystal is spent) -> try_spend_crystals -> queue_upgrade_pick
--> _complete_construction: level + HP, heal_picks[path] += 1
+BuildingPanel [H] Upgrade -> ConstructionManager.request_upgrade(name)
+-> host _server_upgrade: owner + can_upgrade -> try_spend_crystals -> begin_upgrade
+-> _complete_construction: level + HP (+ the level's heal)
 
 Building.server_tick (host only)
 -> _tick_active -> _tick_heal(delta): _heal_pulse_timer += delta
@@ -164,7 +164,17 @@ Building.server_tick (host only)
 -> structure.repair(amount) -> FloatingNumber.Kind.REGEN popup per structure (>= 1 HP)
 ```
 
-Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at Lv 1, ×1.8 per level, max Lv 20, HP 300 ×1.15, `heal_radius` 220 px, `heal_amount` 6 HP per pulse, `heal_interval` 1.0 s (= the old 6 HP/s at Lv 1), `heal_amount_per_pick` 0.2, `heal_frequency_per_pick` 0.2. The SelectionPanel and the BuildingPanel stat rows show HP per pulse, the interval with pulses per second, and the radius with the target count (`220 · 1 target`, tooltip names the next unlock level; `HealTargetsText`). Headless test: `tests/construction/heal_tower_test.tscn` (`scripts/test/heal_tower_test.ps1`).
+Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at Lv 1, ×1.6 per level, max Lv 20, HP 300 ×1.15, `heal_radius` 220 px, `heal_amount` 6 HP per pulse, `heal_interval` 1.0 s (= 6 HP/s at Lv 1), `heal_amount_growth` 1.15. The SelectionPanel and the BuildingPanel stat rows show HP per pulse, the interval with pulses per second, and the radius with the target count (`220 · 1 target`; `HealTargetsText`). Headless test: `tests/construction/heal_tower_test.tscn` (`scripts/test/heal_tower_test.ps1`).
+
+### 5.2. Research Center (WP-27)
+
+The Runner's research building (`src/buildings/research_center.tscn`, `balance/buildings/research_center.tres`, kind `RESEARCH_CENTER`). Full rules, panel and research list: `docs/research.README.md`.
+
+- Build key `R`, **one per player**, 2 × 2, 3 levels: cost 800 / 4000 / 15000 (×10 since 2026-12-02), HP 400 / 700 / 1100, build time 12 / 20 / 30 s. Upgrade with `[R] Upgrade`; each level opens one research **tier**.
+- Selecting the own center (or `[E] Research`) opens the research dock on the left edge, selecting anything else closes it (WP-41); one research runs at a time (its countdown is replicated on the building: `research_id`, `research_left`, `research_total`).
+- Destroyed or demolished mid-research: the running research is refunded at `research_cancel_refund` (50 %). Finished research belongs to the player and is never lost.
+- Tower specialization (`[1]`–`[4]` on an own Tower, `Building.tower_spec`): chosen once, free, after its research; the selection panel shows it on the Tower.
+- Placeholder art: `BuildingIcons.research_center_icon()` (violet plinth + flask).
 
 ## 6. Structure Health and Destruction
 
@@ -181,7 +191,7 @@ current_health <= 0
 -> Update navigation / world state where required
 ```
 
-`apply_damage()` returns the damage actually applied (shield + health); the Hunter's Crystal income is paid on that value (`economy.README.md` §3.1).
+`apply_damage(amount, hunter_peer)` returns the damage actually applied (shield + health); the Hunter's Crystal income is paid on that value (`economy.README.md` §3.1). It also remembers the Hunter who hit (`hunter_peer`) and the seconds since: when that hit destroys the structure, the host pays him the **structure bounty** — 15 + 30 % of `Building.invested_crystals()` (`economy.README.md` §3.2, WP-32 H-22).
 
 Hunter melee vs structures uses footprint-aware reach and an approach point outside the hitbox (`StructureMelee`; `controls.README.md` §1.2 / §5.1). Hit feedback includes local floating damage numbers (`FloatingNumber`; `controls.README.md` §5.2).
 
@@ -192,7 +202,7 @@ A Runner may destroy their own structures from:
 - **BuildingPanel** `[D] Destroy` → inline "Are you sure?" → `[D] Yes` (D, D) (requires `HudMode.BUILDING_MANAGE` — owned building selected), or
 - **`A` + left-click** on an own structure while their controllable unit is selected (`controls.README.md` §1.3). This path stays instant (no confirmation): it is already a deliberate two-step input.
 
-Both paths call `ConstructionManager.request_destroy`. Host `_server_destroy` also runs `_can_build` (role / eliminated / phase), matching build and upgrade. When the building leaves the tree, `Building._exit_tree` notifies `SelectionManager.notify_entity_removed`, which clears the selection and auto-selects the local unit.
+Both paths call `ConstructionManager.request_destroy`. Host `_server_destroy` also runs `_can_build` (role / eliminated / phase), matching build and upgrade, and demolishes through `Building.server_demolish()`: if a Hunter hit the structure within `bounty_deny_window` (10 s), he still gets his bounty — demolishing never denies it (`economy.README.md` §3.2). When the building leaves the tree, `Building._exit_tree` notifies `SelectionManager.notify_entity_removed`, which clears the selection and auto-selects the local unit.
 
 ### 6.2. Repair
 
@@ -215,10 +225,12 @@ A structure upgrade can modify properties such as:
 The relevant system owns the final behavior:
 
 ```text
-Crystal Mine Upgrade -> Economy configuration
-Wall Upgrade         -> Structure / health configuration (+ shield from level 15)
-Tower Upgrade        -> Structure / combat configuration (+ one stat pick per level)
-Heal Tower Upgrade   -> Structure / heal configuration (+ one HealPath pick per level)
+Crystal Mine Upgrade [C] -> Economy configuration (curve M)
+Wall Upgrade         [W] -> Structure / health configuration (HP x1.2; shield only via research)
+Tower Upgrade        [T] -> Structure / combat configuration (damage x1.2 per level)
+Heal Tower Upgrade   [H] -> Structure / heal configuration (heal x1.2 per level, one target)
 ```
+
+Every kind upgrades with a plain Upgrade button whose key is its build key (WP-33 R-6); `ConstructionManager.request_upgrade(name)` takes no pick.
 
 All of it lives in one `BuildingDef` per type (`balance/buildings/*.tres`); one `Building` script serves every type.

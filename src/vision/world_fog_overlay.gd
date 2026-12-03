@@ -5,7 +5,8 @@ extends Node2D
 ## One sprite covers the whole map. Its texture holds one byte per vision cell, built from
 ## VisionSystem's explored / visible masks: unexplored is opaque dark, previously seen is
 ## dimmed, currently visible is clear. It draws above units, buildings and ghosts (but below
-## floating numbers and HUD), so fogged entities are darkened with the ground under them.
+## command markers, floating numbers and HUD), so fogged entities are darkened with the ground
+## under them while the player's own click feedback stays visible.
 ##
 ## Presentation only. It never decides what is hidden; the entity presenter and ghost layer
 ## do that. With fog disabled or no VisionSystem the overlay hides itself.
@@ -17,7 +18,8 @@ const FOG_SHADER := preload("res://src/vision/fog_overlay.gdshader")
 ## Fog opacity of cells that were seen once but are not visible now.
 @export_range(0.0, 1.0, 0.01) var previously_seen_alpha := 0.6
 @export var fog_color := Color(0.015, 0.02, 0.035, 1.0)
-## Above Unit (1), move markers / chain (4-5) and projectiles (6); below FloatingNumber (20).
+## Above Unit (1) and projectiles (6); below move chain / click markers (11-12, a command into
+## the fog stays visible) and FloatingNumber (20).
 @export var fog_z_index := 10
 
 var _vision: VisionSystem

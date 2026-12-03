@@ -7,8 +7,13 @@ script = ExtResource("1_skill")
 id = "seek"
 display_name = "Seek"
 role = 0
-target = 1
+target = 2
 cast_range = 0.0
 value_per_second = 0.0
-cooldown = 30.0
-duration = 10.0
+max_rank = 5
+description = "Reveals a small area you click, anywhere on the map."
+icon_stat = -1
+cooldown_per_rank = PackedFloat64Array(40, 36, 32, 28, 24)
+duration_per_rank = PackedFloat64Array(6, 7, 8, 9, 10)
+value_per_rank = PackedFloat64Array(250, 275, 300, 325, 350)
+metadata/effect = "duration = seconds the area stays revealed; value = reveal radius in px (WP-43)"

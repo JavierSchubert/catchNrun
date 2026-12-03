@@ -347,6 +347,7 @@ func _test_match_presentation() -> void:
 	]
 	var peer_ids := [1, 2]
 	var expected_sprites := ["Player_3.png", "Enemy_5.png"]
+	var shapes: Array[Shape2D] = []
 	for index in scene_paths.size():
 		var scene_path: String = scene_paths[index]
 		var unit_scene := load(scene_path) as PackedScene
@@ -362,10 +363,13 @@ func _test_match_presentation() -> void:
 		var name_label := unit.get_node_or_null("NameLabel") as Label
 		var collision := unit.get_node_or_null("CollisionShape2D") as CollisionShape2D
 		var collision_circle := collision.shape as CircleShape2D if collision != null else null
+		## WP-38: the body radius comes from RoleConfig (Runner 14, Hunter 28) and the sprite
+		## scales with it from the 16 px / 0.24 reference.
+		var radius: float = (unit as Unit).config.body_radius
 		_check(
 			sprite != null and health_bar != null
-				and is_equal_approx(sprite.scale.x, 0.24),
-			"%s scales the sprite down" % scene_path
+				and is_equal_approx(sprite.scale.x, 0.24 * radius / Unit.REFERENCE_BODY_RADIUS),
+			"%s scales the sprite with its body size" % scene_path
 		)
 		_check(
 			name_label != null and health_bar != null
@@ -375,10 +379,13 @@ func _test_match_presentation() -> void:
 		)
 		_check(
 			sprite != null and collision_circle != null
-				and is_equal_approx(collision_circle.radius, 16.0)
+				and is_equal_approx(collision_circle.radius, radius)
 				and collision_circle.radius * 2.0 < 150.0 * sprite.scale.x,
-			"%s uses a circular collision shape slightly smaller than the sprite" % scene_path
+			"%s uses a circular collision shape (r %s) slightly smaller than the sprite" % [scene_path, radius]
 		)
+		if collision_circle != null:
+			_check(not shapes.has(collision_circle), "%s owns its collision shape (not the shared one)" % scene_path)
+			shapes.append(collision_circle)
 		_check(
 			sprite != null and sprite.texture.resource_path.ends_with(expected_sprites[index]),
 			"%s displays the selected role sprite" % scene_path
@@ -401,39 +408,36 @@ func _test_match_presentation() -> void:
 		_fail("the match scene loads")
 		return
 	var match_root := match_scene.instantiate()
-	var arena := match_root.get_node_or_null("ArenaPlateau")
-	var floor_layer := arena.get_node_or_null("FloorLayer") as TileMapLayer if arena != null else null
-	var overlay_layer := arena.get_node_or_null("OverlayLayer") as TileMapLayer if arena != null else null
-	var lava := arena.get_node_or_null("LavaPlaceholder") as Sprite2D if arena != null else null
+	var arena := match_root.get_node_or_null("VolcanoMap") as Node2D
+	var artwork := arena.get_node_or_null("Artwork") as Sprite2D if arena != null else null
 	var camera := match_root.get_node_or_null("MatchCamera") as Camera2D
 	var camera_script := load("res://game/camera/match_camera.gd") as Script
 	var default_camera := Camera2D.new()
 	default_camera.set_script(camera_script)
 	_check(
-		arena != null and floor_layer != null and overlay_layer != null,
-		"the match scene uses the lava placeholder arena"
+		arena != null and arena.position.is_equal_approx(PlateauMap.MAP_ORIGIN),
+		"the match scene uses the Volcano map at PlateauMap.MAP_ORIGIN (WP-38)"
 	)
 	_check(
-		lava != null and lava.texture != null
-			and str(lava.texture.resource_path).ends_with("sprites/maps/lava.png"),
-		"the arena uses lava.png as a placeholder"
+		artwork != null and artwork.texture != null
+			and str(artwork.texture.resource_path).ends_with("maps/volcano_map/map.png"),
+		"the Volcano map shows its art"
 	)
 	_check(
 		PlateauMap.world_bounds().is_equal_approx(Unit.MAP_BOUNDS),
 		"movement bounds match the plateau map size"
 	)
-	var spawns := PlateauMap.runner_spawn_positions()
-	_check(spawns.size() == 4, "plateau map exposes four runner spawns on the ring")
-	## Players spawn on PlateauMap's ring around the centre (match.gd _position_for); the
-	## SpawnPoints markers are editor gizmos that must show those same four slots.
-	var spawn_root := match_root.get_node_or_null("SpawnPoints")
-	_check(spawn_root != null, "match scene has spawn points")
+	## Players spawn on the map's Spawns/Player* markers (match.gd _position_for); the map
+	## test (tests/maps/volcano_map_test) checks they are free lowland.
+	var spawn_root := arena.get_node_or_null("Spawns") if arena != null else null
+	_check(spawn_root != null and spawn_root.get_node_or_null("Hunter") != null,
+		"the map has runner and Hunter spawn markers")
 	if spawn_root != null:
-		for i in 4:
-			var marker := spawn_root.get_node_or_null("Spawn%d" % i) as Node2D
+		for i in range(1, 5):
+			var marker := spawn_root.get_node_or_null("Player%d" % i) as Node2D
 			_check(
-				marker != null and marker.position.distance_to(spawns[i]) < 0.01,
-				"spawn marker %d sits on the real spawn ring slot" % i
+				marker != null and Unit.MAP_BOUNDS.has_point(PlateauMap.map_to_world(marker.position)),
+				"spawn marker Player%d lies inside the map" % i
 			)
 	_check(
 		camera != null and is_equal_approx(camera.zoom_factor, float(default_camera.get("zoom_factor")))

@@ -18,8 +18,13 @@ var ring_color := MOVE_COLOR
 var _playing := false
 
 
+## Above the world fog (WorldFogOverlay.fog_z_index = 10): a click into the fog must still
+## show where the command went (2026-12-02 feedback). Below FloatingNumber (20).
+const Z_INDEX := 12
+
+
 func _ready() -> void:
-	z_index = 5
+	z_index = Z_INDEX
 	scale = Vector2(0.25, 0.25)
 	modulate.a = 0.95
 	queue_redraw()

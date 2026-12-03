@@ -1,22 +1,63 @@
 class_name ResourceBar
 extends Control
-## Top-center HUD strip: a Crystal icon, the local player's Crystal balance, and — while
-## they own finished Crystal Mines — the income those mines produce per second.
+## Top-center HUD strip: a Crystal icon, the local player's Crystal balance, a one-off gold
+## "+N" when the local Hunter gets a structure bounty (H-22), and the income
+## per second ("+1.4/s"): a Runner's finished Crystal Mines, a Hunter's farming (Crystals from
+## his hits over the last few seconds, Unit.farm_rate). The income line hides at 0, so a
+## Hunter sees it while he farms and it fades out a few seconds after the last hit.
+## The Hunter's farmed Crystals have no number in the world — this is where they show.
 ##
-## Shown to both roles (the Hunter earns Crystals from the damage he applies), only while
-## the local player is in an active match phase and not eliminated.
+## Shown to both roles, only while the local player is in an active match phase and not
+## eliminated.
 ##
-## Presentation only: the balance comes from GameManager and the per-mine rate from each
-## BuildingDef. No economy rule is duplicated here (root README "Implementation Principle").
+## Presentation only: the balance comes from GameManager, the per-mine rate from each
+## BuildingDef and the farm rate from the host. No economy rule is duplicated here (root
+## README "Implementation Principle").
+
+## Structure bounty pop (WP-32 H-22): shown once next to the balance, then fades.
+const BOUNTY_HOLD := 1.4
+const BOUNTY_FADE := 0.8
 
 @onready var _crystal_icon: TextureRect = %CrystalIcon
 @onready var _amount_label: Label = %AmountLabel
+@onready var _bounty_label: Label = %BountyLabel
 @onready var _income_label: Label = %IncomeLabel
+
+var _bounty_tween: Tween
 
 
 func _ready() -> void:
 	_crystal_icon.texture = BuildingIcons.crystal_icon()
+	_bounty_label.visible = false
+	GameManager.bounty_paid.connect(_on_bounty_paid)
 	set_process(true)
+
+
+## "+2750": the bounty pop text.
+static func bounty_text(amount: float) -> String:
+	return "+%d" % int(roundf(amount))
+
+
+## Shows `amount` once next to the balance (gold, then fades). A new bounty restarts it.
+func show_bounty(amount: float) -> void:
+	if amount <= 0.0 or _bounty_label == null:
+		return
+	_bounty_label.text = bounty_text(amount)
+	_bounty_label.visible = true
+	_bounty_label.modulate.a = 1.0
+	if _bounty_tween != null and _bounty_tween.is_valid():
+		_bounty_tween.kill()
+	_bounty_tween = create_tween()
+	_bounty_tween.tween_interval(BOUNTY_HOLD)
+	_bounty_tween.tween_property(_bounty_label, "modulate:a", 0.0, BOUNTY_FADE)
+	_bounty_tween.tween_callback(func() -> void: _bounty_label.visible = false)
+
+
+## Only the local player's own bounty pops (GameManager routes it to his machine).
+func _on_bounty_paid(peer_id: int, amount: float) -> void:
+	if peer_id != _local_peer_id():
+		return
+	show_bounty(amount)
 
 
 func _process(_delta: float) -> void:
@@ -26,9 +67,34 @@ func _process(_delta: float) -> void:
 		return
 	var peer_id := _local_peer_id()
 	_amount_label.text = "%d" % int(GameManager.crystals_for(peer_id))
-	var income := _crystal_income_per_second(peer_id)
-	_income_label.visible = income > 0.0
-	_income_label.text = "+%.1f/s" % income
+	var mines := _crystal_income_per_second(peer_id)
+	var farming := _farm_rate(peer_id)
+	var income := mines + farming
+	## Below 0.05 the label would read "+0.0/s": hide it instead.
+	_income_label.visible = income >= 0.05
+	_income_label.text = income_text(income)
+	_income_label.tooltip_text = _income_tooltip(mines, farming)
+
+
+static func income_text(per_second: float) -> String:
+	return "+%.1f/s" % per_second
+
+
+func _income_tooltip(mines: float, farming: float) -> String:
+	var lines: PackedStringArray = []
+	if mines > 0.0:
+		lines.append("Crystal Mines: +%.1f/s" % mines)
+	if farming > 0.0:
+		lines.append("Your hits (last %d s): +%.1f/s" % [int(Unit.FARM_RATE_WINDOW), farming])
+	return "\n".join(lines)
+
+
+## The local Hunter's farm rate (host-computed, replicated on his unit); 0 for Runners.
+func _farm_rate(peer_id: int) -> float:
+	var unit := SelectionQueries.unit_for_peer(get_tree(), peer_id, false)
+	if unit == null or unit.role() != RoleConfig.Role.HUNTER:
+		return 0.0
+	return maxf(unit.farm_rate, 0.0)
 
 
 ## Sum of what every finished Crystal Mine owned by `peer_id` yields per second.

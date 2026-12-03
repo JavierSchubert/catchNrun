@@ -39,10 +39,30 @@ Rules:
 
 - Dead or eliminated units are not sources.
 - A structure becomes a source when its first construction finishes. It keeps vision while upgrading and stops when destroyed.
-- Vision ignores walls and terrain: it is a plain circle. Line of sight is out of scope.
+- Vision ignores walls and structures: within one terrain level it is a plain circle. Line of sight is out of scope.
+- Vision does not cross cliffs (§3.1).
 - Ranges are data, not code: change the resources, not the scripts.
 
 Helpers: `Unit.get_vision_range()`, `Building.get_vision_range()`, `VisionSystem.get_vision_range(node)`.
+
+### 3.1. Terrain levels (2026-12-02)
+
+A source only reveals terrain on **its own level**, so fog never lifts over a cliff.
+
+- **Levels** come from the Volcano map: the lowland, and one level per plateau (`VolcanoMap.plateau_polygons()`).
+- **Ramps** belong to the lowland *and* to their plateau (ramp *i* leads onto plateau *i*, `VolcanoMap.ramp_polygons()`).
+  - From the lowland you see the ramp, but not the plateau top.
+  - From the plateau you see the ramp, but not the lowland below.
+  - A source standing on the ramp sees both.
+- **Same level only:** there is no high-ground advantage. A Tower on a plateau does not see the lowland below it.
+- **Implementation:**
+  - `VisionKnowledge.cell_levels` holds a level bit mask per fog cell (bit 0 = lowland, bit *k* = plateau *k*; a ramp cell has both bits), taken from the cell centre.
+  - `reveal_circle` skips cells that share no bit with the source.
+  - The cell a source stands in is always revealed, because a source on a plateau rim can stand in a cell whose centre is outside the plateau.
+  - `VisionSystem.is_world_visible` (enemy units) uses the exact polygons (`level_mask_at`).
+- **Without a VolcanoMap** (isolated tests, other maps) there are no levels: vision is a plain circle.
+- **Exception: the Hunter's Seek reveal** (WP-43) is a temporary source at the clicked spot that ignores levels. It exists only on the casting Hunter's machine (`SeekPresentation.reveal_visible_for_local_peer`).
+- Tests: `tests/vision/vision_test` (`_test_vision_stops_at_cliffs`) and `tests/maps/volcano_map_test` (each ramp touches its plateau).
 
 ## 4. Vision States
 
@@ -54,7 +74,7 @@ Previously Seen   was visible once, not visible now
 Currently Visible inside a vision circle now
 ```
 
-Explored cells never revert to Unexplored during a match. Terrain is stored as a grid (default 64 px cells over `PlateauMap.world_bounds()`) with two byte masks: `visible` (rebuilt every update) and `explored` (only ever grows). A cell is lit when its center is inside a source circle.
+Explored cells never revert to Unexplored during a match. Terrain is stored as a grid (default 64 px cells over `PlateauMap.world_bounds()`, the 6144×4096 Volcano map → 96×64 cells) with two byte masks: `visible` (rebuilt every update) and `explored` (only ever grows). A cell is lit when its center is inside a source circle.
 
 ## 5. Entity Visibility
 
@@ -156,8 +176,10 @@ VisionSystem.fog_enabled     true
 Vision System
 -> Owns sources, explored terrain, current visibility, last-known structures
 
-World fog overlay (later phase)
--> Draws the three terrain states from Vision
+World fog overlay
+-> Draws the three terrain states from Vision (z 10: above units, structures and projectiles;
+   below the move chain / click markers (11 / 12), so a command into the fog stays visible,
+   and below floating numbers)
 
 Entity presentation (later phase)
 -> Hides enemy units / structures that Vision says cannot be seen

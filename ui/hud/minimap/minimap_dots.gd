@@ -7,10 +7,14 @@ extends Control
 ## disabled, everything is drawn live and no fog is shown.
 ##
 ## Draw order (bottom to top): fog, neutral structures (Item Shop), structures, last-known
-## structure ghosts, units, Seek direction arrows (Hunter skill), camera frustum.
+## structure ghosts, units, Seek reveal ring (Hunter skill, caster only), camera frustum.
 
 const DOT_SIZE := 4.0
 const VIEW_RECT_COLOR := Color(1.0, 1.0, 1.0, 0.55)
+## The camera frame is drawn at this share of the real view, centred on the camera: at full
+## size it covered about half of the small volcano map and hid the dots under it (user
+## decision 2026-12-02). Clicking the minimap still centres the camera on the clicked point.
+const VIEW_RECT_SCALE := 0.6
 
 ## Fog overlay alpha per vision state (black overlay): unexplored dark, seen dimmed, visible clear.
 const FOG_UNEXPLORED_ALPHA := 0.9
@@ -25,9 +29,8 @@ const GHOST_ALPHA := 0.6
 ## Neutral structures (the central Item Shop) are yellow for every viewer, shown from the
 ## moment any part of them was seen; they never change, so no ghost / last-known state.
 const NEUTRAL_COLOR := Color(1.0, 0.84, 0.2, 0.95)
-## Hunter Seek arrows: shaft + tip size on the minimap.
-const SEEK_ARROW_WIDTH := 2.0
-const SEEK_ARROW_TIP := 7.0
+## Hunter Seek reveal ring (WP-43); the Runners inside it show up through VisionSystem.
+const SEEK_RING_COLOR := Color(0.35, 0.7, 1.0, 0.9)
 
 var _vision: VisionSystem
 var _fog_image: Image
@@ -61,7 +64,7 @@ func _draw() -> void:
 	_draw_structures(minimap, tree, vision, local_id)
 	_draw_last_known_structures(minimap, vision)
 	_draw_units(minimap, tree, vision, local_id)
-	_draw_seek_arrows(minimap)
+	_draw_seek_reveal(minimap)
 	_draw_camera_view(minimap)
 
 
@@ -259,26 +262,17 @@ func _draw_units(
 		draw_rect(Rect2(point - Vector2(half, half), Vector2(DOT_SIZE, DOT_SIZE)), color, true)
 
 
-# --- Hunter Seek arrows -----------------------------------------------------------------------
+# --- Hunter Seek reveal ------------------------------------------------------------------------
 
 
-func _draw_seek_arrows(minimap: MatchMinimap) -> void:
-	## Runners / other peers must never see Seek arrows — caster only.
-	if not SeekPresentation.visible_for_local_peer():
+## Outline of the area Seek reveals. Runners / other peers never have a reveal (caster only).
+func _draw_seek_reveal(minimap: MatchMinimap) -> void:
+	if not SeekPresentation.reveal_visible_for_local_peer():
 		return
-	var from := minimap.world_to_minimap(SeekPresentation.origin)
-	var color := SelectionCircle.COLOR_RUNNER_TEAM
-	for target in SeekPresentation.targets:
-		var to := minimap.world_to_minimap(target)
-		var delta := to - from
-		if delta.length_squared() < 4.0:
-			continue
-		draw_line(from, to, color, SEEK_ARROW_WIDTH)
-		var dir := delta.normalized()
-		var tip := to
-		var left := tip - dir.rotated(0.4) * SEEK_ARROW_TIP
-		var right := tip - dir.rotated(-0.4) * SEEK_ARROW_TIP
-		draw_colored_polygon(PackedVector2Array([tip, left, right]), color)
+	var center := minimap.world_to_minimap(SeekPresentation.reveal_center)
+	var edge := minimap.world_to_minimap(SeekPresentation.reveal_center + Vector2(SeekPresentation.reveal_radius, 0.0))
+	var radius := maxf(absf(edge.x - center.x), 3.0)
+	draw_arc(center, radius, 0.0, TAU, 32, SEEK_RING_COLOR, 1.5, true)
 
 
 # --- Camera -----------------------------------------------------------------------------------
@@ -291,14 +285,18 @@ func _draw_camera_view(minimap: MatchMinimap) -> void:
 	var viewport := get_viewport()
 	if viewport == null:
 		return
-	var view_size := viewport.get_visible_rect().size
-	var zoom := camera.zoom
-	if zoom.x <= 0.001 or zoom.y <= 0.001:
-		return
-	var half_world := Vector2(view_size.x / zoom.x, view_size.y / zoom.y) * 0.5
-	var top_left := minimap.world_to_minimap(camera.global_position - half_world)
-	var bottom_right := minimap.world_to_minimap(camera.global_position + half_world)
-	var rect := Rect2(top_left, bottom_right - top_left).abs()
+	var rect := camera_view_rect(minimap, camera.global_position, viewport.get_visible_rect().size, camera.zoom)
 	if rect.size.x < 2.0 or rect.size.y < 2.0:
 		return
 	draw_rect(rect, VIEW_RECT_COLOR, false, 1.0)
+
+
+## Minimap rect of the camera frame: the world view (`view_size` / `zoom`) scaled by
+## VIEW_RECT_SCALE around `camera_center`. Empty for a degenerate zoom.
+static func camera_view_rect(minimap: MatchMinimap, camera_center: Vector2, view_size: Vector2, zoom: Vector2) -> Rect2:
+	if zoom.x <= 0.001 or zoom.y <= 0.001:
+		return Rect2()
+	var half_world := Vector2(view_size.x / zoom.x, view_size.y / zoom.y) * 0.5 * VIEW_RECT_SCALE
+	var top_left := minimap.world_to_minimap(camera_center - half_world)
+	var bottom_right := minimap.world_to_minimap(camera_center + half_world)
+	return Rect2(top_left, bottom_right - top_left).abs()

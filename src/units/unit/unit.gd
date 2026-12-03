@@ -8,14 +8,27 @@ extends CharacterBody2D
 
 const INTERPOLATION_SPEED := 12.0
 const SNAP_DISTANCE := 200.0
-## Matches PlateauMap.world_bounds() (40x28 tiles at 128px = 5120x3584).
-const MAP_BOUNDS := Rect2(-2560.0, -1792.0, 5120.0, 3584.0)
+## The Volcano map: 6144x4096 px centred on the origin.
+const MAP_BOUNDS := PlateauMap.WORLD_BOUNDS ## WP-38: one definition, see src/maps/plateau_map.gd
 const MAP_INSET := 20.0
+## Body radius unit.tscn is drawn for; RoleConfig.body_radius scales the look from it (WP-38).
+const REFERENCE_BODY_RADIUS := 16.0
+## Distance from the unit's origin to the top of its sprite at the reference size; the name
+## and health bar above the head move with a bigger / smaller sprite.
+const REFERENCE_HEAD_HEIGHT := 40.0
 const SPRITE_COUNT := 5
+## Sprite opacity while Hunter Phase runs (WP-32).
+const PHASE_ALPHA := 0.4
+## Seconds the Hunter's farm rate (resource bar "+X/s") averages his Crystal income over.
+const FARM_RATE_WINDOW := 5.0
 ## Optional cosmetic weapon (HunterWeapon) — only hunter.tscn has it (WP-11).
 const WEAPON_NODE := ^"WeaponPivot"
 ## Preloaded (not referenced by class_name) so unit.gd does not depend on the global class cache.
 const HUNTER_WEAPON_SCRIPT := preload("res://src/units/hunter/hunter_weapon.gd")
+const SKILL_EFFECTS_PATH := "res://src/skills/skill_effects.gd"
+## Tower status effects (Frost / Wound) on the Hunter (WP-27 F-7). Stats-only helper, no Unit
+## reference, so preloading it creates no cycle.
+const HUNTER_STATUS_SCRIPT := preload("res://src/units/status/hunter_status.gd")
 const RUNNER_SPRITES := [
 	preload("res://assets/sprites/units/Player_1.png"),
 	preload("res://assets/sprites/units/Player_2.png"),
@@ -41,15 +54,28 @@ var level := 1
 var xp := 0.0
 var stats := StatSheet.new()
 ## Host-owned Hunter rewards, replicated as accumulated bonuses for client stat sheets.
-var hunter_upgrade_flat_bonuses := PackedFloat32Array()
-var hunter_upgrade_percent_bonuses := PackedFloat32Array()
-var pending_upgrade_levels := PackedInt32Array()
-var pending_upgrade_choice_level := 0
-var pending_upgrade_choice_stats := PackedInt32Array()
-var pending_upgrade_choice_rarities := PackedInt32Array()
-var pending_upgrade_choice_values := PackedFloat32Array()
+## Hunter skills Q / W / E / R (WP-32): which pool skill sits in each slot (HunterSkills.Index,
+## from the loadout picked during the Runner preparation), and per slot the rank, seconds of
+## cooldown left and seconds the effect is still active (Sprint / Frenzy / Plunder / Phase
+## running, Breaker armed, Seek arrows shown). Host-set, replicated for the level-up popup,
+## the skill bar and the Phase look.
+var skill_loadout := PackedInt32Array(HunterSkills.DEFAULT_LOADOUT)
+var skill_ranks := PackedInt32Array([0, 0, 0, 0])
+var skill_cooldowns := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var skill_active := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 ## Host-owned list of purchased Item Shop entry ids (order = inventory slots).
 var shop_inventory := PackedStringArray()
+## Hunter only: Crystals per second from his hits over the last FARM_RATE_WINDOW seconds.
+## Host-computed, replicated for the top resource bar ("+X/s", like a Runner's Mine income).
+var farm_rate := 0.0
+## Tower status effects on the Hunter (WP-27 F-7, HunterStatus): seconds left and strength
+## (0.2 = -20 %). Host-set by Tower hits (apply_tower_status), replicated so every peer applies
+## the same stat cuts and draws the same tint.
+var status_frost_left := 0.0
+var status_frost_value := 0.0
+var status_wound_left := 0.0
+var status_wound_value := 0.0
+var _hunter_status = HUNTER_STATUS_SCRIPT.new()
 
 var _intent := Vector2.ZERO
 var _eliminated := false
@@ -99,17 +125,34 @@ var _build_repath_in := 0.0
 ## Owner's copy of the queued build sites (sent by the host) for the client-side one-mine
 ## check and tests. Each entry: {"key": String, "anchor": Vector2i}.
 var build_orders_view: Array[Dictionary] = []
-## Host-only Hunter Seek timers (see SeekSkill / SeekPresentation).
-var _seek_cooldown_left := 0.0
+## Host-only Hunter Seek timer (see SeekSkill / SeekPresentation).
 var _seek_active_left := 0.0
-var _seek_sync_accum := 0.0
+## Bot only: which plateau the next Seek scouts (cycles through the map's plateaus).
+var _bot_seek_index := 0
+## Local casting Hunter only: cursor preview + reveal ring (top level, world coordinates).
+var _seek_overlay: SeekOverlay
 var _applied_max_health := 0.0
 var _health_initialized := false
-var _hunter_upgrade_modifiers: Array[StatModifier] = []
-var _applied_upgrade_flat := PackedFloat32Array()
-var _applied_upgrade_percent := PackedFloat32Array()
+## Fixed per-level stat growth (RoleConfig.*_per_level), rebuilt when `level` changes.
+var _level_modifiers: Array[StatModifier] = []
+var _applied_growth_level := -1
+## Host-only: stat modifiers of a running Sprint / Frenzy, by slot.
+var _skill_modifiers: Dictionary = {}
+## Host-only: recent Crystal gains from hits as Vector2(_farm_clock, amount), and the clock.
+var _farm_gains: Array[Vector2] = []
+var _farm_clock := 0.0
 var _shop_modifiers: Array[StatModifier] = []
 var _applied_shop_inventory := PackedStringArray()
+## WP-27 Character research on a Runner (RunnerResearchEffects; null for the Hunter).
+var _runner_research: RunnerResearchEffects = null
+## Host: Dodge Roll timers (DodgeRoll). The dash runs `_dodge_time_left` seconds at
+## `_dodge_velocity`, then `_dodge_cooldown_left` blocks the next one.
+var _dodge_cooldown_left := 0.0
+var _dodge_time_left := 0.0
+var _dodge_velocity := Vector2.ZERO
+## Owner's machine: Dodge Roll cooldown for the HUD slot, started by the host (_rpc_dodge_started).
+var dodge_cooldown_view := 0.0
+var dodge_cooldown_total := 0.0
 
 
 func _enter_tree() -> void:
@@ -125,12 +168,15 @@ func _ready() -> void:
 	if config == null:
 		push_error("Unit %s is missing a role config." % name)
 		return
-	_ensure_hunter_upgrade_arrays()
+	_apply_body_size()
 	_clamp_to_map()
 	sync_position = position
 	stats.stats_changed.connect(_apply_derived_stats)
 	stats.set_base(_base_stats())
-	_apply_synced_hunter_upgrade_bonuses()
+	if role() == RoleConfig.Role.HUNTER:
+		## Picked during the Runner preparation (GameManager roster entry "skills").
+		skill_loadout = GameManager.hunter_loadout(peer_id)
+	_apply_level_growth()
 	_apply_synced_shop_inventory()
 	attack.attack_range = config.attack_range
 	attack.acquisition_range = config.acquisition_range
@@ -157,6 +203,13 @@ func _ready() -> void:
 	GameManager.players_changed.connect(_on_players_changed)
 	if GameManager.is_eliminated(peer_id):
 		_apply_eliminated_visual()
+	if role() == RoleConfig.Role.HUNTER:
+		## WP-32: world effects + status icons for running skills, on every peer.
+		## Loaded (not preloaded) so unit.gd and skill_effects.gd do not form a compile cycle.
+		add_child(load(SKILL_EFFECTS_PATH).new())
+	if role() == RoleConfig.Role.RUNNER:
+		## WP-27: Toughness / First Aid / Light Feet / Repair Efficiency from the owner's research.
+		_runner_research = RunnerResearchEffects.new(self)
 	_notify_selection_manager_ready()
 
 
@@ -281,7 +334,9 @@ func get_vision_range() -> float:
 	return maxf(config.vision_range, 0.0) if config != null else 0.0
 
 
-## Host-only. 1 XP per point of applied damage for Hunters. Runners stay level 1.
+## Host-only. Hunters gain XP from the damage they apply (XpProgress.xp_for_damage decides the
+## rate per target kind). Runners stay level 1. Every level grants one skill point (HunterSkills)
+## and the fixed per-level stat growth (RoleConfig.*_per_level).
 func grant_xp(amount: float) -> void:
 	if not multiplayer.is_server() or amount <= 0.0:
 		return
@@ -292,43 +347,463 @@ func grant_xp(amount: float) -> void:
 	level = int(result.level)
 	xp = float(result.xp)
 	if level > before_level:
-		for gained_level in range(before_level + 1, level + 1):
-			pending_upgrade_levels.append(gained_level)
-		_offer_next_hunter_upgrade()
+		_apply_level_growth()
 		GameLog.info(
 			"XP",
-			"%s reached level %d (%.0f XP into next)" % [
+			"%s reached level %d (%.0f XP into next, %d skill point(s) to spend)" % [
 				name_label.text if name_label else str(peer_id),
 				level,
 				xp,
+				unspent_skill_points(),
 			]
 		)
 
 
-func request_hunter_upgrade(choice_index: int) -> void:
+## --- Hunter skills Q / W / E / R (WP-32, docs/progression_rework.README.md §3) ----------
+
+func unspent_skill_points() -> int:
+	if role() != RoleConfig.Role.HUNTER:
+		return 0
+	return HunterSkills.unspent_points(skill_ranks, level)
+
+
+## Pool skill id (HunterSkills.Index) in `slot` (0..3 = Q / W / E / R), -1 when out of range.
+func skill_id(slot: int) -> int:
+	return HunterSkills.id_in_slot(skill_loadout, slot)
+
+
+func skill_def(slot: int) -> SkillDef:
+	return HunterSkills.def(skill_id(slot))
+
+
+## Slot holding pool skill `id`, -1 when it is not in this Hunter's loadout.
+func slot_of(id: int) -> int:
+	for slot in skill_loadout.size():
+		if skill_loadout[slot] == id:
+			return slot
+	return -1
+
+
+func skill_rank(slot: int) -> int:
+	return skill_ranks[slot] if slot >= 0 and slot < skill_ranks.size() else 0
+
+
+func skill_cooldown_left(slot: int) -> float:
+	if skill_id(slot) == HunterSkills.Index.SEEK:
+		return seek_cooldown_left()
+	return skill_cooldowns[slot] if slot >= 0 and slot < skill_cooldowns.size() else 0.0
+
+
+func skill_active_left(slot: int) -> float:
+	if skill_id(slot) == HunterSkills.Index.SEEK:
+		return seek_active_left()
+	return skill_active[slot] if slot >= 0 and slot < skill_active.size() else 0.0
+
+
+## Seconds the effect of pool skill `id` still runs (0 when not equipped / not running).
+func skill_effect_left(id: int) -> float:
+	var slot := slot_of(id)
+	return skill_active[slot] if slot >= 0 and slot < skill_active.size() else 0.0
+
+
+## Phase running: no damage taken (HealthComponent.invulnerable, host) and no attacks.
+## Every peer can ask (skill_active / skill_loadout are replicated) — it drives the faded look.
+func is_phased() -> bool:
+	return skill_effect_left(HunterSkills.Index.PHASE) > 0.0
+
+
+## Multiplier on Crystals earned from damage: Plunder's rank value while it runs, else 1.
+func crystal_multiplier() -> float:
+	var slot := slot_of(HunterSkills.Index.PLUNDER)
+	if slot < 0 or skill_active[slot] <= 0.0:
+		return 1.0
+	return maxf(HunterSkills.def(HunterSkills.Index.PLUNDER).value_at(skill_rank(slot)), 1.0)
+
+
+## Multiplier on melee damage against structures: 1 + STRUCTURE_DAMAGE (Siege Hammer, H-16).
+func structure_damage_multiplier() -> float:
+	return 1.0 + maxf(stats.final_value(StatBlock.Stat.STRUCTURE_DAMAGE), 0.0)
+
+
+## Learned, off cooldown, alive Hunter while the Hunter phase runs.
+func can_cast_skill(slot: int) -> bool:
+	if role() != RoleConfig.Role.HUNTER or not is_alive():
+		return false
+	if slot < 0 or slot >= HunterSkills.SLOT_COUNT or skill_rank(slot) <= 0 or skill_def(slot) == null:
+		return false
+	if skill_id(slot) == HunterSkills.Index.SEEK:
+		return seek_is_ready()
+	if skill_cooldowns[slot] > 0.0:
+		return false
+	return GameManager.phase == GameManager.Phase.HUNTER_ACTIVE
+
+
+func request_skill(slot: int) -> void:
+	if role() != RoleConfig.Role.HUNTER or not is_inside_tree():
+		return
+	if skill_id(slot) == HunterSkills.Index.SEEK:
+		## WP-43: Seek is aimed. The key / slot only arms it; the next LMB on the world or
+		## minimap casts (SeekPresentation.cast_at). Pressing it again while aiming cancels.
+		if SeekPresentation.aiming:
+			SeekPresentation.cancel_aiming()
+		elif peer_id == _local_unique_id():
+			SeekPresentation.begin_aiming(SeekSkill.radius_at(skill_rank(slot)))
+		return
+	var index := slot
+	if _is_net_server():
+		_server_cast_skill(index)
+	else:
+		rpc_id(1, "_submit_skill", index)
+
+
+func request_skill_rank_up(index: int) -> void:
 	if role() != RoleConfig.Role.HUNTER or not is_inside_tree():
 		return
 	if _is_net_server():
-		_server_choose_hunter_upgrade(choice_index)
+		_server_rank_up_skill(index)
 	else:
-		rpc_id(1, "_submit_hunter_upgrade_choice", choice_index)
+		rpc_id(1, "_submit_skill_rank_up", index)
 
 
-## Hunter Seek: self-cast directional reveal on the minimap (SeekSkill).
-func request_seek() -> void:
+@rpc("any_peer", "reliable")
+func _submit_skill(index: int) -> void:
+	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
+		return
+	_server_cast_skill(index)
+
+
+@rpc("any_peer", "reliable")
+func _submit_skill_rank_up(index: int) -> void:
+	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
+		return
+	_server_rank_up_skill(index)
+
+
+## Host-only. Spends one skill point on `slot` if HunterSkills allows it.
+func _server_rank_up_skill(slot: int) -> bool:
+	if not _is_net_server() or role() != RoleConfig.Role.HUNTER:
+		return false
+	if not HunterSkills.can_rank_up(skill_ranks, level, slot, skill_loadout):
+		return false
+	skill_ranks[slot] += 1
+	GameLog.info(
+		"SKILL",
+		"%s raised %s to rank %d" % [
+			name_label.text if name_label else str(peer_id),
+			skill_def(slot).display_name,
+			skill_ranks[slot],
+		]
+	)
+	return true
+
+
+## Host-only. Seek has its own targeted flow (_server_cast_seek, at `target`, or at the
+## Hunter's own position when none is given); the others are handled here.
+func _server_cast_skill(slot: int, target := Vector2.INF) -> bool:
+	if not _is_net_server():
+		return false
+	if skill_id(slot) == HunterSkills.Index.SEEK:
+		return _server_cast_seek(global_position if target == Vector2.INF else target)
+	if not can_cast_skill(slot):
+		return false
+	var index := slot
+	var skill := skill_def(slot)
+	var rank := skill_rank(slot)
+	var modifiers: Array[StatModifier] = []
+	match skill_id(slot):
+		HunterSkills.Index.SPRINT:
+			modifiers.append(_skill_modifier(
+				StatModifier.Kind.PERCENT, StatBlock.Stat.MOVEMENT_SPEED, skill.value_at(rank)
+			))
+		HunterSkills.Index.FRENZY:
+			modifiers.append(_skill_modifier(
+				StatModifier.Kind.PERCENT, StatBlock.Stat.ATTACK_SPEED, skill.value_at(rank)
+			))
+			modifiers.append(_skill_modifier(
+				StatModifier.Kind.FLAT, StatBlock.Stat.LIFESTEAL_CHANCE, skill.secondary_at(rank)
+			))
+			modifiers.append(_skill_modifier(
+				StatModifier.Kind.FLAT, StatBlock.Stat.LIFESTEAL_AMOUNT, skill.extra_at(rank)
+			))
+	if not modifiers.is_empty():
+		_apply_skill_modifiers(index, modifiers)
+	## Breaker only arms the next hit for duration_at(rank) seconds (_consume_breaker); Plunder
+	## (crystal_multiplier) and Phase (is_phased) only read this timer.
+	skill_active[index] = skill.duration_at(rank)
+	skill_cooldowns[index] = _skill_cooldown_for(skill, rank)
+	_sync_phase_invulnerability()
+	GameLog.info(
+		"SKILL",
+		"%s cast %s (rank %d)" % [name_label.text if name_label else str(peer_id), skill.display_name, rank]
+	)
+	return true
+
+
+## Cooldown after a cast; 0 while the sandbox "No skill cooldowns" switch is on.
+func _skill_cooldown_for(skill: SkillDef, rank: int) -> float:
+	if GameManager.debug_no_skill_cooldowns:
+		return 0.0
+	return skill.cooldown_at(rank)
+
+
+## Host-only. Counts down cooldowns and running effects; an effect that ends drops its modifiers.
+func _server_tick_skills(delta: float) -> void:
+	for slot in HunterSkills.SLOT_COUNT:
+		if skill_id(slot) == HunterSkills.Index.SEEK:
+			continue
+		if skill_cooldowns[slot] > 0.0:
+			skill_cooldowns[slot] = maxf(skill_cooldowns[slot] - delta, 0.0)
+		if skill_active[slot] > 0.0:
+			skill_active[slot] = maxf(skill_active[slot] - delta, 0.0)
+			if skill_active[slot] <= 0.0:
+				_clear_skill_modifiers(slot)
+	_sync_phase_invulnerability()
+
+
+## Host-only. Phase -> HealthComponent.invulnerable (towers and melee then apply 0 damage).
+func _sync_phase_invulnerability() -> void:
+	if health != null:
+		health.invulnerable = is_phased()
+
+
+## Host-only. Turns damage this Hunter applied into Crystals (GameManager owns the rate);
+## Plunder multiplies it while it runs. The amount feeds the farm rate.
+func _award_hunter_crystals(applied: float) -> void:
+	var granted := GameManager.award_damage_crystals(peer_id, applied * crystal_multiplier())
+	if granted > 0.0:
+		_farm_gains.append(Vector2(_farm_clock, granted))
+	_refresh_farm_rate()
+
+
+## Host-only. Advances the farm-rate clock and drops gains older than FARM_RATE_WINDOW.
+func _server_tick_farm_rate(delta: float) -> void:
+	_farm_clock += delta
+	_refresh_farm_rate()
+
+
+## farm_rate = Crystals from hits in the last FARM_RATE_WINDOW seconds / FARM_RATE_WINDOW.
+## Shown in the top resource bar like a Mine's income ("+1.4/s"); 0 a few seconds after the
+## last paying hit. Only damage counts — shop refunds are not income.
+func _refresh_farm_rate() -> void:
+	while not _farm_gains.is_empty() and _farm_clock - _farm_gains[0].x >= FARM_RATE_WINDOW:
+		_farm_gains.pop_front()
+	var total := 0.0
+	for gain in _farm_gains:
+		total += gain.y
+	farm_rate = total / FARM_RATE_WINDOW
+
+
+## Host-only. Breaker: the armed multiplier for this hit (1.0 when not armed); disarms it.
+func _consume_breaker(against_structure: bool) -> float:
+	var index := slot_of(HunterSkills.Index.BREAKER)
+	if index < 0 or skill_active[index] <= 0.0:
+		return 1.0
+	skill_active[index] = 0.0
+	var skill := skill_def(index)
+	var rank := skill_rank(index)
+	var multiplier := skill.value_at(rank)
+	if against_structure:
+		multiplier *= skill.secondary_at(rank)
+	return multiplier
+
+
+func _skill_modifier(kind: StatModifier.Kind, stat: StatBlock.Stat, value: float) -> StatModifier:
+	var modifier := StatModifier.new()
+	modifier.kind = kind
+	modifier.stat = stat
+	modifier.value = value
+	modifier.source = "skill"
+	return modifier
+
+
+func _apply_skill_modifiers(index: int, modifiers: Array[StatModifier]) -> void:
+	_clear_skill_modifiers(index)
+	_skill_modifiers[index] = modifiers
+	for modifier in modifiers:
+		stats.add_modifier(modifier)
+
+
+func _clear_skill_modifiers(index: int) -> void:
+	var modifiers: Array = _skill_modifiers.get(index, [])
+	for modifier in modifiers:
+		stats.remove_modifier(modifier)
+	_skill_modifiers.erase(index)
+
+
+## Fixed per-level growth (RoleConfig.*_per_level) as FLAT modifiers; rebuilt only when `level`
+## changed. Host and clients run it, so every peer shows the same stats.
+func _apply_level_growth() -> void:
+	if config == null or level == _applied_growth_level:
+		return
+	for modifier in _level_modifiers:
+		stats.remove_modifier(modifier)
+	_level_modifiers.clear()
+	_applied_growth_level = level
+	var steps := float(maxi(level - 1, 0))
+	_add_level_modifier(StatBlock.Stat.MAX_HEALTH, config.health_per_level * steps)
+	_add_level_modifier(StatBlock.Stat.MELEE_DAMAGE, config.melee_damage_per_level * steps)
+	_add_level_modifier(StatBlock.Stat.HEALTH_REGENERATION, config.regen_per_level * steps)
+
+
+## Host-only. Takes a new loadout (picked in the sandbox, or applied at spawn): ranks,
+## cooldowns and running effects start over, so no point is lost or carried across skills.
+func server_apply_loadout(loadout: PackedInt32Array) -> bool:
+	if not _is_net_server() or role() != RoleConfig.Role.HUNTER:
+		return false
+	if not HunterSkills.is_valid_loadout(loadout):
+		return false
+	_reset_skill_state()
+	skill_loadout = PackedInt32Array(loadout)
+	GameLog.info("SKILL", "%s skills: %s" % [
+		name_label.text if name_label else str(peer_id), _loadout_names(),
+	])
+	return true
+
+
+## Host-only. All ranks back to 0 (points become unspent), no cooldowns, no running effects.
+func server_reset_skills() -> void:
+	if not _is_net_server():
+		return
+	_reset_skill_state()
+
+
+## Host-only sandbox tool (game/sandbox/sandbox_panel.gd): jump to `target_level` with 0 XP.
+## Going down resets the ranks, since the spent points may exceed the new level's points.
+func debug_set_level(target_level: int) -> void:
+	if not _is_net_server() or role() != RoleConfig.Role.HUNTER:
+		return
+	var clamped := clampi(target_level, 1, XpProgress.max_level())
+	if clamped < level and HunterSkills.spent_points(skill_ranks) > HunterSkills.points_for_level(clamped):
+		_reset_skill_state()
+	level = clamped
+	xp = 0.0
+	_apply_level_growth()
+	GameLog.info("SANDBOX", "%s set to level %d" % [name_label.text if name_label else str(peer_id), level])
+
+
+## Host-only sandbox tool ("No skill cooldowns" switch): every running cooldown ends now.
+func debug_clear_cooldowns() -> void:
+	if not _is_net_server():
+		return
+	for slot in HunterSkills.SLOT_COUNT:
+		skill_cooldowns[slot] = 0.0
+	if peer_id == _local_unique_id():
+		SeekPresentation.cooldown_left = 0.0
+
+
+func _reset_skill_state() -> void:
+	for slot in HunterSkills.SLOT_COUNT:
+		_clear_skill_modifiers(slot)
+	skill_ranks = HunterSkills.empty_ranks()
+	skill_cooldowns = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	skill_active = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	_seek_active_left = 0.0
+	if peer_id == _local_unique_id():
+		SeekPresentation.cooldown_left = 0.0
+	_sync_phase_invulnerability()
+
+
+func _loadout_names() -> String:
+	var names: PackedStringArray = []
+	for slot in HunterSkills.SLOT_COUNT:
+		var skill := skill_def(slot)
+		names.append("%s %s" % [HunterSkills.CAST_LABELS[slot], skill.display_name if skill else "?"])
+	return ", ".join(names)
+
+
+## Every peer: a phased Hunter is drawn see-through, a Frosted / Wounded one tinted (WP-27 F-7).
+## Both live in sprite.self_modulate (RGB = status tint, A = Phase), so the eliminated look on
+## `modulate` stays untouched.
+func _apply_phase_look() -> void:
+	if sprite == null:
+		return
+	var look := status_tint()
+	look.a = PHASE_ALPHA if is_phased() else 1.0
+	if not sprite.self_modulate.is_equal_approx(look):
+		sprite.self_modulate = look
+
+
+## --- Tower status effects on the Hunter (WP-27 F-7, HunterStatus) -----------------------
+
+## Host-only. A Tower shot applies / refreshes Frost or Wound (HunterStatus.Kind) with
+## `strength` for `duration` seconds; the stronger of a running and a new one wins.
+func apply_tower_status(kind: int, strength: float, duration: float) -> void:
+	if not _is_net_server() or role() != RoleConfig.Role.HUNTER or not is_alive():
+		return
+	if strength <= 0.0 or duration <= 0.0:
+		return
+	if kind == HUNTER_STATUS_SCRIPT.Kind.FROST:
+		var frost: Vector2 = HUNTER_STATUS_SCRIPT.refreshed(status_frost_left, status_frost_value, strength, duration)
+		status_frost_left = frost.x
+		status_frost_value = frost.y
+	elif kind == HUNTER_STATUS_SCRIPT.Kind.WOUND:
+		var wound: Vector2 = HUNTER_STATUS_SCRIPT.refreshed(status_wound_left, status_wound_value, strength, duration)
+		status_wound_left = wound.x
+		status_wound_value = wound.y
+	else:
+		return
+	_hunter_status.sync(stats, frost_strength(), wound_strength())
+
+
+## Active Frost / Wound strength (0 when the effect is not running).
+func frost_strength() -> float:
+	return status_frost_value if status_frost_left > 0.0 else 0.0
+
+
+func wound_strength() -> float:
+	return status_wound_value if status_wound_left > 0.0 else 0.0
+
+
+## Sprite tint for the running status effects (white = none).
+func status_tint() -> Color:
+	return HUNTER_STATUS_SCRIPT.tint(frost_strength() > 0.0, wound_strength() > 0.0)
+
+
+## Every peer: the host counts the timers down; everyone mirrors the replicated strengths into
+## stat modifiers (movement / attack speed, regeneration, lifesteal chance).
+func _tick_tower_status(delta: float) -> void:
+	if _is_net_server():
+		if status_frost_left > 0.0:
+			status_frost_left = maxf(status_frost_left - delta, 0.0)
+			if status_frost_left <= 0.0:
+				status_frost_value = 0.0
+		if status_wound_left > 0.0:
+			status_wound_left = maxf(status_wound_left - delta, 0.0)
+			if status_wound_left <= 0.0:
+				status_wound_value = 0.0
+	_hunter_status.sync(stats, frost_strength(), wound_strength())
+
+
+func _add_level_modifier(stat: StatBlock.Stat, value: float) -> void:
+	if is_zero_approx(value):
+		return
+	var modifier := StatModifier.new()
+	modifier.kind = StatModifier.Kind.FLAT
+	modifier.stat = stat
+	modifier.value = value
+	modifier.source = "level"
+	_level_modifiers.append(modifier)
+	stats.add_modifier(modifier)
+
+
+## Hunter Seek (WP-43): reveal a small area around `target` for this Hunter (SeekSkill).
+func request_seek(target: Vector2) -> void:
 	if role() != RoleConfig.Role.HUNTER or not is_inside_tree():
 		return
 	if _is_net_server():
-		_server_cast_seek()
+		_server_cast_seek(target)
 	else:
-		rpc_id(1, "_submit_seek")
+		rpc_id(1, "_submit_seek", target)
 
 
 func seek_cooldown_left() -> float:
 	## Prefer local presentation timer for the casting peer's UI.
+	var slot := slot_of(HunterSkills.Index.SEEK)
+	if slot < 0:
+		return 0.0
 	if peer_id == _local_unique_id() and SeekPresentation.cooldown_left > 0.0:
 		return SeekPresentation.cooldown_left
-	return _seek_cooldown_left
+	return skill_cooldowns[slot]
 
 
 func seek_active_left() -> float:
@@ -338,108 +813,8 @@ func seek_active_left() -> float:
 
 
 func seek_is_ready() -> bool:
-	return seek_cooldown_left() <= 0.0 and SeekSkill.can_cast(self)
-
-
-@rpc("any_peer", "reliable")
-func _submit_hunter_upgrade_choice(choice_index: int) -> void:
-	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
-		return
-	_server_choose_hunter_upgrade(choice_index)
-
-
-func _ensure_hunter_upgrade_arrays() -> void:
-	var stat_count := StatBlock.Stat.size()
-	if hunter_upgrade_flat_bonuses.size() != stat_count:
-		hunter_upgrade_flat_bonuses.resize(stat_count)
-	if hunter_upgrade_percent_bonuses.size() != stat_count:
-		hunter_upgrade_percent_bonuses.resize(stat_count)
-
-
-func _offer_next_hunter_upgrade() -> void:
-	if role() != RoleConfig.Role.HUNTER or pending_upgrade_choice_level > 0 \
-			or pending_upgrade_levels.is_empty():
-		return
-	pending_upgrade_choice_level = pending_upgrade_levels[0]
-	pending_upgrade_levels.remove_at(0)
-	pending_upgrade_choice_stats.clear()
-	pending_upgrade_choice_rarities.clear()
-	pending_upgrade_choice_values.clear()
-	var choices := HunterUpgradeProgression.roll_choices(
-		stats.final_value(StatBlock.Stat.LUCK)
-	)
-	for choice in choices:
-		pending_upgrade_choice_stats.append(int(choice.stat))
-		pending_upgrade_choice_rarities.append(int(choice.rarity))
-		pending_upgrade_choice_values.append(float(choice.value))
-
-
-func _server_choose_hunter_upgrade(choice_index: int) -> void:
-	if not _is_net_server() or role() != RoleConfig.Role.HUNTER:
-		return
-	var choice_count := pending_upgrade_choice_stats.size()
-	if pending_upgrade_choice_level <= 0 or choice_index < 0 or choice_index >= choice_count:
-		return
-	if pending_upgrade_choice_rarities.size() != choice_count \
-			or pending_upgrade_choice_values.size() != choice_count:
-		return
-	var stat_id := pending_upgrade_choice_stats[choice_index]
-	if stat_id < 0 or stat_id >= StatBlock.Stat.size():
-		return
-	var value := pending_upgrade_choice_values[choice_index]
-	var is_percent := HunterUpgradeProgression.is_percent_stat(stat_id)
-	if is_percent:
-		hunter_upgrade_percent_bonuses[stat_id] += value
-	else:
-		hunter_upgrade_flat_bonuses[stat_id] += value
-	var modifier := StatModifier.new()
-	modifier.kind = StatModifier.Kind.PERCENT if is_percent else StatModifier.Kind.FLAT
-	modifier.stat = stat_id as StatBlock.Stat
-	modifier.value = value
-	_hunter_upgrade_modifiers.append(modifier)
-	stats.add_modifier(modifier)
-	_applied_upgrade_flat = hunter_upgrade_flat_bonuses.duplicate()
-	_applied_upgrade_percent = hunter_upgrade_percent_bonuses.duplicate()
-	GameLog.info(
-		"XP",
-		"%s chose %s at level %d" % [
-			name_label.text if name_label else str(peer_id),
-			HunterUpgradeProgression.format_bonus(stat_id, value),
-			pending_upgrade_choice_level,
-		]
-	)
-	pending_upgrade_choice_level = 0
-	pending_upgrade_choice_stats.clear()
-	pending_upgrade_choice_rarities.clear()
-	pending_upgrade_choice_values.clear()
-	_offer_next_hunter_upgrade()
-
-
-func _apply_synced_hunter_upgrade_bonuses() -> void:
-	if hunter_upgrade_flat_bonuses == _applied_upgrade_flat \
-			and hunter_upgrade_percent_bonuses == _applied_upgrade_percent:
-		return
-	for modifier in _hunter_upgrade_modifiers:
-		stats.remove_modifier(modifier)
-	_hunter_upgrade_modifiers.clear()
-	for stat_id in StatBlock.Stat.size():
-		var flat_value := hunter_upgrade_flat_bonuses[stat_id]
-		if not is_zero_approx(flat_value):
-			_add_synced_hunter_modifier(stat_id, StatModifier.Kind.FLAT, flat_value)
-		var percent_value := hunter_upgrade_percent_bonuses[stat_id]
-		if not is_zero_approx(percent_value):
-			_add_synced_hunter_modifier(stat_id, StatModifier.Kind.PERCENT, percent_value)
-	_applied_upgrade_flat = hunter_upgrade_flat_bonuses.duplicate()
-	_applied_upgrade_percent = hunter_upgrade_percent_bonuses.duplicate()
-
-
-func _add_synced_hunter_modifier(stat_id: int, kind: StatModifier.Kind, value: float) -> void:
-	var modifier := StatModifier.new()
-	modifier.kind = kind
-	modifier.stat = stat_id as StatBlock.Stat
-	modifier.value = value
-	_hunter_upgrade_modifiers.append(modifier)
-	stats.add_modifier(modifier)
+	return skill_rank(slot_of(HunterSkills.Index.SEEK)) > 0 and seek_cooldown_left() <= 0.0 \
+		and SeekSkill.can_cast(self)
 
 
 ## Portrait ring fill 0–1. Runners always show a full violet ring at level 1.
@@ -523,7 +898,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not is_alive() or not _movement_allowed():
 		return
-	if event is InputEventKey and _handle_seek_hotkey(event as InputEventKey):
+	if event is InputEventKey and _handle_skill_hotkey(event as InputEventKey):
+		return
+	if event is InputEventKey and _handle_dodge_hotkey(event as InputEventKey):
 		return
 	if not _can_issue_commands():
 		return
@@ -536,7 +913,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		## The building UI owns RMB (cancel placement) while a structure is armed.
 		return
 	if _item_shop_ui_open():
-		## Shop panel owns RMB (close) while open.
+		## Safety net: the shop dock closes on every RMB in its _input (WP-40), before this
+		## runs, so the click still moves. Only a dock that stayed open (RMB on the dock) lands here.
 		return
 	var world_pos := get_global_mouse_position()
 	var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)
@@ -594,8 +972,13 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_tick_attack_flash(delta)
+	_apply_level_growth()
+	_tick_tower_status(delta)
+	_apply_phase_look()
+	_tick_runner_research(delta)
 	if peer_id == _local_unique_id() and role() == RoleConfig.Role.HUNTER:
 		SeekPresentation.tick(delta)
+		_ensure_seek_overlay()
 
 	if peer_id == _local_unique_id() and not LaunchOptions.bot_role.is_empty():
 		_bot_tick()
@@ -610,9 +993,11 @@ func _physics_process(delta: float) -> void:
 			_seek_active_left = 0.0
 		else:
 			_server_combat_tick(delta)
-			if not movement.has_order():
-				movement.intent = _intent
-			movement.apply(self)
+			## A running Dodge Roll (WP-27) replaces normal movement for its few frames.
+			if not _server_tick_dodge(delta):
+				if not movement.has_order():
+					movement.intent = _intent
+				movement.apply(self)
 			## After applying motion, advance the command queue (next waypoint / build site).
 			_server_tick_queue(delta)
 			_clamp_to_map()
@@ -621,7 +1006,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		_follow_sync_position(delta)
 		_clamp_to_map()
-		_apply_synced_hunter_upgrade_bonuses()
 		_apply_synced_shop_inventory()
 		_apply_synced_health()
 
@@ -634,11 +1018,21 @@ func _tick_attack_flash(delta: float) -> void:
 		refresh_selection_visual()
 
 
+## Hunter bot decisions (WP-32): preloaded so unit.gd does not depend on the class cache.
+const HUNTER_BOT_BRAIN := preload("res://src/units/bot/hunter_bot_brain.gd")
+## Bot only: how far inside the shop's interaction reach the bot stops.
+const BOT_SHOP_ARRIVE_SLACK := 12.0
+## Bot only: distance the Hunter bot runs away while Phase is active.
+const BOT_PHASE_RETREAT := 320.0
+
+var _bot_brain: HUNTER_BOT_BRAIN
+
+
 func _bot_tick() -> void:
 	if not is_alive() or not _movement_allowed():
 		return
 	if config.role == RoleConfig.Role.HUNTER:
-		_hunter_bot_chase()
+		_hunter_bot_tick()
 	else:
 		var direction := _runner_bot_direction()
 		if _is_net_server():
@@ -696,6 +1090,142 @@ func _bot_submit_attack(target: Node2D) -> void:
 		_submit_attack_building.rpc_id(1, target.get_path())
 
 
+## Hunter bot (WP-32): spends skill points, casts skills, shops between fights and otherwise
+## chases (_hunter_bot_chase). HunterBotBrain decides; this only carries it out through the
+## public request paths, so it works the same as host or client.
+func _hunter_bot_tick() -> void:
+	if _bot_brain == null:
+		_bot_brain = HUNTER_BOT_BRAIN.new()
+	_bot_brain.tick(get_physics_process_delta_time())
+	_bot_brain.note_health(health.current)
+	var target := _nearest_hunter_target()
+	if _bot_brain.ready_to_decide() and GameManager.phase == GameManager.Phase.HUNTER_ACTIVE:
+		_bot_decide(target)
+	if is_phased():
+		_bot_retreat_from(target)
+		return
+	if _bot_brain.is_shopping():
+		_bot_shop_tick()
+		return
+	_hunter_bot_chase()
+
+
+func _bot_decide(target: Node2D) -> void:
+	var rank_slot := HUNTER_BOT_BRAIN.rank_up_slot(skill_ranks, level, skill_loadout)
+	if rank_slot >= 0:
+		request_skill_rank_up(rank_slot)
+	var situation := _bot_situation(target)
+	var castable: Array = []
+	for slot in HunterSkills.SLOT_COUNT:
+		castable.append(can_cast_skill(slot))
+	var cast_slot := HUNTER_BOT_BRAIN.cast_slot(skill_loadout, castable, situation)
+	if cast_slot >= 0:
+		if skill_id(cast_slot) == HunterSkills.Index.SEEK:
+			request_seek(_bot_seek_target())
+		else:
+			request_skill(cast_slot)
+	if _bot_brain.consider_shopping(
+		ShopCatalog.items_for_role(role()),
+		shop_inventory,
+		GameManager.crystals_for(peer_id),
+		HUNTER_BOT_BRAIN.in_fight(situation),
+		_bot_item_shop() != null
+	):
+		_bot_repath_in = 0.0
+		GameLog.info("BOT", "%s goes shopping" % (name_label.text if name_label else str(peer_id)))
+
+
+## Bot Seek target: the plateaus in turn (where Runners build their bases), without peeking at
+## Runner positions; the map centre without a VolcanoMap.
+func _bot_seek_target() -> Vector2:
+	var map := VolcanoMap.find_in(get_tree())
+	if map == null or map.ramp_count() <= 0:
+		return Unit.MAP_BOUNDS.get_center()
+	_bot_seek_index = (_bot_seek_index % map.ramp_count()) + 1
+	var point := map.plateau_point(_bot_seek_index)
+	return point if point != Vector2.INF else Unit.MAP_BOUNDS.get_center()
+
+
+func _bot_situation(target: Node2D) -> Dictionary:
+	var maximum := stats.final_value(StatBlock.Stat.MAX_HEALTH)
+	var ratio := health.current / maximum if maximum > 0.0 else 1.0
+	if target == null:
+		return HUNTER_BOT_BRAIN.situation(false, false, false, INF, false, ratio, _bot_brain.recently_damaged())
+	return HUNTER_BOT_BRAIN.situation(
+		true,
+		target is Unit,
+		target is Building,
+		global_position.distance_to(target.global_position),
+		attack.in_attack_range(global_position, target),
+		ratio,
+		_bot_brain.recently_damaged()
+	)
+
+
+## Walks to the central Item Shop, buys the cheapest affordable next item level (one every
+## BUY_INTERVAL) and ends the trip when nothing is affordable any more, on damage, or after
+## SHOP_TIMEOUT. The host validates and charges every purchase.
+func _bot_shop_tick() -> void:
+	var shop := _bot_item_shop()
+	if shop == null or _bot_brain.shop_timed_out() or _bot_brain.recently_damaged():
+		_bot_brain.finish_shopping()
+		return
+	if _in_shop_range(shop):
+		var item_id := HUNTER_BOT_BRAIN.next_purchase(
+			ShopCatalog.items_for_role(role()), shop_inventory, GameManager.crystals_for(peer_id)
+		)
+		if item_id.is_empty():
+			_bot_brain.finish_shopping()
+			GameLog.info("BOT", "%s done shopping" % (name_label.text if name_label else str(peer_id)))
+			return
+		if _bot_brain.ready_to_buy():
+			request_shop_buy(item_id)
+		return
+	_bot_repath_in = maxf(_bot_repath_in - get_physics_process_delta_time(), 0.0)
+	if _bot_repath_in > 0.0:
+		return
+	_bot_repath_in = 1.0
+	_bot_move_to(_bot_shop_approach_point(shop))
+
+
+## A point inside the shop's interaction reach, on the bot's side of the 3x3 footprint.
+func _bot_shop_approach_point(shop: ItemShop) -> Vector2:
+	var away := global_position - shop.global_position
+	if away.length() < 1.0:
+		away = Vector2.RIGHT
+	var reach := ItemShop.interaction_reach() - BOT_SHOP_ARRIVE_SLACK
+	return shop.global_position + away.normalized() * reach
+
+
+func _bot_item_shop() -> ItemShop:
+	return get_tree().get_first_node_in_group("item_shop") as ItemShop
+
+
+## Phase is an escape: run away from the current target while it lasts.
+func _bot_retreat_from(target: Node2D) -> void:
+	if target == null:
+		return
+	_bot_repath_in = maxf(_bot_repath_in - get_physics_process_delta_time(), 0.0)
+	if _bot_repath_in > 0.0:
+		return
+	_bot_repath_in = 0.5
+	var away := global_position - target.global_position
+	if away.length() < 1.0:
+		away = Vector2.LEFT
+	_bot_move_to(global_position + away.normalized() * BOT_PHASE_RETREAT)
+
+
+## A plain move order (drops the attack) as host or client. The chase target is forgotten,
+## so _hunter_bot_chase re-issues the attack afterwards.
+func _bot_move_to(destination: Vector2) -> void:
+	_bot_chase_peer_id = -1
+	_bot_chase_building_path = NodePath()
+	if _is_net_server():
+		_server_direct_move(destination, true)
+	else:
+		_submit_move_order.rpc_id(1, destination, true)
+
+
 func _runner_bot_direction() -> Vector2:
 	var seconds := Time.get_ticks_msec() / 1000.0
 	return Vector2.from_angle(seconds * 1.3 + float(peer_id) * 0.7)
@@ -705,10 +1235,17 @@ func _server_combat_tick(delta: float) -> void:
 	attack.tick(delta)
 	_regen(delta)
 	if config.role != RoleConfig.Role.HUNTER:
+		if _runner_research != null:
+			_runner_research.server_tick(delta)
 		server_repair_tick(delta)
 		return
 	_server_tick_seek(delta)
+	_server_tick_skills(delta)
+	_server_tick_farm_rate(delta)
 	if GameManager.phase != GameManager.Phase.HUNTER_ACTIVE:
+		return
+	## Phase is an escape: no attacks while it runs (the target is kept for afterwards).
+	if is_phased():
 		return
 	if stats.final_value(StatBlock.Stat.MELEE_DAMAGE) <= 0.0:
 		return
@@ -768,14 +1305,15 @@ func _perform_melee(target: Node2D) -> void:
 func _perform_melee_on_unit(target: Unit) -> void:
 	var result := CombatDamage.resolve_melee(stats, target.stats)
 	attack.mark_swung()
-	if result.damage <= 0.0:
+	var damage := float(result.damage) * _consume_breaker(false)
+	if damage <= 0.0:
 		return
 	var max_health := target.stats.final_value(StatBlock.Stat.MAX_HEALTH)
-	var applied: float = target.health.take_damage(result.damage, max_health)
+	var applied: float = target.health.take_damage(damage, max_health)
 	target.sync_health = target.health.current
 	if role() == RoleConfig.Role.HUNTER:
-		GameManager.award_damage_crystals(peer_id, applied)
-		grant_xp(applied)
+		_award_hunter_crystals(applied)
+		grant_xp(XpProgress.xp_for_damage(applied, false))
 	GameLog.info(
 		"COMBAT",
 		"%s hit %s for %.1f%s" % [
@@ -803,14 +1341,15 @@ func _perform_melee_on_building(target: Building) -> void:
 	attack.mark_swung()
 	## Structures have no StatSheet: CombatDamage resolves crit against defense 0.
 	var result := CombatDamage.resolve_melee_vs_structure(stats)
-	var raw := float(result.damage)
+	var raw := float(result.damage) * _consume_breaker(true) * structure_damage_multiplier()
 	if raw <= 0.0:
 		return
 	var critical := bool(result.critical)
-	var applied := target.apply_damage(raw)
+	## The Hunter is remembered as the attacker: destroying it pays his bounty (H-22).
+	var applied := target.apply_damage(raw, peer_id if role() == RoleConfig.Role.HUNTER else -1)
 	if role() == RoleConfig.Role.HUNTER:
-		GameManager.award_damage_crystals(peer_id, applied)
-		grant_xp(applied)
+		_award_hunter_crystals(applied)
+		grant_xp(XpProgress.xp_for_damage(applied, true))
 	GameLog.info(
 		"COMBAT",
 		"%s hit building %s for %.1f%s" % [
@@ -839,7 +1378,18 @@ func _on_health_changed_for_regen(current: float, _maximum: float) -> void:
 	if current < _last_health_for_regen:
 		_since_damage = 0.0
 		_regen_fx_accum = 0.0
+		if _runner_research != null:
+			_runner_research.on_damage_taken()
 	_last_health_for_regen = current
+
+
+## WP-39: regeneration factor from the Item Shop sanctuary (1 outside it or without a bonus).
+## _regen only applies it once the out-of-combat delay has passed, so any hit stops it.
+func sanctuary_regen_factor() -> float:
+	var multiplier := config.sanctuary_regen_multiplier if config != null else 1.0
+	if multiplier == 1.0 or not ItemShop.sanctuary_contains(get_tree(), global_position):
+		return 1.0
+	return multiplier
 
 
 func _regen(delta: float) -> void:
@@ -852,6 +1402,9 @@ func _regen(delta: float) -> void:
 			_since_damage = minf(_since_damage + delta, delay)
 			return
 	var maximum := stats.final_value(StatBlock.Stat.MAX_HEALTH)
+	if health.current >= maximum:
+		return
+	regen *= sanctuary_regen_factor()
 	var before := health.current
 	health.heal(regen * delta, maximum)
 	var healed := health.current - before
@@ -863,6 +1416,119 @@ func _regen(delta: float) -> void:
 	if _regen_fx_accum >= 1.0:
 		_spawn_floating_number_on(self, _regen_fx_accum, FloatingNumber.Kind.REGEN)
 		_regen_fx_accum = 0.0
+
+
+## --- WP-27 Runner research + Dodge Roll (docs/research.README.md, Character tab) ---------
+
+## Every peer: research stat modifiers (Toughness, Light Feet); the owner's Dodge cooldown view.
+func _tick_runner_research(delta: float) -> void:
+	if _runner_research != null:
+		_runner_research.tick(delta)
+	if dodge_cooldown_view > 0.0:
+		dodge_cooldown_view = maxf(dodge_cooldown_view - delta, 0.0)
+
+
+## Read-only access for tests / HUD (Light Feet state etc.).
+func runner_research() -> RunnerResearchEffects:
+	return _runner_research
+
+
+## Researched, off cooldown, alive Runner while it may move.
+func can_dodge() -> bool:
+	if role() != RoleConfig.Role.RUNNER or not is_alive() or not _movement_allowed():
+		return false
+	if DodgeRoll.level_of(peer_id) <= 0:
+		return false
+	return _dodge_cooldown_left <= 0.0 and _dodge_time_left <= 0.0
+
+
+## Owner: Space. `direction` is only used when the Runner is standing still (the host rolls
+## along the current movement otherwise).
+func request_dodge(direction: Vector2) -> void:
+	if role() != RoleConfig.Role.RUNNER or not is_inside_tree():
+		return
+	if _is_net_server():
+		_server_dodge(direction)
+	else:
+		rpc_id(1, "_submit_dodge", direction)
+
+
+@rpc("any_peer", "reliable")
+func _submit_dodge(direction: Vector2) -> void:
+	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
+		return
+	_server_dodge(direction)
+
+
+## Host. Starts a roll if the research and cooldown allow it. Interrupts the current move
+## order and repair; the command queue stays.
+func _server_dodge(requested: Vector2) -> bool:
+	if not _is_net_server() or not can_dodge():
+		return false
+	var direction := DodgeRoll.direction(velocity, requested)
+	if direction == Vector2.ZERO:
+		return false
+	_dodge_velocity = direction * DodgeRoll.speed()
+	_dodge_time_left = DodgeRoll.duration()
+	_dodge_cooldown_left = DodgeRoll.cooldown_for(DodgeRoll.level_of(peer_id))
+	movement.clear_order()
+	_intent = Vector2.ZERO
+	_repair_target = null
+	_deliver_dodge_started(_dodge_cooldown_left)
+	GameLog.info("SKILL", "%s dodge roll" % (name_label.text if name_label else str(peer_id)))
+	return true
+
+
+## Host, every movement frame. Counts the cooldown down and moves a running roll with
+## move_and_collide (Walls and other bodies stop it). True while the roll owns the movement.
+func _server_tick_dodge(delta: float) -> bool:
+	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
+	if _dodge_time_left <= 0.0:
+		return false
+	var step := minf(delta, _dodge_time_left)
+	_dodge_time_left = maxf(_dodge_time_left - delta, 0.0)
+	velocity = Vector2.ZERO
+	var collision := move_and_collide(_dodge_velocity * step)
+	if collision != null:
+		## Blocked: the roll ends at the obstacle.
+		_dodge_time_left = 0.0
+	_clamp_to_map()
+	return true
+
+
+func dodge_cooldown_left() -> float:
+	return _dodge_cooldown_left
+
+
+func _deliver_dodge_started(cooldown: float) -> void:
+	if peer_id == GameManager.local_peer_id():
+		dodge_cooldown_view = cooldown
+		dodge_cooldown_total = cooldown
+		return
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(peer_id):
+		_rpc_dodge_started.rpc_id(peer_id, cooldown)
+
+
+@rpc("authority", "reliable")
+func _rpc_dodge_started(cooldown: float) -> void:
+	if GameManager.local_peer_id() != peer_id:
+		return
+	dodge_cooldown_view = cooldown
+	dodge_cooldown_total = cooldown
+
+
+## Runner Space = Dodge Roll (only once researched, so Space stays free otherwise). Rolls along
+## the current movement; standing still, toward the cursor.
+func _handle_dodge_hotkey(key: InputEventKey) -> bool:
+	if key.echo or not key.pressed or role() != RoleConfig.Role.RUNNER:
+		return false
+	if key.keycode != KEY_SPACE and key.physical_keycode != KEY_SPACE:
+		return false
+	if DodgeRoll.level_of(peer_id) <= 0 or not _can_issue_commands():
+		return false
+	request_dodge(get_global_mouse_position() - global_position)
+	get_viewport().set_input_as_handled()
+	return true
 
 
 ## Host-only, Runner only. Walks toward the repair target until in reach, then channels
@@ -885,7 +1551,10 @@ func server_repair_tick(delta: float) -> void:
 		return
 	movement.clear_order()
 	_intent = Vector2.ZERO
-	_repair_target.repair(RepairSkill.DEF.value_per_second * delta)
+	## Repair Efficiency research (WP-27) speeds the channel up.
+	_repair_target.repair(
+		RepairSkill.DEF.value_per_second * delta * RunnerResearchEffects.repair_multiplier(peer_id)
+	)
 
 
 ## Host-only. Placement click (ConstructionManager._server_request_build, already validated).
@@ -1190,6 +1859,32 @@ func _ensure_selection_circle() -> void:
 	_selection_circle.name = "SelectionCircle"
 	add_child(_selection_circle)
 	move_child(_selection_circle, 0)
+
+
+## WP-38: per-role body size. Every unit gets its OWN CircleShape2D (unit.tscn's shape is one
+## shared sub-resource, so resizing it would resize every unit), then sprite, weapon and the
+## name / health bar above the head scale with body_radius / REFERENCE_BODY_RADIUS.
+func _apply_body_size() -> void:
+	var radius := config.body_radius if config != null and config.body_radius > 0.0 else REFERENCE_BODY_RADIUS
+	if collision_shape != null:
+		var circle := CircleShape2D.new()
+		circle.radius = radius
+		collision_shape.shape = circle
+	var factor := radius / REFERENCE_BODY_RADIUS
+	if is_equal_approx(factor, 1.0):
+		return
+	if sprite != null:
+		sprite.scale *= factor
+	var pivot := get_node_or_null("WeaponPivot") as Node2D
+	if pivot != null:
+		pivot.scale *= factor
+		pivot.position *= factor
+	var lift := (factor - 1.0) * REFERENCE_HEAD_HEIGHT
+	for chrome in [name_label, health_bar]:
+		var control := chrome as Control
+		if control != null:
+			control.offset_top -= lift
+			control.offset_bottom -= lift
 
 
 func _body_radius() -> float:
@@ -1513,23 +2208,27 @@ func _server_shop_buy(item_id: String) -> void:
 	var entry := ShopCatalog.item_by_id(item_id)
 	if entry.is_empty():
 		return
-	## Scaled price: base cost * cost_growth^level, level = copies already owned.
+	## Items have a few levels (WP-32 H-15); level = copies already owned.
+	if ShopCatalog.is_max_level(entry, ShopCatalog.level_of(shop_inventory, item_id)):
+		return
 	var cost := ShopCatalog.cost_for(entry, ShopCatalog.level_of(shop_inventory, item_id))
 	if not GameManager.try_spend_crystals(peer_id, cost):
 		return
 	shop_inventory.append(item_id)
-	var modifier := ShopCatalog.make_modifier(entry)
-	_shop_modifiers.append(modifier)
-	stats.add_modifier(modifier)
+	for modifier in ShopCatalog.make_modifiers(entry):
+		_shop_modifiers.append(modifier)
+		stats.add_modifier(modifier)
+		## Bought Health arrives filled, not as an empty part of the bar.
+		if modifier.stat == StatBlock.Stat.MAX_HEALTH and modifier.kind == StatModifier.Kind.FLAT:
+			health.heal(modifier.value, stats.final_value(StatBlock.Stat.MAX_HEALTH))
+			sync_health = health.current
 	_applied_shop_inventory = shop_inventory.duplicate()
-	if int(entry.get("stat", -1)) == StatBlock.Stat.MAX_HEALTH:
-		var maximum := stats.final_value(StatBlock.Stat.MAX_HEALTH)
-		health.heal(float(entry.get("value", 0.0)), maximum)
-		sync_health = health.current
 	GameLog.info(
 		"SHOP",
-		"%s bought %s for %d" % [
+		"%s bought %s Lv %d (%s) for %d" % [
 			name_label.text if name_label else str(peer_id),
+			ShopCatalog.display_name(entry),
+			ShopCatalog.level_of(shop_inventory, item_id),
 			ShopCatalog.format_bonus(entry),
 			int(cost),
 		]
@@ -1554,9 +2253,9 @@ func _server_shop_sell(inventory_index: int) -> void:
 	GameManager.grant_crystals(peer_id, refund)
 	GameLog.info(
 		"SHOP",
-		"%s sold %s for %d" % [
+		"%s sold a level of %s for %d" % [
 			name_label.text if name_label else str(peer_id),
-			ShopCatalog.format_bonus(entry),
+			ShopCatalog.display_name(entry),
 			int(refund),
 		]
 	)
@@ -1570,9 +2269,9 @@ func _rebuild_shop_modifiers_from_inventory() -> void:
 		var entry := ShopCatalog.item_by_id(str(item_id))
 		if entry.is_empty():
 			continue
-		var modifier := ShopCatalog.make_modifier(entry)
-		_shop_modifiers.append(modifier)
-		stats.add_modifier(modifier)
+		for modifier in ShopCatalog.make_modifiers(entry):
+			_shop_modifiers.append(modifier)
+			stats.add_modifier(modifier)
 	_applied_shop_inventory = shop_inventory.duplicate()
 
 
@@ -1613,86 +2312,92 @@ func _item_shop_ui_open() -> bool:
 	return ui != null and ui.has_method("is_open") and bool(ui.call("is_open"))
 
 
-func _handle_seek_hotkey(key: InputEventKey) -> bool:
+## Hunter keys: Q / W / E / R cast (HunterSkills.CAST_KEYS); 1–4 spend a skill point on
+## Q / W / E / R while points are unspent (the level-up popup shows them). Ctrl stays the chain
+## modifier and Alt+letter opens the browser menu, so neither is used here.
+func _handle_skill_hotkey(key: InputEventKey) -> bool:
 	if key.echo or not key.pressed:
-		return false
-	if key.keycode != KEY_Q and key.physical_keycode != KEY_Q:
 		return false
 	if role() != RoleConfig.Role.HUNTER:
 		return false
+	var cast_index := _key_index(key, HunterSkills.CAST_KEYS)
+	var rank_index := _key_index(key, [KEY_1, KEY_2, KEY_3, KEY_4])
+	if cast_index < 0 and rank_index < 0:
+		return false
 	if not _can_issue_commands():
 		return false
-	if not seek_is_ready():
+	if rank_index >= 0:
+		if unspent_skill_points() <= 0:
+			return false
+		request_skill_rank_up(rank_index)
 		get_viewport().set_input_as_handled()
 		return true
-	request_seek()
+	if can_cast_skill(cast_index):
+		request_skill(cast_index)
 	get_viewport().set_input_as_handled()
 	return true
 
 
-func _server_cast_seek() -> void:
+static func _key_index(key: InputEventKey, keys: Array) -> int:
+	for index in keys.size():
+		if key.keycode == keys[index] or key.physical_keycode == keys[index]:
+			return index
+	return -1
+
+
+## Host-only. Reveals a small area at `target` for this Hunter (WP-43). Radius, duration and
+## cooldown come from Seek's rank (balance/skills/seek.tres); no cast range.
+func _server_cast_seek(target: Vector2) -> bool:
 	if not _is_net_server():
-		return
+		return false
 	if not SeekSkill.can_cast(self):
-		return
-	if _seek_cooldown_left > 0.0:
-		return
-	_seek_active_left = SeekSkill.DEF.duration
-	_seek_cooldown_left = SeekSkill.DEF.cooldown
-	_seek_sync_accum = 0.0
-	_deliver_seek_started(SeekSkill.DEF.duration, SeekSkill.DEF.cooldown)
-	_push_seek_targets()
+		return false
+	var slot := slot_of(HunterSkills.Index.SEEK)
+	var rank := skill_rank(slot)
+	if slot < 0 or rank <= 0 or skill_cooldowns[slot] > 0.0:
+		return false
+	if not target.is_finite():
+		return false
+	var center := SeekSkill.clamp_target(target)
+	var radius := SeekSkill.radius_at(rank)
+	var duration := SeekSkill.DEF.duration_at(rank)
+	var cooldown := _skill_cooldown_for(SeekSkill.DEF, rank)
+	_seek_active_left = duration
+	skill_active[slot] = duration
+	skill_cooldowns[slot] = cooldown
+	_deliver_seek_started(duration, cooldown, center, radius)
 	GameLog.info(
 		"SKILL",
-		"%s cast Seek (%.0fs)" % [
+		"%s cast Seek at (%.0f, %.0f) (rank %d, r %.0f, %.0fs)" % [
 			name_label.text if name_label else str(peer_id),
-			SeekSkill.DEF.duration,
+			center.x, center.y, rank, radius, duration,
 		]
 	)
+	return true
 
 
 func _server_tick_seek(delta: float) -> void:
-	if _seek_cooldown_left > 0.0:
-		_seek_cooldown_left = maxf(_seek_cooldown_left - delta, 0.0)
+	var seek := slot_of(HunterSkills.Index.SEEK)
+	if seek < 0:
+		return
+	if skill_cooldowns[seek] > 0.0:
+		skill_cooldowns[seek] = maxf(skill_cooldowns[seek] - delta, 0.0)
 	if _seek_active_left <= 0.0:
 		return
 	_seek_active_left = maxf(_seek_active_left - delta, 0.0)
-	_seek_sync_accum += delta
-	if _seek_sync_accum >= 0.1 or _seek_active_left <= 0.0:
-		_seek_sync_accum = 0.0
-		if _seek_active_left > 0.0:
-			_push_seek_targets()
-		else:
-			_deliver_seek_ended()
+	skill_active[seek] = _seek_active_left
+	if _seek_active_left <= 0.0:
+		_deliver_seek_ended()
 
 
-func _push_seek_targets() -> void:
-	var positions := SeekSkill.gather_target_positions(self)
-	_deliver_seek_targets(global_position, positions)
-
-
-func _deliver_seek_started(duration: float, cooldown: float) -> void:
+## The reveal only ever goes to the casting Hunter's own peer (caster-only knowledge).
+func _deliver_seek_started(duration: float, cooldown: float, center: Vector2, radius: float) -> void:
 	if peer_id == GameManager.local_peer_id():
-		SeekPresentation.begin(duration, cooldown, peer_id)
+		SeekPresentation.begin(duration, cooldown, peer_id, center, radius)
 		return
 	if not _has_connected_seek_owner():
 		return
-	_rpc_seek_started.rpc_id(peer_id, duration, cooldown, peer_id)
-
-
-func _deliver_seek_targets(from: Vector2, positions: Array[Vector2]) -> void:
-	if peer_id == GameManager.local_peer_id():
-		## Ignore stale FX if this machine is no longer the caster (sandbox role switch).
-		if SeekPresentation.caster_peer_id != peer_id:
-			return
-		SeekPresentation.update_targets(from, positions)
-		return
-	if not _has_connected_seek_owner():
-		return
-	var packed := PackedVector2Array()
-	for point in positions:
-		packed.append(point)
-	_rpc_seek_targets.rpc_id(peer_id, from, packed)
+	_rpc_seek_started.rpc_id(peer_id, duration, cooldown, center, radius)
 
 
 func _deliver_seek_ended() -> void:
@@ -1710,25 +2415,11 @@ func _has_connected_seek_owner() -> bool:
 
 
 @rpc("authority", "reliable")
-func _rpc_seek_started(duration: float, cooldown: float, caster: int = -1) -> void:
-	## Only the casting Hunter peer applies local Seek FX.
-	if caster != GameManager.local_peer_id() and caster != -1:
-		return
+func _rpc_seek_started(duration: float, cooldown: float, center: Vector2, radius: float) -> void:
+	## Only the casting Hunter peer applies the reveal.
 	if GameManager.local_peer_id() != peer_id:
 		return
-	SeekPresentation.begin(duration, cooldown, peer_id)
-
-
-@rpc("authority", "unreliable")
-func _rpc_seek_targets(from: Vector2, positions: PackedVector2Array) -> void:
-	if GameManager.local_peer_id() != peer_id:
-		return
-	if SeekPresentation.caster_peer_id != peer_id:
-		return
-	var list: Array[Vector2] = []
-	for point in positions:
-		list.append(point)
-	SeekPresentation.update_targets(from, list)
+	SeekPresentation.begin(duration, cooldown, peer_id, center, radius)
 
 
 @rpc("authority", "reliable")
@@ -1740,10 +2431,21 @@ func _rpc_seek_ended() -> void:
 
 
 @rpc("any_peer", "reliable")
-func _submit_seek() -> void:
+func _submit_seek(target: Vector2) -> void:
 	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
 		return
-	_server_cast_seek()
+	_server_cast_seek(target)
+
+
+## Local casting Hunter: the overlay that draws the aim preview and the reveal ring.
+func _ensure_seek_overlay() -> void:
+	if _seek_overlay != null and is_instance_valid(_seek_overlay):
+		return
+	if DisplayServer.get_name() == "headless" and not LaunchOptions.bot_role.is_empty():
+		return
+	_seek_overlay = SeekOverlay.new()
+	_seek_overlay.name = "SeekOverlay"
+	add_child(_seek_overlay)
 
 
 func _request_repair(structure: Building) -> void:

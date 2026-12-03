@@ -7,6 +7,9 @@ extends Camera2D
 ##
 ## Bound padding lets the view scroll a bit past the map edge so map corners are never
 ## glued to screen corners — units at the map edge stay inset and readable.
+## Mouse wheel zooms between zoom_min (far out) and zoom_max (close) towards the cursor: the
+## world point under the mouse stays where it is. Wheel over UI (scroll lists) never zooms,
+## because the camera only reads unhandled wheel events.
 
 ## How close the cursor must be to a viewport edge (screen px) to start edge-scroll.
 ## Smaller = trigger zone nearer the screen edge.
@@ -18,11 +21,29 @@ extends Camera2D
 ## This value is in screen pixels and remains consistent at every zoom level.
 ## Larger = more empty space beyond the map, units stay farther from screen corners.
 @export var bound_padding := 360.0
+## Setting it from outside (editor, tests, scripts) also moves the wheel-zoom target, so the
+## easing never pulls the camera back to an old zoom.
 @export_range(0.25, 8.0, 0.05) var zoom_factor := 1.0:
 	set(value):
 		zoom_factor = maxf(value, 0.01)
 		zoom = Vector2.ONE * zoom_factor
+		if not _easing:
+			_zoom_target = zoom_factor
+@export_group("Wheel zoom")
+## Smallest zoom (furthest out): a whole plateau with its surroundings.
+@export var zoom_min := 0.5
+@export var zoom_max := 1.5
+## Each wheel notch multiplies / divides the zoom by this factor (1.1 = 10 %).
+@export var zoom_step := 1.1
+## How fast the zoom eases to its target (per second); 0 = jump at once.
+@export var zoom_smoothing := 14.0
+@export_group("")
 
+var _zoom_target := 1.0
+## True while _set_zoom_anchored eases towards _zoom_target (keeps the target).
+var _easing := false
+## Screen position the current zoom is anchored to (the cursor of the last wheel notch).
+var _zoom_anchor_screen := Vector2.ZERO
 var _follow_peer_id := -1
 var _mmb_dragging := false
 var _mmb_last_screen := Vector2.ZERO
@@ -32,6 +53,7 @@ var _f_following := false
 
 func _ready() -> void:
 	zoom = Vector2.ONE * zoom_factor
+	_zoom_target = zoom_factor
 	enabled = LaunchOptions.bot_role.is_empty() and DisplayServer.get_name() != "headless"
 	if enabled:
 		make_current()
@@ -55,6 +77,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			_snap_to_local_unit()
 			_f_following = true
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		var wheel := event as InputEventMouseButton
+		var notches := 0
+		if wheel.button_index == MOUSE_BUTTON_WHEEL_UP:
+			notches = 1
+		elif wheel.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			notches = -1
+		if notches != 0:
+			zoom_by_wheel(notches, wheel.position)
 			get_viewport().set_input_as_handled()
 
 
@@ -92,6 +125,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not enabled:
 		return
+	_ease_zoom(delta)
 	if _update_follow():
 		return
 	if _mmb_dragging:
@@ -123,6 +157,44 @@ func _text_input_focused() -> bool:
 		return false
 	var focus := viewport.gui_get_focus_owner()
 	return focus is LineEdit or focus is TextEdit
+
+
+## Wheel: `notches` > 0 zooms in, < 0 out, anchored at `screen_position` (the cursor).
+func zoom_by_wheel(notches: int, screen_position: Vector2) -> void:
+	var step := maxf(zoom_step, 1.0001)
+	_zoom_target = clampf(_zoom_target * pow(step, float(notches)), zoom_min, zoom_max)
+	_zoom_anchor_screen = screen_position
+	if zoom_smoothing <= 0.0:
+		_set_zoom_anchored(_zoom_target)
+
+
+func zoom_target() -> float:
+	return _zoom_target
+
+
+func _ease_zoom(delta: float) -> void:
+	if is_equal_approx(zoom_factor, _zoom_target):
+		return
+	var weight := 1.0
+	if zoom_smoothing > 0.0:
+		weight = 1.0 - exp(-zoom_smoothing * delta)
+	var next := lerpf(zoom_factor, _zoom_target, weight)
+	if absf(next - _zoom_target) < 0.001:
+		next = _zoom_target
+	_set_zoom_anchored(next)
+
+
+## Changes the zoom while the world point under the anchor (cursor) stays under it.
+func _set_zoom_anchored(next_zoom: float) -> void:
+	var viewport := get_viewport()
+	var half := viewport.get_visible_rect().size * 0.5 if viewport != null else Vector2.ZERO
+	var offset := _zoom_anchor_screen - half
+	var world_under := global_position + offset / zoom_factor
+	_easing = true
+	zoom_factor = next_zoom
+	_easing = false
+	global_position = world_under - offset / zoom_factor
+	_clamp_to_bounds()
 
 
 func center_on(world_pos: Vector2) -> void:

@@ -280,8 +280,9 @@ func _test_real_walk() -> void:
 
 
 ## Free ground well away from the Item Shop at the map centre.
+## Inside the 3840x2560 map (rescale 2026-12-02) with room for every offset the tests use.
 func _site(offset: Vector2) -> Vector2:
-	return PlateauMap.spawn_center() + Vector2(-1200.0, 700.0) + offset
+	return PlateauMap.spawn_center() + Vector2(-700.0, 400.0) + offset
 
 
 func _anchor_for(key: String, world: Vector2) -> Vector2i:

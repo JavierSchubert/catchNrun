@@ -6,9 +6,11 @@
 [ext_resource type="PackedScene" uid="uid://dcechj3pvu0hw" path="res://ui/hud/building_panel/building_panel.tscn" id="4_building"]
 [ext_resource type="PackedScene" path="res://ui/hud/resource_bar/resource_bar.tscn" id="5_resource"]
 [ext_resource type="PackedScene" path="res://ui/hud/hunter_upgrade_panel.tscn" id="6_hunter_upgrades"]
-[ext_resource type="PackedScene" path="res://ui/hud/hunter_seek_panel.tscn" id="7_hunter_seek"]
+[ext_resource type="PackedScene" path="res://ui/hud/hunter_skill_bar.tscn" id="7_hunter_skills"]
 [ext_resource type="PackedScene" path="res://ui/hud/item_shop_panel/item_shop_panel.tscn" id="8_item_shop"]
 [ext_resource type="PackedScene" path="res://ui/hud/match_timer/match_timer.tscn" id="9_timer"]
+[ext_resource type="PackedScene" path="res://ui/hud/hunter_loadout_panel.tscn" id="10_hunter_loadout"]
+[ext_resource type="PackedScene" path="res://ui/hud/research_panel/research_panel.tscn" id="11_research"]
 
 [node name="HUD" type="CanvasLayer" unique_id=502979574]
 script = ExtResource("1_hud")
@@ -106,7 +108,7 @@ offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
 
-[node name="HunterSeekPanel" parent="Root" unique_id=1519747546 instance=ExtResource("7_hunter_seek")]
+[node name="HunterSkillBar" parent="Root" unique_id=1519747546 instance=ExtResource("7_hunter_skills")]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 7
@@ -114,7 +116,7 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = 272.0
+offset_left = 258.0
 offset_top = -166.0
 offset_right = 408.0
 offset_bottom = -16.0
@@ -133,6 +135,14 @@ offset_right = 1840.0
 offset_bottom = -16.0
 grow_vertical = 0
 
+[node name="HunterLoadoutPanel" parent="Root" instance=ExtResource("10_hunter_loadout")]
+unique_name_in_owner = true
+layout_mode = 1
+
 [node name="ItemShopPanel" parent="Root" unique_id=2137754348 instance=ExtResource("8_item_shop")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="ResearchPanel" parent="Root" instance=ExtResource("11_research")]
 unique_name_in_owner = true
 layout_mode = 1

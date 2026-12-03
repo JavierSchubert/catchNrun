@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ResearchDef" format=3 uid="uid://cnjpk4egegck0"]
+
+[ext_resource type="Script" uid="uid://bckclxexxdowc" path="res://src/research/research_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "heal_emergency"
+display_name = "Emergency Heal"
+tab = 1
+description = "Heal Towers burst-heal a structure that falls low."
+tier = 2
+icon_stat = 1
+cost_per_level = PackedFloat64Array(1500, 3500, 8000)
+seconds_per_level = PackedFloat64Array(30, 45, 60)
+value_per_level = PackedFloat64Array(0.2, 0.3, 0.4)
+cooldown = 15.0
+threshold = 0.35
+metadata/effect = "value = heal as a share of the target's max HP; triggers below `threshold` HP, then waits `cooldown` seconds"

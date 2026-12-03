@@ -149,6 +149,10 @@ func notify_entity_removed(entity: Node) -> void:
 func _handle_attack_move_key(key: InputEventKey) -> void:
 	if key.echo:
 		return
+	if key.keycode == KEY_ESCAPE and key.pressed and SeekPresentation.aiming:
+		SeekPresentation.cancel_aiming()
+		get_viewport().set_input_as_handled()
+		return
 	if key.keycode == KEY_ESCAPE and key.pressed and attack_move_armed:
 		_disarm_attack_move()
 		get_viewport().set_input_as_handled()
@@ -162,6 +166,14 @@ func _handle_attack_move_key(key: InputEventKey) -> void:
 
 
 func _handle_mouse_button(click: InputEventMouseButton) -> void:
+	## WP-43 Seek aiming: LMB casts at the cursor, RMB cancels (and still moves the unit).
+	if SeekPresentation.aiming and click.pressed:
+		if click.button_index == MOUSE_BUTTON_LEFT:
+			SeekPresentation.cast_at(get_tree(), get_global_mouse_position())
+			get_viewport().set_input_as_handled()
+			return
+		if click.button_index == MOUSE_BUTTON_RIGHT:
+			SeekPresentation.cancel_aiming()
 	if click.button_index == MOUSE_BUTTON_RIGHT and click.pressed and attack_move_armed:
 		## Disarm only — do not consume. Unit RMB (move / attack) keeps priority.
 		_disarm_attack_move()

@@ -20,6 +20,9 @@ var rows := 0
 var visible_cells := PackedByteArray()
 ## One byte per cell. 1 = seen at least once; never cleared except by reset().
 var explored_cells := PackedByteArray()
+## Terrain level per cell as a bit mask (docs/vision.README.md §3.1): bit 0 = lowland, bit k =
+## plateau k; a ramp cell has both bits. Empty = flat map, every cell shares one level.
+var cell_levels := PackedByteArray()
 
 var _last_known: Dictionary = {} ## String id -> LastKnownBuilding
 
@@ -112,20 +115,36 @@ func begin_update() -> void:
 
 
 ## Marks every cell whose center lies within `radius` of `center` as visible + explored.
-func reveal_circle(center: Vector2, radius: float) -> void:
+## With terrain levels (`level_mask` != 0 and cell_levels set) only cells that share a level
+## bit with the source are revealed, so vision never crosses a cliff. The cell the source
+## stands in is always revealed (a source on a plateau rim may stand in a lowland cell).
+func reveal_circle(center: Vector2, radius: float, level_mask := 0) -> void:
 	if radius <= 0.0:
 		return
 	var min_cell := _clamped_cell(center - Vector2(radius, radius))
 	var max_cell := _clamped_cell(center + Vector2(radius, radius))
 	var radius_sq := radius * radius
+	var use_levels := level_mask != 0 and cell_levels.size() == cols * rows
 	for y in range(min_cell.y, max_cell.y + 1):
 		for x in range(min_cell.x, max_cell.x + 1):
 			var cell := Vector2i(x, y)
 			if cell_center(cell).distance_squared_to(center) > radius_sq:
 				continue
 			var index := y * cols + x
+			if use_levels and (cell_levels[index] & level_mask) == 0:
+				continue
 			visible_cells[index] = 1
 			explored_cells[index] = 1
+	var own := world_to_cell(center)
+	if is_cell_valid(own):
+		visible_cells[cell_index(own)] = 1
+		explored_cells[cell_index(own)] = 1
+
+
+## Sets the terrain level mask of every cell (row-major, cols × rows); an empty array or one
+## of the wrong size switches levels off.
+func set_cell_levels(levels: PackedByteArray) -> void:
+	cell_levels = levels if levels.size() == cols * rows else PackedByteArray()
 
 
 func state_at_cell(cell: Vector2i) -> State:

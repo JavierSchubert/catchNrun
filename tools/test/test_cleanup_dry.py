@@ -33,7 +33,9 @@ def test_legacy_dirs_removed() -> None:
 def test_dead_script_and_arena_removed() -> None:
     assert not (ROOT / "src/combat/item_weapon.gd").exists()
     assert not (ROOT / "game/maps/arena_plateau2.tscn").exists()
-    assert (ROOT / "game/maps/arena_plateau.tscn").is_file()
+    ## WP-38: the Volcano map replaced the lava placeholder arena.
+    assert not (ROOT / "game/maps/arena_plateau.tscn").exists()
+    assert (ROOT / "game/maps/volcano_map/volcano_map.tscn").is_file()
 
 
 def test_project_godot_cleaned() -> None:
@@ -89,7 +91,7 @@ def test_icon_fallback_caches() -> None:
 
 def test_xp_progress_comment_updated() -> None:
     xp = _read("src/progression/xp_progress.gd")
-    assert "HunterUpgradeProgression" in xp
+    assert "HunterSkills" in xp
     assert "intentionally empty" not in xp
 
 

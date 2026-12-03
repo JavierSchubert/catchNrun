@@ -5,7 +5,7 @@ extends Control
 ## Frame / texture live in minimap.tscn + minimap_frame_style.tres.
 ## LMB recenters the camera. RMB issues a move. A-armed LMB issues attack-move.
 
-const DEFAULT_MAP_TEXTURE := preload("res://assets/sprites/maps/lava.png")
+const DEFAULT_MAP_TEXTURE := preload("res://assets/sprites/maps/volcano_map/map.png")
 const MAP_INSET := 3.0
 
 @export var map_bounds: Rect2 = Unit.MAP_BOUNDS
@@ -53,6 +53,7 @@ func _gui_input(event: InputEvent) -> void:
 	var tree := get_tree()
 	match click.button_index:
 		MOUSE_BUTTON_RIGHT:
+			SeekPresentation.cancel_aiming()
 			var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)
 			if chain_modifier_held:
 				SelectionQueries.issue_chain_append(tree, world)
@@ -60,6 +61,10 @@ func _gui_input(event: InputEvent) -> void:
 				SelectionQueries.issue_move(tree, world)
 			accept_event()
 		MOUSE_BUTTON_LEFT:
+			## WP-43: while Seek is aimed, a minimap click picks the spot to reveal.
+			if SeekPresentation.cast_at(tree, world):
+				accept_event()
+				return
 			var selection := SelectionQueries.manager(tree)
 			if selection != null and selection.attack_move_armed:
 				var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)

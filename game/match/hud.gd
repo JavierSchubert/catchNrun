@@ -3,17 +3,19 @@ extends CanvasLayer
 ## Bottom chrome is laid out at runtime so panels do not overlap across resolutions.
 
 const SANDBOX_CONTROLS := preload("res://game/match/sandbox_controls.gd")
+const RUNNER_DODGE_SLOT := preload("res://ui/hud/runner_dodge_slot.gd")
 
 const MARGIN := 16.0
 const GAP := 12.0
 const MINIMAP_SIZE := Vector2(220.0, 146.0)
 const TIMER_SIZE := Vector2(220.0, 36.0)
-const SEEK_SIZE := Vector2(120.0, 150.0)
-## Includes in-panel skill slot (LoL-style) so Seek no longer sits beside the strip.
+## Hunter skill bar Q / W / E / R (WP-32): 2x2 grid of 70 px slots inside the selection strip.
+const SKILL_BAR_SIZE := Vector2(150.0, 150.0)
+## Includes the in-panel skill slot (LoL-style) so the skill bar never sits beside the strip.
 const SELECTION_SIZE := Vector2(640.0, 200.0)
 const BUILDING_SIZE := Vector2(420.0, 600.0)
-## Hunter level-up popup: three compact 172x146 StatUpgradeCards + a one-line header (18 pt
-## title, 14 pt luck hint). Same height as the selection panel; it sits directly right of it
+## Hunter level-up popup: four compact 124x146 StatUpgradeCards, one per skill Q / W / E / R
+## (WP-32), + a one-line header (18 pt title, 14 pt key hint). Same height as the selection panel; it sits directly right of it
 ## (_layout_chrome).
 const UPGRADE_SIZE := Vector2(548.0, 200.0)
 const STATUS_TOP := 72.0
@@ -26,7 +28,7 @@ const RESOURCE_CLEARANCE := 280.0
 @onready var _minimap: MatchMinimap = %Minimap
 @onready var _match_timer: Control = %MatchTimer
 @onready var _building_panel: Control = %BuildingPanel
-@onready var _hunter_seek_panel: Control = %HunterSeekPanel
+@onready var _hunter_skill_bar: Control = %HunterSkillBar
 @onready var _hunter_upgrade_panel: Control = %HunterUpgradePanel
 @onready var _resource_bar: Control = %ResourceBar
 
@@ -43,7 +45,7 @@ func _ready() -> void:
 	GameManager.phase_changed.connect(_on_phase_changed)
 	if not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
 		get_viewport().size_changed.connect(_on_viewport_size_changed)
-	_nest_seek_into_selection()
+	_nest_skill_bar_into_selection()
 	_layout_chrome(true)
 	_refresh()
 
@@ -54,21 +56,34 @@ func _process(_delta: float) -> void:
 	_layout_chrome(false)
 
 
-func _nest_seek_into_selection() -> void:
-	if _hunter_seek_panel == null or _selection_panel == null:
+func _nest_skill_bar_into_selection() -> void:
+	if _hunter_skill_bar == null or _selection_panel == null:
 		return
 	var slot := _selection_panel.get_node_or_null("%SkillSlot") as Control
 	if slot == null:
 		return
-	if _hunter_seek_panel.get_parent() != slot:
-		_hunter_seek_panel.reparent(slot)
-	_hunter_seek_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_hunter_seek_panel.offset_left = 0.0
-	_hunter_seek_panel.offset_top = 0.0
-	_hunter_seek_panel.offset_right = 0.0
-	_hunter_seek_panel.offset_bottom = 0.0
-	_hunter_seek_panel.custom_minimum_size = SEEK_SIZE
-	slot.visible = _local_role() == RoleConfig.Role.HUNTER
+	if _hunter_skill_bar.get_parent() != slot:
+		_hunter_skill_bar.reparent(slot)
+	_hunter_skill_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hunter_skill_bar.offset_left = 0.0
+	_hunter_skill_bar.offset_top = 0.0
+	_hunter_skill_bar.offset_right = 0.0
+	_hunter_skill_bar.offset_bottom = 0.0
+	_hunter_skill_bar.custom_minimum_size = SKILL_BAR_SIZE
+	## WP-27: the Runner's Dodge Roll slot shares the skill slot (built in code).
+	if slot.get_node_or_null("RunnerDodgeSlot") == null:
+		var dodge_slot := RUNNER_DODGE_SLOT.new() as Control
+		slot.add_child(dodge_slot)
+		dodge_slot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot.visible = _skill_slot_wanted()
+
+
+## The skill slot shows the Hunter's skill bar, or a Runner's Dodge Roll once researched.
+func _skill_slot_wanted() -> bool:
+	var role := _local_role()
+	if role == RoleConfig.Role.HUNTER:
+		return true
+	return role == RoleConfig.Role.RUNNER and DodgeRoll.level_of(GameManager.local_peer_id()) > 0
 
 
 func _on_viewport_size_changed() -> void:
@@ -131,12 +146,14 @@ func _layout_chrome(force: bool) -> void:
 	var is_runner := _local_role() == RoleConfig.Role.RUNNER
 	var is_hunter := _local_role() == RoleConfig.Role.HUNTER
 	var upgrade_visible := _hunter_upgrade_panel != null and _hunter_upgrade_panel.visible
-	var signature := "%dx%d|%s|%s|%s" % [
+	var skill_slot_wanted := _skill_slot_wanted()
+	var signature := "%dx%d|%s|%s|%s|%s" % [
 		int(view.x),
 		int(view.y),
 		str(is_runner),
 		str(is_hunter),
 		str(upgrade_visible),
+		str(skill_slot_wanted),
 	]
 	if not force and signature == _layout_signature:
 		return
@@ -149,7 +166,7 @@ func _layout_chrome(force: bool) -> void:
 		right_bound -= BUILDING_SIZE.x + GAP
 
 	var middle := maxf(right_bound - left_bound, 0.0)
-	## Selection strip owns the Seek skill slot internally (no side overlap). It is centred
+	## Selection strip owns the skill bar slot internally (no side overlap). It is centred
 	## on the screen, pushed inwards only if it would hit the minimap / building panel.
 	var selection_width := clampf(middle, 0.0, SELECTION_SIZE.x)
 	var cluster_left := clampf(
@@ -188,9 +205,9 @@ func _layout_chrome(force: bool) -> void:
 	)
 	var skill_slot := _selection_panel.get_node_or_null("%SkillSlot") as Control
 	if skill_slot != null:
-		skill_slot.visible = is_hunter
-		if _hunter_seek_panel != null and _hunter_seek_panel.get_parent() != skill_slot:
-			_nest_seek_into_selection()
+		skill_slot.visible = skill_slot_wanted
+		if _hunter_skill_bar != null and _hunter_skill_bar.get_parent() != skill_slot:
+			_nest_skill_bar_into_selection()
 
 	if _building_panel != null:
 		_place_anchored(
@@ -207,7 +224,7 @@ func _layout_chrome(force: bool) -> void:
 
 	if _hunter_upgrade_panel != null:
 		## Directly right of the selection panel, same bottom line and height, so the
-		## level / stats / Seek strip and the level-up cards read as one bottom band.
+		## level / stats / skill bar strip and the level-up cards read as one bottom band.
 		var upgrade_left := cluster_left + selection_width + GAP
 		if upgrade_left + UPGRADE_SIZE.x <= view.x - MARGIN:
 			_place_anchored(

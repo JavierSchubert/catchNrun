@@ -48,6 +48,8 @@ Size **128×128** each (shown at 56 px on build slots, 28 px inline on footer ac
 | `build_tower_icon.png` | `[T] Tower` | "Slim defensive crystal tower on a basalt base, a glowing cyan crystal at the top ready to fire, three-quarter top-down view, transparent background" |
 | `build_mine_icon.png` | `[C] Mine` | "Crystal mine: basalt mound with a glowing cyan crystal cluster breaking out of it and a small lava vein, three-quarter top-down view, transparent background" |
 | `build_heal_tower_icon.png` | `[H] Heal Tower` | "Support tower of pale basalt with a floating green-and-cyan healing crystal on top, soft green light rings pulsing outward, three-quarter top-down view, transparent background" |
+| `build_research_center_icon.png` | `[R] Research` (WP-27) | "Research hall of violet-veined basalt with a glowing cyan crystal flask on top and small gold runes, three-quarter top-down view, transparent background" |
+| `research_icon.png` | `[E] Research` (Research Center selected) | "Open crystal tome with a floating cyan rune above its pages, violet glow, centered, transparent background" |
 | `upgrade_icon.png` | `[W] Upgrade` (Wall) / `[C] Upgrade` (Crystal Mine) | "Upward-pointing faceted gold crystal arrow with cyan inner glow, centered, transparent background" |
 | `destroy_icon.png` | `[D] Destroy` | "Cracking basalt block splitting apart with orange lava glow in the cracks and small debris, centered, transparent background" |
 | `confirm_yes_icon.png` | `[D] Yes` | "Bright cyan crystal check mark with gold edge highlights, centered, transparent background" |

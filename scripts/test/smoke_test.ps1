@@ -4,7 +4,8 @@
 #   powershell -File scripts/test/smoke_test.ps1 -Godot "C:\Path\To\Godot.exe"
 #
 # It hosts one headless game, joins one Hunter bot and two Runner bots, then checks the
-# JSON reports those processes write under build/test-reports/multiplayer/ (gitignored).
+# JSON reports those processes write under build/test-reports/multiplayer/ (gitignored),
+# and the host log for the Hunter bot's skill point (WP-32).
 
 param(
     [Parameter(Mandatory = $true)]
@@ -135,6 +136,20 @@ Assert-Bot $runner1Result "Runner" "Runner 1"
 Assert-Bot $runner2Result "Runner" "Runner 2"
 Assert-Bot $hunterResult "Hunter" "Hunter"
 
+# WP-32: the Hunter bot spends its skill points over the network (client request -> host).
+# The host logs every accepted point as "[SKILL] ... raised <skill> to rank N". Level 1 already
+# has one point, so this happens right after the Hunter spawns. A cast needs a target in range
+# and comes 1-10 s later, too close to the bot lifetime to require: it is only reported.
+$hostLog = Join-Path $ReportDir "host.out.log"
+$skillLines = @()
+if (Test-Path -LiteralPath $hostLog) {
+    $skillLines = @(Select-String -LiteralPath $hostLog -Pattern "\[SKILL\]" | ForEach-Object { $_.Line })
+}
+$raised = @($skillLines | Where-Object { $_ -match "raised .+ to rank" })
+$cast = @($skillLines | Where-Object { $_ -match " cast " })
+if ($raised.Count -lt 1) { $failures += "The Hunter bot never raised a skill (no '[SKILL] ... raised' line in host.out.log)." }
+Write-Output "Hunter bot skills: $($raised.Count) point(s) spent, $($cast.Count) cast(s)."
+
 if ($failures.Count -gt 0) {
     Write-Output "FAIL"
     $failures | ForEach-Object { Write-Output " - $_" }
@@ -142,5 +157,5 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Output "PASS: host, 2 runners, and 1 hunter connected, spawned, moved, and disconnected."
+Write-Output "PASS: host, 2 runners, and 1 hunter connected, spawned, moved, and disconnected; the Hunter bot spent a skill point."
 exit 0

@@ -20,8 +20,9 @@ func _ready() -> void:
 	_test_units()
 	_test_skills()
 	_test_shop()
-	_test_level_up()
+	_test_hunter_skills()
 	_test_xp_curve()
+	_test_research()
 	if _failures.is_empty():
 		print("PASS: balance data (%d resources)" % files.size())
 		get_tree().quit(0)
@@ -30,6 +31,32 @@ func _ready() -> void:
 		for failure in _failures:
 			print(" - %s" % failure)
 		get_tree().quit(1)
+
+
+## WP-27 (Lastenheft §5.2): 12 research, 4 per tab, every file listed in the catalog, one cost /
+## time / value per level, tiers 1–3, requirements that exist.
+func _test_research() -> void:
+	_check(ResearchCatalog.all().size() == 12, "the Research Center offers 12 research (got %d)" % ResearchCatalog.all().size())
+	for tab in [ResearchDef.Tab.TOWER, ResearchDef.Tab.BASE, ResearchDef.Tab.CHARACTER]:
+		_check(ResearchCatalog.in_tab(tab).size() == 4, "tab %d has four research" % tab)
+	var listed := {}
+	for def in ResearchCatalog.all():
+		_check(not listed.has(def.id), "research id '%s' is unique" % def.id)
+		listed[def.id] = true
+		_check(def.tier >= 1 and def.tier <= 3, "%s: tier 1–3" % def.id)
+		_check(def.max_level >= 1, "%s: max_level >= 1" % def.id)
+		_check(not def.display_name.is_empty() and not def.description.is_empty(), "%s has a name and a description" % def.id)
+		for table_name in ["cost_per_level", "seconds_per_level", "value_per_level"]:
+			var table: PackedFloat64Array = def.get(table_name)
+			_check(table.size() == def.max_level, "%s.%s has one entry per level" % [def.id, table_name])
+		_check(def.requires.is_empty() or ResearchCatalog.get_def(def.requires) != null,
+			"%s requires an existing research" % def.id)
+	for path in _tres_files(DATA_ROOT + "/research"):
+		var def := load(path) as ResearchDef
+		if not _check(def != null, "%s is a ResearchDef" % path):
+			continue
+		_check(def.id == path.get_file().get_basename(), "%s: id matches the file name" % path)
+		_check(listed.has(def.id), "%s is listed in ResearchCatalog.DEFS" % path)
 
 
 func _test_buildings() -> void:
@@ -127,6 +154,11 @@ func _test_skills() -> void:
 			continue
 		_check(skill.id == path.get_file().get_basename(), "%s: id '%s' matches the file name" % [path, skill.id])
 		_check(skill.cooldown >= 0.0 and skill.duration >= 0.0, "%s: cooldown / duration >= 0" % path)
+		for rank in range(1, skill.max_rank + 1):
+			_check(
+				skill.cooldown_at(rank) >= 0.0 and skill.duration_at(rank) >= 0.0,
+				"%s rank %d: cooldown / duration >= 0" % [path, rank]
+			)
 
 
 func _test_shop() -> void:
@@ -140,8 +172,15 @@ func _test_shop() -> void:
 			continue
 		_check(not listed.has(item.id), "shop item id '%s' is unique" % item.id)
 		listed[item.id] = true
-		_check(item.cost > 0.0 and item.cost_growth >= 1.0, "%s: cost > 0, cost_growth >= 1" % item.id)
 		_check(item.value != 0.0, "%s grants a non-zero bonus" % item.id)
+		_check(not item.display_name.is_empty(), "%s has a display name" % item.id)
+		## WP-32 H-15 / H-23: 3 levels at 1000 / 5000 / 25000 (bounty economy, x10 since 2026-12-02), rising.
+		_check(item.max_level == 3, "%s has 3 levels" % item.id)
+		_check(item.level_costs == PackedFloat64Array([1000.0, 5000.0, 25000.0]),
+			"%s costs 1000 / 5000 / 25000 (got %s)" % [item.id, item.level_costs])
+		if item.secondary_stat >= 0:
+			_check(item.secondary_value != 0.0, "%s: a second bonus is non-zero" % item.id)
+	_check(catalog.items.size() == 6, "the Hunter shop sells six items (got %d)" % catalog.items.size())
 	for path in _tres_files(DATA_ROOT + "/shop/items"):
 		var item := load(path) as ShopItemDef
 		if not _check(item != null, "%s is a ShopItemDef" % path):
@@ -150,27 +189,46 @@ func _test_shop() -> void:
 		_check(listed.has(item.id), "%s is listed in hunter_shop.tres" % path)
 
 
-func _test_level_up() -> void:
-	var config := HunterUpgradeProgression.CONFIG
-	if not _check(config != null, "hunter_level_up.tres loads"):
-		return
+## WP-32: the Hunter's skill pool (balance/skills/<id>.tres): 4 basic skills, 2 ultimates; a
+## loadout = 3 basics on Q / W / E + 1 ultimate on R.
+func _test_hunter_skills() -> void:
+	_check(HunterSkills.count() == 6, "the Hunter skill pool has six skills")
+	_check(HunterSkills.BASIC_POOL.size() == 4 and HunterSkills.ULTIMATE_POOL.size() == 2,
+		"four basic skills and two ultimates")
+	for skill_id in HunterSkills.BASIC_POOL:
+		_check(not HunterSkills.def(skill_id).is_ultimate(), "%s is a basic skill" % HunterSkills.def(skill_id).id)
+	for skill_id in HunterSkills.ULTIMATE_POOL:
+		_check(HunterSkills.def(skill_id).is_ultimate(), "%s is an ultimate" % HunterSkills.def(skill_id).id)
+	## Every loadout costs exactly one point per level: 3 basics x 5 ranks + 1 ultimate x 3.
+	for skill_id in HunterSkills.BASIC_POOL:
+		_check(HunterSkills.def(skill_id).max_rank == 5, "%s has 5 ranks" % HunterSkills.def(skill_id).id)
+	for skill_id in HunterSkills.ULTIMATE_POOL:
+		_check(HunterSkills.def(skill_id).max_rank == 3, "%s has 3 ranks" % HunterSkills.def(skill_id).id)
+	var total_ranks := 0
+	for skill_id in HunterSkills.default_loadout():
+		total_ranks += HunterSkills.def(skill_id).max_rank
+	for index in HunterSkills.count():
+		var skill := HunterSkills.def(index)
+		if not _check(skill != null, "Hunter skill %d loads" % index):
+			continue
+		_check(skill.role == RoleConfig.Role.HUNTER, "%s is a Hunter skill" % skill.id)
+		_check(skill.max_rank >= 1, "%s: max_rank >= 1" % skill.id)
+		for table_name in ["cooldown_per_rank", "duration_per_rank", "value_per_rank", "secondary_per_rank", "extra_per_rank"]:
+			var table: PackedFloat64Array = skill.get(table_name)
+			_check(
+				table.is_empty() or table.size() == skill.max_rank,
+				"%s.%s has one entry per rank" % [skill.id, table_name]
+			)
+		for rank in range(1, skill.max_rank + 1):
+			_check(skill.cooldown_at(rank) > 0.0, "%s rank %d has a cooldown" % [skill.id, rank])
+		if skill.is_ultimate():
+			_check(skill.unlock_levels.size() == skill.max_rank, "%s: one unlock level per rank" % skill.id)
+			for i in range(1, skill.unlock_levels.size()):
+				_check(skill.unlock_levels[i] > skill.unlock_levels[i - 1], "%s unlock levels ascend" % skill.id)
 	_check(
-		config.rarities.size() == HunterUpgradeProgression.Rarity.size(),
-		"hunter_level_up has one rarity per HunterUpgradeProgression.Rarity"
+		total_ranks == XpProgress.max_level(),
+		"a loadout's ranks need exactly one point per level (%d ranks, max level %d)" % [total_ranks, XpProgress.max_level()]
 	)
-	_check(
-		config.choice_count >= 1 and config.choice_count <= config.stat_options.size(),
-		"choice_count fits the number of stat options"
-	)
-	var seen := {}
-	for option in config.stat_options:
-		_check(not seen.has(option.stat), "level-up stat %d is listed once" % option.stat)
-		seen[option.stat] = true
-		_check(option.min_value <= option.max_value, "level-up stat %d: min <= max" % option.stat)
-	var total := 0.0
-	for weight in HunterUpgradeProgression.rarity_weights(0.0):
-		total += weight
-	_check(total > 0.0, "rarity weights at 0 luck sum to > 0")
 
 
 func _test_xp_curve() -> void:
@@ -178,6 +236,11 @@ func _test_xp_curve() -> void:
 	if not _check(curve != null, "xp_curve.tres loads"):
 		return
 	_check(curve.base_xp > 0.0 and curve.growth >= 1.0, "xp curve: base_xp > 0, growth >= 1")
+	_check(curve.max_level >= 2, "xp curve: max_level >= 2")
+	_check(
+		curve.xp_per_damage_structure >= 0.0 and curve.xp_per_damage_structure <= curve.xp_per_damage_unit,
+		"farming structures never pays more XP than hunting Runners"
+	)
 	for i in curve.xp_per_level.size():
 		_check(curve.xp_per_level[i] > 0.0, "xp_per_level[%d] > 0" % i)
 

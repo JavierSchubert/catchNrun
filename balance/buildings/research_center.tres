@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3 uid="uid://2wp2265naww3"]
+
+[ext_resource type="Script" uid="uid://dlmlp08nohy53" path="res://src/buildings/building_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+kind = 4
+id = "research_center"
+display_name = "Research Center"
+footprint = Vector2i(2, 2)
+max_level = 3
+cost_per_level = PackedFloat64Array(800, 4000, 15000)
+hp_per_level = PackedFloat64Array(400, 700, 1100)
+build_seconds_per_level = PackedFloat64Array(12, 20, 30)
+base_cost = 800.0
+cost_growth = 4.5
+base_hp = 400.0
+hp_growth = 1.65
+base_build_seconds = 12.0

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SkillDef" format=3]
+
+[ext_resource type="Script" path="res://src/skills/skill_def.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = "frenzy"
+display_name = "Frenzy"
+role = 0
+target = 1
+cast_range = 0.0
+value_per_second = 0.0
+max_rank = 3
+unlock_levels = PackedInt32Array(6, 11, 16)
+description = "Attack much faster and heal from your hits."
+icon_stat = 11
+cooldown_per_rank = PackedFloat64Array(90, 75, 60)
+duration_per_rank = PackedFloat64Array(6, 8, 10)
+value_per_rank = PackedFloat64Array(0.4, 0.6, 0.8)
+secondary_per_rank = PackedFloat64Array(0.3, 0.4, 0.5)
+extra_per_rank = PackedFloat64Array(4, 6, 8)
+metadata/effect = "value = attack speed bonus; secondary = lifesteal chance bonus; extra = lifesteal amount per hit"

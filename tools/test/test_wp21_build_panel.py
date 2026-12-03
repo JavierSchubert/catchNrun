@@ -32,13 +32,12 @@ EXPECTED_CAPTIONS = {
     "DestroyButton": "[D] Destroy",
     "YesButton": "[D] Yes",
     "NoButton": "[N] No",
-    "PickDamageButton": "[1] Damage",
-    "PickSpeedButton": "[2] Speed",
-    "PickCritButton": "[3] Crit",
-    "PickRangeButton": "[4] Range",
-    "PickHealAmountButton": "[1] Amount",
-    "PickHealFrequencyButton": "[2] Frequency",
 }
+## WP-33 R-6: the Tower / Heal Tower stat pick buttons are gone.
+REMOVED_PICK_BUTTONS = (
+    "PickDamageButton", "PickSpeedButton", "PickCritButton", "PickRangeButton",
+    "PickHealAmountButton", "PickHealFrequencyButton",
+)
 
 
 def _read(rel: str) -> str:
@@ -151,7 +150,9 @@ def test_panel_uses_widget_for_every_action() -> None:
     gd = _read(PANEL_GD)
     for snippet in ('configure("W", "Upgrade")', 'configure("D", "Destroy")', 'configure("D", "Yes")', 'configure("N", "No")'):
         assert snippet in gd, snippet
-    assert 'PICK_NAMES := ["Damage", "Speed", "Crit", "Range"]' in gd
+    assert "PICK_NAMES" not in gd and "HEAL_PICK_NAMES" not in gd
+    for name in REMOVED_PICK_BUTTONS:
+        assert f'name="{name}"' not in tscn, name
     ## Old captions are gone.
     for old in ('"%s [%s]" % [short_name', '"Upgrade [%s]', '"Destroy [D]"', '"+%s%% Dmg"', '"Damage [1]"'):
         assert old not in gd and old not in tscn, old
@@ -167,19 +168,15 @@ def test_build_grid_two_by_two_with_heal_slot() -> None:
         for b in blocks
         if b["attrs"].get("parent") == "Margin/VBox/Content/BuildSection/Buttons"
     ]
-    assert children == ["WallButton", "TowerButton", "MineButton", "HealTowerButton"], children
-    picks = [
+    ## WP-27: the Research Center slot `[R] Research` follows the heal slot (third row).
+    assert children == ["WallButton", "TowerButton", "MineButton", "HealTowerButton", "ResearchCenterButton"], children
+    ## WP-33 R-6: the UpgradeArea holds only the hint and the one Upgrade button.
+    upgrade_children = [
         b["attrs"]["name"]
         for b in blocks
-        if b["attrs"].get("parent", "").endswith("UpgradeArea/PickGrid")
+        if b["attrs"].get("parent", "").endswith("ActionsFooter/UpgradeArea")
     ]
-    assert len(picks) == 4
-    heal_picks = [
-        b["attrs"]["name"]
-        for b in blocks
-        if b["attrs"].get("parent", "").endswith("UpgradeArea/HealPickGrid")
-    ]
-    assert heal_picks == ["PickHealAmountButton", "PickHealFrequencyButton"], heal_picks
+    assert upgrade_children == ["UpgradeHint", "UpgradeButton"], upgrade_children
     ## Old separate cost rows / icon buttons are replaced by the widget.
     for old in ("WallCostLabel", "TowerCostLabel", "MineCostLabel", "UpgradeCostRow"):
         assert f'name="{old}"' not in tscn, old
@@ -227,25 +224,23 @@ def test_runner_a_destroy_stays_instant() -> None:
     assert "confirm" not in fn.lower()
 
 
-def test_direct_tower_picks() -> None:
+def test_plain_upgrade_for_every_kind() -> None:
+    """WP-33 R-6: the stat picks are gone; every kind upgrades with its build key."""
     gd = _read(PANEL_GD)
     assert "_tower_upgrade_hotkey_pending" not in gd
     assert "_arm_tower_upgrade_hotkey" not in gd
     manage = gd[gd.index("func _handle_manage_hotkey"):gd.index("func _on_build_button_pressed")]
-    assert "TOWER_PICK_HOTKEYS" in manage
-    for key in ("KEY_1", "KEY_2", "KEY_3", "KEY_4"):
-        assert key in gd
-    ## No U key any more: W upgrades a Wall, C a Crystal Mine; Heal Towers use picks 1-2.
+    assert "UPGRADE_HOTKEYS" in manage
+    for old in ("TOWER_PICK_HOTKEYS", "HEAL_PICK_HOTKEYS", "BuildingDef.TowerPath", "BuildingDef.HealPath",
+                "_on_pick_pressed", "_on_heal_pick_pressed"):
+        assert old not in gd, old
     assert "KEY_U" not in gd
-    for snippet in ("KEY_W and kind == BuildingDef.Kind.WALL", "KEY_C and kind == BuildingDef.Kind.CRYSTAL_MINE", "HEAL_PICK_HOTKEYS"):
-        assert snippet in manage, snippet
-    assert "KEY_H and kind == BuildingDef.Kind.HEAL_TOWER" not in manage
-    assert "KEY_1: BuildingDef.HealPath.AMOUNT" in gd and "KEY_2: BuildingDef.HealPath.FREQUENCY" in gd
-    ## Group selection: picks loop over every managed tower.
-    pick = gd[gd.index("func _on_pick_pressed"):gd.index("func _on_destroy_pressed")]
-    assert "for building in _managed_buildings()" in pick
-    heal = gd[gd.index("func _on_heal_pick_pressed"):gd.index("func _on_destroy_pressed")]
-    assert "building.is_heal_tower()" in heal and "request_upgrade(building.name, path)" in heal
+    ## Group selection: Upgrade loops over every managed structure, one plain request each.
+    upgrade = gd[gd.index("func _on_upgrade_pressed"):gd.index("func _on_destroy_pressed")]
+    assert "for building in _managed_buildings()" in upgrade
+    assert "manager.request_upgrade(building.name)" in upgrade
+    manager = _read("src/construction/construction_manager.gd")
+    assert "func request_upgrade(building_name: String) -> void:" in manager
 
 
 def test_contract_unchanged() -> None:

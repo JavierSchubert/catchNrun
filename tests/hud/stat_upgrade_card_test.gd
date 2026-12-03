@@ -1,12 +1,15 @@
 extends Node
-## WP-22: StatUpgradeCard renders "+X", "(X – Y)", cost/level footer and never a rarity name;
-## the level-up and shop panels instance it.
+## WP-22 / WP-32: StatUpgradeCard renders "+X", "(X – Y)", cost/level footer, a generic entry
+## (skill ranks) and never a rarity / category name; the level-up and shop panels instance it.
 ##   godot --headless --path . res://tests/hud/stat_upgrade_card_test.tscn
 
 const CardScript := preload("res://ui/hud/widgets/stat_upgrade_card.gd")
 const CARD_SCENE := preload("res://ui/hud/widgets/stat_upgrade_card.tscn")
 const UPGRADE_PANEL_SCENE := preload("res://ui/hud/hunter_upgrade_panel.tscn")
 const SHOP_PANEL_SCENE := preload("res://ui/hud/item_shop_panel/item_shop_panel.tscn")
+
+## Former rarity names; a card must never print one (colour only).
+const RARITY_NAMES := ["Basic", "Advanced", "Rare", "Legendary"]
 
 var _failures: PackedStringArray = PackedStringArray()
 
@@ -16,6 +19,7 @@ func _ready() -> void:
 	_test_percent_card()
 	_test_shop_footer()
 	_test_placeholder()
+	_test_entry_card()
 	await _test_upgrade_panel_uses_cards()
 	_test_shop_panel_loads()
 	if _failures.is_empty():
@@ -30,7 +34,7 @@ func _ready() -> void:
 
 func _test_flat_card() -> void:
 	var card := _card()
-	card.set_accent(HunterUpgradeProgression.rarity_color(HunterUpgradeProgression.Rarity.LEGENDARY), true)
+	card.set_accent(HunterSkills.COLORS[HunterSkills.Index.BREAKER], true)
 	card.set_value_range(Vector2(7.0, 17.5))
 	card.set_stat(StatBlock.Stat.DEFENSE, 12.0, false)
 	_eq(_label(card, "NameLabel").text, "Defense", "card shows the stat name")
@@ -45,10 +49,10 @@ func _test_flat_card() -> void:
 	_check(normal != null, "card has a coloured normal style")
 	if normal != null:
 		_check(
-			normal.border_color.is_equal_approx(HunterUpgradeProgression.rarity_color(3)),
-			"rarity is the border colour"
+			normal.border_color.is_equal_approx(HunterSkills.COLORS[HunterSkills.Index.BREAKER]),
+			"the accent is the border colour"
 		)
-		_check(normal.shadow_size > 0, "legendary cards glow")
+		_check(normal.shadow_size > 0, "a glowing accent adds a shadow")
 	card.queue_free()
 
 
@@ -84,30 +88,46 @@ func _test_placeholder() -> void:
 	card.queue_free()
 
 
+## WP-32: skill-rank cards use the generic entry (icon, name, big line, small line).
+func _test_entry_card() -> void:
+	var card := _card()
+	card.set_stat(StatBlock.Stat.DEFENSE, 4.0, false)
+	card.set_entry(SkillIcons.icon_for("sprint"), "W Sprint", "+45%", "[2] Rank 1→2")
+	_eq(_label(card, "NameLabel").text, "W Sprint", "entry card shows the title")
+	_eq(_label(card, "BonusLabel").text, "+45%", "entry card shows the big line")
+	_eq(_label(card, "RangeLabel").text, "[2] Rank 1→2", "entry card shows the small line")
+	_check(_label(card, "RangeLabel").visible, "the small line is visible")
+	_check((card.get_node("%Icon") as TextureRect).texture != null, "entry card shows its icon")
+	card.clear_entry()
+	_eq(_label(card, "NameLabel").text, "Defense", "clear_entry falls back to the stat")
+	card.queue_free()
+
+
 func _test_upgrade_panel_uses_cards() -> void:
 	var panel := UPGRADE_PANEL_SCENE.instantiate() as Control
 	add_child(panel)
 	_check(panel.custom_minimum_size == Vector2(548.0, 200.0),
 		"the level-up popup is 548x200 (same height as the selection panel)")
 	var cards: Array[CardScript] = []
-	for unique in ["%ChoiceOne", "%ChoiceTwo", "%ChoiceThree"]:
+	for unique in ["%ChoiceOne", "%ChoiceTwo", "%ChoiceThree", "%ChoiceFour"]:
 		var card := panel.get_node_or_null(unique)
 		_check(card is CardScript, "%s is a StatUpgradeCard" % unique)
 		if card is CardScript:
 			cards.append(card as CardScript)
 			_check((card as CardScript).compact, "%s uses the compact card layout" % unique)
-	## Worst case content: the longest stat names, the widest Legendary values and ranges.
+	_check(cards.size() == HunterSkills.SLOT_COUNT, "one card per skill slot Q / W / E / R")
+	## Worst case content: the longest skill names, headlines and status lines.
 	var worst := [
-		[StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER, 0.525, false, Vector2(0.175, 0.525)],
-		[StatBlock.Stat.HEALTH_REGENERATION, 5.25, false, Vector2(1.75, 5.25)],
-		[StatBlock.Stat.LIFESTEAL_AMOUNT, 10.5, false, Vector2(3.5, 10.5)],
+		["Q Seek", "10 s", "[1] Rank 4→5"],
+		["W Sprint", "+60%", "From Lv 17"],
+		["E Breaker", "x2.25", "No points"],
+		["R Frenzy", "+80%", "From Lv 16"],
 	]
 	for i in cards.size():
-		cards[i].set_value_range(worst[i][3])
-		cards[i].set_stat(worst[i][0], worst[i][1], worst[i][2])
+		cards[i].set_entry(SkillIcons.icon_for(HunterSkills.def(i).id), worst[i][0], worst[i][1], worst[i][2])
 	## Longest header the panel writes at runtime (hunter_upgrade_panel.gd _process).
-	(panel.get_node("%Title") as Label).text = "Hunter Upgrade — Level 99"
-	(panel.get_node("%Hint") as Label).text = "Luck 100% — improves rarity odds"
+	(panel.get_node("%Title") as Label).text = "Skill point — Level 18"
+	(panel.get_node("%Hint") as Label).text = "17 to spend · keys 1–4"
 	## No local Hunter here: stop the panel hiding itself, and show it so it gets laid out.
 	panel.set_process(false)
 	panel.visible = true
@@ -162,7 +182,7 @@ func _label(card: Node, unique: String) -> Label:
 func _check_no_rarity_text(card: Node) -> void:
 	for unique in ["NameLabel", "BonusLabel", "RangeLabel", "CostLabel", "LevelLabel"]:
 		var text := _label(card, unique).text
-		for rarity_name in HunterUpgradeProgression.rarity_names():
+		for rarity_name in RARITY_NAMES:
 			if text.contains(str(rarity_name)):
 				_fail("card text never shows a rarity name (%s: %s)" % [unique, text])
 

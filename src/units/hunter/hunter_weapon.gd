@@ -11,12 +11,55 @@ const SWING_MAX_SECONDS := 0.2
 const SWING_HALF_ARC := 1.1
 ## Resting pose: blade held low and to the right of the body.
 const REST_ROTATION := 0.9
+## Breaker armed (WP-32, SkillEffects): a pulsing orange glow laid additively over the blade.
+const GLOW_COLOR := Color(1.0, 0.5, 0.1, 1.0)
+const GLOW_FROM := 10.0
+const GLOW_TO := 34.0
+const GLOW_WIDTH := 7.0
 
 var _tween: Tween
+var _glow_layer: GlowLayer
 
 
 func _ready() -> void:
 	rotation = REST_ROTATION
+
+
+## Breaker armed: glow until the strike is used. Presentation only.
+func set_glow(on: bool) -> void:
+	if on == is_glowing():
+		return
+	if _glow_layer == null:
+		_glow_layer = GlowLayer.new()
+		_glow_layer.name = "BreakerGlow"
+		var additive := CanvasItemMaterial.new()
+		additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_glow_layer.material = additive
+		add_child(_glow_layer) ## after Sword, so it draws on top of the blade
+	_glow_layer.visible = on
+	_glow_layer.set_process(on)
+
+
+func is_glowing() -> bool:
+	return _glow_layer != null and _glow_layer.visible
+
+
+## Pulsing glow along the blade (child of the pivot, so it follows every swing).
+class GlowLayer:
+	extends Node2D
+
+	var _time := 0.0
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse := 0.5 + 0.5 * sin(_time * 10.0)
+		var color := HunterWeapon.GLOW_COLOR
+		draw_line(Vector2(HunterWeapon.GLOW_FROM, 0.0), Vector2(HunterWeapon.GLOW_TO, 0.0),
+			Color(color, 0.35 + 0.25 * pulse), HunterWeapon.GLOW_WIDTH + 3.0 * pulse, true)
+		draw_circle(Vector2(HunterWeapon.GLOW_TO, 0.0), 3.0 + 2.0 * pulse, Color(color, 0.55))
 
 
 ## Sweep the sword toward `target_global` over `duration` seconds (clamped to

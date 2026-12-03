@@ -1,0 +1,337 @@
+extends Node
+## WP-27 (Lastenheft §5.1 F-1 … F-5, U-4, U-5; docs/research.README.md): the Research Center
+## and its research flow on the host (offline peer 1 = host, a Runner), the research panel and
+## the Tower specialization buttons of the building panel.
+##   godot --headless --path . res://tests/research/research_center_test.tscn
+
+const CENTER_SCENE := preload("res://src/buildings/research_center.tscn")
+const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
+const ActionButton := preload("res://ui/hud/widgets/hotkey_action_button.gd")
+const TowerSpecText := preload("res://src/research/tower_spec_text.gd")
+const OWNER := 1
+const BUDGET := 100000.0
+
+var _failures: PackedStringArray = PackedStringArray()
+
+@onready var _construction: ConstructionManager = %ConstructionManager
+@onready var _selection: SelectionManager = %SelectionManager
+@onready var _panel: BuildingPanel = %BuildingPanel
+@onready var _research_panel: ResearchPanel = %ResearchPanel
+
+
+func _ready() -> void:
+	GameManager.prepare_game_test()
+	_set_crystals(BUDGET)
+	## Drive the panels by hand so the checks never race their own _process.
+	_panel.set_process(false)
+	_selection.set_process(false)
+	_test_one_center_per_player()
+	_test_start_rules()
+	_test_start_countdown_finish()
+	_test_cancel_refund()
+	_test_requirement_and_max_level()
+	_test_destroy_refunds_and_research_survives()
+	_test_demolish_refunds()
+	_test_other_player_cannot_research()
+	_test_building_panel_research_button()
+	_test_research_panel()
+	_test_spec_buttons()
+	if _failures.is_empty():
+		print("PASS: research center")
+		get_tree().quit(0)
+	else:
+		print("FAIL: %d check(s)" % _failures.size())
+		for failure in _failures:
+			print(" - %s" % failure)
+		get_tree().quit(1)
+
+
+func _test_one_center_per_player() -> void:
+	_check(not _construction.is_capped(OWNER, "research_center", false), "no center yet: not capped")
+	var center := _center("CapCenter")
+	_check(_construction.owns_research_center(OWNER), "the player owns a Research Center")
+	_check(_construction.research_center_for(OWNER) == center, "research_center_for finds it")
+	_check(_construction.is_capped(OWNER, "research_center", false), "a second center is capped")
+	_check(_construction.place_now(OWNER, "research_center", Vector2i(10, 10)) == ConstructionManager.PlaceResult.REJECTED,
+		"the host rejects a second Research Center")
+	_check(ConstructionManager.def_for("research_center").kind == BuildingDef.Kind.RESEARCH_CENTER,
+		"research_center is a buildable key")
+	_free(center)
+	_check(not _construction.is_capped(OWNER, "research_center", false), "after it is gone a new one may be built")
+
+
+func _test_start_rules() -> void:
+	var center := _center("RulesCenter")
+	var lab := center.research_lab()
+	_check(lab != null, "a Research Center owns a ResearchLab")
+	center.state = Building.State.UNDER_CONSTRUCTION
+	_eq(lab.start_status(ResearchCatalog.TOWER_FROST), ResearchCatalog.Status.NOT_READY,
+		"no research while the center is being built")
+	center.state = Building.State.IDLE
+	_eq(lab.start_status(ResearchCatalog.TOWER_WARDEN), ResearchCatalog.Status.NEEDS_TIER,
+		"a tier 2 research needs center Lv 2")
+	_check(not _construction._server_start_research(OWNER, center.name, ResearchCatalog.TOWER_WARDEN),
+		"the host rejects a research above the center's tier")
+	_eq(lab.start_status("nonsense"), ResearchCatalog.Status.UNKNOWN, "an unknown id is rejected")
+	_eq(lab.start_status(ResearchCatalog.TOWER_FROST), ResearchCatalog.Status.OK, "tier 1 research can start")
+	_free(center)
+
+
+func _test_start_countdown_finish() -> void:
+	var center := _center("FlowCenter")
+	var lab := center.research_lab()
+	var frost := ResearchCatalog.get_def(ResearchCatalog.TOWER_FROST)
+	var before := GameManager.crystals_for(OWNER)
+	_check(_construction._server_start_research(OWNER, center.name, frost.id), "Frost Lv 1 starts")
+	_near(before - GameManager.crystals_for(OWNER), frost.cost_for_level(1), "starting charges the Lv 1 price")
+	_eq(center.research_id, frost.id, "the center runs Frost")
+	_near(center.research_total, frost.seconds_for_level(1), "the countdown is the Lv 1 time")
+	_check(not _construction._server_start_research(OWNER, center.name, ResearchCatalog.TOWER_FOCUS),
+		"one research at a time")
+	_eq(lab.start_status(ResearchCatalog.TOWER_FOCUS), ResearchCatalog.Status.BUSY, "the others are BUSY")
+	center.server_tick(frost.seconds_for_level(1) * 0.5)
+	_near(lab.progress(), 0.5, "half the time is half the progress")
+	_eq(GameManager.research_level(OWNER, frost.id), 0, "no level before the countdown ends")
+	center.server_tick(frost.seconds_for_level(1) * 0.5 + 0.01)
+	_eq(GameManager.research_level(OWNER, frost.id), 1, "the finished research is Frost Lv 1")
+	_check(center.research_id.is_empty() and not lab.is_running(), "the center is free again")
+	_near(lab.cost_of_next(frost.id), frost.cost_for_level(2), "the next start costs the Lv 2 price")
+	_free(center)
+
+
+func _test_cancel_refund() -> void:
+	var center := _center("CancelCenter")
+	var frost := ResearchCatalog.get_def(ResearchCatalog.TOWER_FROST)
+	var level := GameManager.research_level(OWNER, frost.id)
+	var price := frost.cost_for_level(level + 1)
+	var before := GameManager.crystals_for(OWNER)
+	_construction._server_start_research(OWNER, center.name, frost.id)
+	var refund := _construction._server_cancel_research(OWNER, center.name)
+	_near(refund, roundf(price * center.def.research_cancel_refund), "cancel refunds half the price")
+	_near(before - GameManager.crystals_for(OWNER), price - refund, "the owner keeps the other half lost")
+	_eq(GameManager.research_level(OWNER, frost.id), level, "a cancelled research adds no level")
+	_check(center.research_id.is_empty(), "nothing runs after a cancel")
+	_near(_construction._server_cancel_research(OWNER, center.name), 0.0, "cancelling nothing refunds nothing")
+	_free(center)
+
+
+func _test_requirement_and_max_level() -> void:
+	var center := _center("GateCenter")
+	var lab := center.research_lab()
+	center.level = 3
+	_eq(lab.start_status(ResearchCatalog.HEAL_SHIELD), ResearchCatalog.Status.NEEDS_REQUIREMENT,
+		"Shield Restore needs Wall Shield first")
+	GameManager.set_research_level(OWNER, ResearchCatalog.WALL_SHIELD, 1)
+	_eq(lab.start_status(ResearchCatalog.HEAL_SHIELD), ResearchCatalog.Status.OK,
+		"with Wall Shield researched Shield Restore can start")
+	var focus := ResearchCatalog.get_def(ResearchCatalog.TOWER_FOCUS)
+	GameManager.set_research_level(OWNER, focus.id, focus.max_level)
+	_eq(lab.start_status(focus.id), ResearchCatalog.Status.MAXED, "a maxed research cannot start again")
+	_free(center)
+
+
+func _test_destroy_refunds_and_research_survives() -> void:
+	var center := _center("DestroyCenter")
+	var toughness := ResearchCatalog.get_def(ResearchCatalog.TOUGHNESS)
+	var frost_level := GameManager.research_level(OWNER, ResearchCatalog.TOWER_FROST)
+	var price := center.research_lab().cost_of_next(toughness.id)
+	_construction._server_start_research(OWNER, center.name, toughness.id)
+	var before := GameManager.crystals_for(OWNER)
+	center.health.take_damage(center.max_health * 10.0, center.max_health)
+	_near(GameManager.crystals_for(OWNER) - before, roundf(price * center.def.research_cancel_refund),
+		"a destroyed center refunds half of the running research")
+	_eq(GameManager.research_level(OWNER, ResearchCatalog.TOWER_FROST), frost_level,
+		"finished research survives the center's destruction")
+	_eq(GameManager.research_level(OWNER, toughness.id), 0, "the interrupted research adds no level")
+	_free(center)
+
+
+func _test_demolish_refunds() -> void:
+	var center := _center("DemolishCenter")
+	var price := center.research_lab().cost_of_next(ResearchCatalog.FIRST_AID)
+	_construction._server_start_research(OWNER, center.name, ResearchCatalog.FIRST_AID)
+	var before := GameManager.crystals_for(OWNER)
+	center.server_demolish()
+	_near(GameManager.crystals_for(OWNER) - before, roundf(price * center.def.research_cancel_refund),
+		"demolishing the center mid-research refunds half")
+	_free(center)
+
+
+func _test_other_player_cannot_research() -> void:
+	var center := _center("ForeignCenter")
+	_check(not _construction._server_start_research(2, center.name, ResearchCatalog.TOWER_FROST),
+		"another player cannot start research in my center")
+	_check(center.research_id.is_empty(), "nothing started")
+	_construction._server_start_research(OWNER, center.name, ResearchCatalog.TOWER_FROST)
+	_near(_construction._server_cancel_research(2, center.name), 0.0, "another player cannot cancel it")
+	_check(not center.research_id.is_empty(), "my research keeps running")
+	_construction._server_cancel_research(OWNER, center.name)
+	_free(center)
+
+
+func _test_building_panel_research_button() -> void:
+	var build_button := _panel.get_node("%ResearchCenterButton") as ActionButton
+	_eq(build_button.caption(), "[R] Research", "the build button is [R] Research")
+	var center := _center("PanelCenter")
+	_select(center)
+	var research_button := _panel.get_node("%ResearchButton") as ActionButton
+	_check(research_button.visible, "the own center shows the Research button")
+	_eq(research_button.caption(), "[E] Research", "Research is on E")
+	_eq(_panel._upgrade_button.caption(), "[R] Upgrade", "the center upgrades with R")
+	_unhandled_key(KEY_R)
+	_check(center.state == Building.State.UPGRADING, "R upgrades the Research Center")
+	center.state = Building.State.IDLE
+	_unhandled_key(KEY_E)
+	_check(_research_panel.is_open(), "E opens the research panel")
+	_research_panel.close_panel()
+	var tower := _owned(TOWER_SCENE, "NoResearchTower")
+	_select(tower)
+	_check(not research_button.visible, "a Tower has no Research button")
+	_free(tower)
+	_selection.clear_selection()
+	_refresh()
+	_free(center)
+
+
+func _test_research_panel() -> void:
+	var center := _center("ResearchPanelCenter")
+	center.level = 1
+	_research_panel.open_for(center)
+	_check(_research_panel.is_open(), "the panel opens for the own center")
+	_eq(_research_panel.current_tab(), ResearchDef.Tab.TOWER, "it starts on the Tower tab")
+	_eq(_research_panel._cards.size(), 4, "four Tower research cards")
+	var warden := _research_panel.card_for(ResearchCatalog.TOWER_WARDEN)
+	_check(warden != null and warden.disabled, "a tier 2 card is dimmed at center Lv 1")
+	_check(str(warden.get("_custom_tooltip")).contains("Needs Research Center Lv 2"),
+		"the locked card says why (got '%s')" % warden.get("_custom_tooltip"))
+	_research_panel.show_tab(ResearchDef.Tab.CHARACTER)
+	_check(_research_panel.card_for(ResearchCatalog.DODGE_ROLL) != null, "the Character tab lists Dodge Roll")
+	var toughness := _research_panel.card_for(ResearchCatalog.TOUGHNESS)
+	_check(toughness != null and not toughness.disabled, "a tier 1 card can be clicked")
+	toughness.pressed.emit()
+	_eq(center.research_id, ResearchCatalog.TOUGHNESS, "clicking the card starts the research")
+	center.server_tick(5.0)
+	_research_panel._refresh(true)
+	var running := _research_panel.card_for(ResearchCatalog.TOUGHNESS)
+	var bar := running.get_node_or_null("ResearchProgress") as ProgressBar
+	_check(bar != null and bar.value > 0.0, "the running card shows its progress")
+	_check(running.disabled, "the running card cannot be started again")
+	_check((_research_panel.get_node("%CancelButton") as Button).visible, "Cancel shows while research runs")
+	(_research_panel.get_node("%CancelButton") as Button).pressed.emit()
+	_check(center.research_id.is_empty(), "Cancel stops the research")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	_research_panel._unhandled_input(esc)
+	_check(not _research_panel.is_open(), "Esc closes the panel")
+	_research_panel.open_for(center)
+	_free(center)
+	_research_panel._refresh(true)
+	_check(not _research_panel.is_open(), "the panel closes when the center is gone")
+	_check(not ResearchPanel.effect_text(ResearchCatalog.get_def(ResearchCatalog.TOWER_FROST), 2).is_empty(),
+		"every research has an effect line")
+
+
+func _test_spec_buttons() -> void:
+	for research_id in ResearchCatalog.SPEC_RESEARCH:
+		GameManager.set_research_level(OWNER, research_id, 0)
+	var tower := _owned(TOWER_SCENE, "SpecPanelTower")
+	_select(tower)
+	var section := _panel.get_node("%SpecSection") as Control
+	_check(section.visible, "an own Tower shows the specialization section")
+	for button_name in ["SpecFocusButton", "SpecFrostButton", "SpecWoundButton", "SpecWardenButton"]:
+		_check((_panel.get_node("%" + button_name) as ActionButton).disabled,
+			"%s is disabled without its research" % button_name)
+	GameManager.set_research_level(OWNER, ResearchCatalog.TOWER_FROST, 1)
+	_refresh()
+	_check(not (_panel.get_node("%SpecFrostButton") as ActionButton).disabled, "Frost researched: [2] Frost is enabled")
+	_check((_panel.get_node("%SpecWoundButton") as ActionButton).disabled, "Wound not researched: [3] Wound is disabled")
+	_eq((_panel.get_node("%SpecFrostButton") as ActionButton).caption(), "[2] Frost", "spec buttons are [1]–[4]")
+	_unhandled_key(KEY_3)
+	_eq(tower.tower_spec, -1, "3 without the Wound research does nothing")
+	_unhandled_key(KEY_2)
+	_eq(tower.tower_spec, BuildingDef.TowerSpec.FROST, "2 specializes the Tower as Frost")
+	_check(not (_panel.get_node("%SpecGrid") as Control).visible, "after the choice the buttons are gone")
+	_check((_panel.get_node("%SpecLabel") as Label).text.contains("Frost"), "the panel names the chosen spec")
+	_unhandled_key(KEY_1)
+	_eq(tower.tower_spec, BuildingDef.TowerSpec.FROST, "a spec is never switched")
+	_test_spec_stat_text(tower)
+	_free(tower)
+
+
+## The chosen spec shows as a stat with its researched value, and follows the research level.
+func _test_spec_stat_text(tower: Building) -> void:
+	var frost := ResearchCatalog.get_def(ResearchCatalog.TOWER_FROST)
+	_eq(TowerSpecText.stat_line(tower), "Frost -20 % speed", "Frost Lv 1 shows its value")
+	_check(TowerSpecText.tooltip(tower).contains("20 %") and TowerSpecText.tooltip(tower).contains(
+		"%s s" % StatIcons.short_number(frost.duration)), "the tooltip names value and duration")
+	_check(TowerSpecText.tooltip(tower).contains("Next research level: -30 % speed"), "the tooltip names the next level")
+	GameManager.set_research_level(OWNER, ResearchCatalog.TOWER_FROST, 2)
+	_refresh()
+	_eq(TowerSpecText.stat_line(tower), "Frost -30 % speed", "a higher research level raises the shown value")
+	_check((_panel.get_node("%SpecLabel") as Label).text.contains("-30 %"), "the building panel shows the value too")
+	_eq(TowerSpecText.icon_stat(tower), frost.icon_stat, "the stat row uses the research's icon")
+	var plain := _owned(TOWER_SCENE, "NoSpecTower")
+	_eq(TowerSpecText.stat_line(plain), "No spec", "a Tower without a spec says so")
+	_free(plain)
+
+
+func _center(node_name: String) -> Building:
+	return _owned(CENTER_SCENE, node_name)
+
+
+func _owned(scene: PackedScene, node_name: String) -> Building:
+	var building := scene.instantiate() as Building
+	building.name = node_name
+	building.owner_peer_id = OWNER
+	_construction.buildings_root.add_child(building)
+	building.state = Building.State.IDLE
+	building.progress_ratio = 0.0
+	return building
+
+
+func _select(building: Building) -> void:
+	_selection.select_entity(building)
+	_refresh()
+
+
+func _refresh() -> void:
+	_panel._process(0.0)
+
+
+func _unhandled_key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	_panel._unhandled_input(event)
+	_refresh()
+
+
+func _free(building: Building) -> void:
+	if _selection.selected_group.has(building):
+		_selection.clear_selection()
+	if is_instance_valid(building) and building.get_parent() != null:
+		building.get_parent().remove_child(building)
+		building.queue_free()
+	_refresh()
+
+
+func _set_crystals(amount: float) -> void:
+	var entry: Dictionary = GameManager.players[OWNER]
+	entry["crystals"] = amount
+	GameManager.players[OWNER] = entry
+
+
+func _eq(actual: Variant, expected: Variant, message: String) -> void:
+	if actual != expected:
+		_failures.append("%s (got %s, expected %s)" % [message, actual, expected])
+
+
+func _near(actual: float, expected: float, message: String) -> void:
+	if not is_equal_approx(actual, expected):
+		_failures.append("%s (got %s, expected %s)" % [message, actual, expected])
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)

@@ -4,57 +4,52 @@ extends Control
 ##
 ## Modes (HudMode):
 ##   UNIT_BUILD — local Runner unit selected → Wall / Tower / Mine / Heal Tower placement
-##   BUILDING_MANAGE — owned structure selected → stats + Upgrade (Wall `W`, Mine `C`) /
-##     stat picks (Tower `1`–`4`, Heal Tower `1`–`2`) / Destroy
+##   BUILDING_MANAGE — owned structure selected → stats + Upgrade (the kind's build key:
+##     Wall `W`, Tower `T`, Mine `C`, Heal Tower `H`; WP-33 R-6, no stat picks) / Destroy
 ## Modes are mutually exclusive. Gameplay rules stay in ConstructionManager / BuildingDef.
 ##
 ## Every action is a HotkeyActionButton captioned `[Hotkey] Name` (WP-21). Destroy asks
 ## inline ("Are you sure?" + [D] Yes / [N] No) instead of a popup dialog. D twice destroys.
 
+## Preloaded: shared Tower specialization text (no global class cache dependency).
+const TowerSpecText := preload("res://src/research/tower_spec_text.gd")
 ## Preloaded instead of the class_name so the panel never depends on the global class cache.
 const ActionButton := preload("res://ui/hud/widgets/hotkey_action_button.gd")
 
-const BUILD_KEYS := ["wall", "tower", "crystal_mine", "heal_tower"]
+const BUILD_KEYS := ["wall", "tower", "crystal_mine", "heal_tower", "research_center"]
 const SHORT_NAMES := {
 	"wall": "Wall",
 	"tower": "Tower",
 	"crystal_mine": "Mine",
 	"heal_tower": "Heal Tower",
+	"research_center": "Research",
 }
 const BUILD_HOTKEYS := {
 	KEY_W: "wall",
 	KEY_T: "tower",
 	KEY_C: "crystal_mine",
 	KEY_H: "heal_tower",
+	KEY_R: "research_center",
 }
-const TOWER_PICK_HOTKEYS := {
-	KEY_1: BuildingDef.TowerPath.RANGED_DAMAGE,
-	KEY_2: BuildingDef.TowerPath.ATTACK_SPEED,
-	KEY_3: BuildingDef.TowerPath.CRIT,
-	KEY_4: BuildingDef.TowerPath.ATTACK_RANGE,
+## Manage mode: the kind's build key upgrades it (WP-33 R-6: plain Upgrade for every kind).
+const UPGRADE_HOTKEYS := {
+	KEY_W: BuildingDef.Kind.WALL,
+	KEY_T: BuildingDef.Kind.TOWER,
+	KEY_C: BuildingDef.Kind.CRYSTAL_MINE,
+	KEY_H: BuildingDef.Kind.HEAL_TOWER,
+	KEY_R: BuildingDef.Kind.RESEARCH_CENTER,
 }
-## Heal Tower picks (WP-24 rework): keys 1 / 2 upgrade directly with that HealPath.
-const HEAL_PICK_HOTKEYS := {
-	KEY_1: BuildingDef.HealPath.AMOUNT,
-	KEY_2: BuildingDef.HealPath.FREQUENCY,
+## Research Center selected: E opens its research panel (WP-27 U-4).
+const RESEARCH_PANEL_HOTKEY := KEY_E
+## Tower without a specialization selected: 1–4 pick Focus / Frost / Wound / Warden
+## (BuildingDef.TowerSpec order, WP-27 U-5).
+const SPEC_HOTKEYS := {
+	KEY_1: BuildingDef.TowerSpec.FOCUS,
+	KEY_2: BuildingDef.TowerSpec.FROST,
+	KEY_3: BuildingDef.TowerSpec.WOUND,
+	KEY_4: BuildingDef.TowerSpec.WARDEN,
 }
-## Heal pick button names, indexed by BuildingDef.HealPath.
-const HEAL_PICK_NAMES := ["Amount", "Frequency"]
-## Icon shown on each heal pick button, indexed by BuildingDef.HealPath.
-const HEAL_PICK_ICON_STATS := [
-	StatBlock.Stat.HEALTH_REGENERATION,
-	StatBlock.Stat.ATTACK_SPEED,
-]
-## Pick button names, indexed by BuildingDef.TowerPath.
-const PICK_NAMES := ["Damage", "Speed", "Crit", "Range"]
-
-## Icon shown on each tower pick button, indexed by BuildingDef.TowerPath.
-const PICK_ICON_STATS := [
-	StatBlock.Stat.MELEE_DAMAGE,
-	StatBlock.Stat.ATTACK_SPEED,
-	StatBlock.Stat.CRITICAL_CHANCE,
-	StatBlock.Stat.ATTACK_RANGE,
-]
+const SPEC_NAMES := ["Focus", "Frost", "Wound", "Warden"]
 
 @onready var _info_label: Label = %InfoLabel
 @onready var _title_label: Label = $Margin/VBox/Header/Title
@@ -65,6 +60,14 @@ const PICK_ICON_STATS := [
 @onready var _tower_button: ActionButton = %TowerButton
 @onready var _mine_button: ActionButton = %MineButton
 @onready var _heal_tower_button: ActionButton = %HealTowerButton
+@onready var _research_center_button: ActionButton = %ResearchCenterButton
+@onready var _research_button: ActionButton = %ResearchButton
+@onready var _spec_section: Control = %SpecSection
+@onready var _spec_label: Label = %SpecLabel
+@onready var _spec_grid: Control = %SpecGrid
+@onready var _spec_buttons: Array[ActionButton] = [
+	%SpecFocusButton, %SpecFrostButton, %SpecWoundButton, %SpecWardenButton,
+]
 @onready var _selected_section: Control = %SelectedSection
 @onready var _selected_icon: TextureRect = %SelectedIcon
 @onready var _selected_name: Label = %SelectedName
@@ -78,14 +81,6 @@ const PICK_ICON_STATS := [
 @onready var _upgrade_area: Control = %UpgradeArea
 @onready var _upgrade_hint: Label = %UpgradeHint
 @onready var _upgrade_button: ActionButton = %UpgradeButton
-@onready var _pick_grid: Control = %PickGrid
-@onready var _pick_damage_button: ActionButton = %PickDamageButton
-@onready var _pick_speed_button: ActionButton = %PickSpeedButton
-@onready var _pick_crit_button: ActionButton = %PickCritButton
-@onready var _pick_range_button: ActionButton = %PickRangeButton
-@onready var _heal_pick_grid: Control = %HealPickGrid
-@onready var _pick_heal_amount_button: ActionButton = %PickHealAmountButton
-@onready var _pick_heal_frequency_button: ActionButton = %PickHealFrequencyButton
 @onready var _destroy_button: ActionButton = %DestroyButton
 @onready var _confirm_row: Control = %ConfirmRow
 @onready var _confirm_label: Label = %ConfirmLabel
@@ -94,13 +89,13 @@ const PICK_ICON_STATS := [
 
 var _armed_key := ""
 var _ghost: BuildGhost
+## Green / red build raster around the cursor while a structure is armed (next to the ghost).
+var _grid_overlay: BuildGridOverlay
 var _pending_building_name := ""
 var _build_buttons: Dictionary = {}
 var _expanded_top_offset := 0.0
 var _expanded_minimum_height := 0.0
 var _is_minimized := false
-var _pick_buttons: Array[ActionButton] = []
-var _heal_pick_buttons: Array[ActionButton] = []
 var _mode: HudMode.Mode = HudMode.Mode.NONE
 ## Names of the structures the inline destroy confirmation was opened for. Empty = no
 ## confirmation showing. Any change of the managed selection cancels it.
@@ -117,25 +112,20 @@ func _ready() -> void:
 		"tower": _tower_button,
 		"crystal_mine": _mine_button,
 		"heal_tower": _heal_tower_button,
+		"research_center": _research_center_button,
 	}
+	_research_button.configure("E", "Research", StatIcons.icon(StatBlock.Stat.MAGIC_DAMAGE))
+	_research_button.tooltip_text = "Open this Research Center's research (E)"
+	_research_button.pressed.connect(_on_research_pressed)
+	for spec in _spec_buttons.size():
+		_spec_buttons[spec].configure(str(spec + 1), SPEC_NAMES[spec])
+		_spec_buttons[spec].pressed.connect(_on_spec_pressed.bind(spec))
 	for key in BUILD_KEYS:
 		var button: ActionButton = _build_buttons[key]
 		button.configure(_hotkey_label_for(key), SHORT_NAMES[key], BuildingIcons.icon_for(key))
 		button.pressed.connect(_on_build_button_pressed.bind(key))
-	_pick_buttons = [_pick_damage_button, _pick_speed_button, _pick_crit_button, _pick_range_button]
-	for path in _pick_buttons.size():
-		_pick_buttons[path].configure(
-			str(path + 1), PICK_NAMES[path], StatIcons.icon(PICK_ICON_STATS[path])
-		)
-		_pick_buttons[path].pressed.connect(_on_pick_pressed.bind(path))
-	_heal_pick_buttons = [_pick_heal_amount_button, _pick_heal_frequency_button]
-	for path in _heal_pick_buttons.size():
-		_heal_pick_buttons[path].configure(
-			str(path + 1), HEAL_PICK_NAMES[path], StatIcons.icon(HEAL_PICK_ICON_STATS[path])
-		)
-		_heal_pick_buttons[path].pressed.connect(_on_heal_pick_pressed.bind(path))
-	## The hotkey badge follows the selected kind (W Wall, C Crystal Mine) in
-	## _refresh_upgrade_area(); there is no generic upgrade key.
+	## The hotkey badge follows the selected kind (W / T / C / H) in _refresh_upgrade_area();
+	## there is no generic upgrade key.
 	_upgrade_button.configure("W", "Upgrade")
 	_upgrade_button.pressed.connect(_on_upgrade_pressed)
 	_destroy_button.configure("D", "Destroy")
@@ -206,8 +196,8 @@ func _process(_delta: float) -> void:
 	_refresh_selected_building()
 	if is_armed() and HudMode.can_build(_mode):
 		_update_ghost()
-	elif _ghost != null:
-		_ghost.visible = false
+	else:
+		_hide_ghost()
 
 
 func _refresh_mode() -> void:
@@ -353,35 +343,26 @@ func _handle_build_hotkey(key: InputEventKey) -> bool:
 	return true
 
 
-## Manage-mode keys: D destroy (asks inline); W upgrades a Wall and C a Crystal Mine (the
-## kind's build key); 1–4 are the tower picks and 1–2 the Heal Tower picks, acting directly.
-## T on a tower and H on a Heal Tower are no-ops — their levels come from the picks.
+## Manage-mode keys: D destroy (asks inline); the kind's build key upgrades it — W Wall,
+## T Tower, C Crystal Mine, H Heal Tower, R Research Center (WP-33 R-6). Another kind's key
+## does nothing. Research Center: E opens the research panel. Tower without a specialization:
+## 1–4 pick one (WP-27 U-5).
 func _handle_manage_hotkey(code: Key) -> bool:
 	if code == KEY_D:
 		_request_destroy_confirm()
 		get_viewport().set_input_as_handled()
 		return true
-	if _primary_managed_is_tower():
-		if TOWER_PICK_HOTKEYS.has(code):
-			_on_pick_pressed(TOWER_PICK_HOTKEYS[code])
-			get_viewport().set_input_as_handled()
-			return true
-		if code == KEY_T:
-			get_viewport().set_input_as_handled()
-			return true
-		return false
-	if _primary_managed_is_heal_tower():
-		if HEAL_PICK_HOTKEYS.has(code):
-			_on_heal_pick_pressed(HEAL_PICK_HOTKEYS[code])
-			get_viewport().set_input_as_handled()
-			return true
-		if code == KEY_H:
-			get_viewport().set_input_as_handled()
-			return true
-		return false
 	var kind := _primary_managed_kind()
-	var upgrade_key := (code == KEY_W and kind == BuildingDef.Kind.WALL) \
-			or (code == KEY_C and kind == BuildingDef.Kind.CRYSTAL_MINE)
+	if code == RESEARCH_PANEL_HOTKEY and kind == BuildingDef.Kind.RESEARCH_CENTER:
+		_on_research_pressed()
+		get_viewport().set_input_as_handled()
+		return true
+	if SPEC_HOTKEYS.has(code) and kind == BuildingDef.Kind.TOWER and _spec_section.visible \
+			and _spec_grid.visible:
+		_on_spec_pressed(int(SPEC_HOTKEYS[code]))
+		get_viewport().set_input_as_handled()
+		return true
+	var upgrade_key: bool = UPGRADE_HOTKEYS.has(code) and int(UPGRADE_HOTKEYS[code]) == kind
 	if upgrade_key:
 		_on_upgrade_pressed()
 		get_viewport().set_input_as_handled()
@@ -394,8 +375,8 @@ func _on_build_button_pressed(key: String) -> void:
 		_disarm()
 		return
 	_armed_key = "" if _armed_key == key else key
-	if not is_armed() and _ghost != null:
-		_ghost.visible = false
+	if not is_armed():
+		_hide_ghost()
 
 
 func _on_upgrade_pressed() -> void:
@@ -405,35 +386,38 @@ func _on_upgrade_pressed() -> void:
 	if manager == null:
 		return
 	for building in _managed_buildings():
-		## Towers / Heal Towers only level up through a stat pick.
-		if building.can_upgrade() and not building.upgrade_requires_pick():
+		if building.can_upgrade():
 			manager.request_upgrade(building.name)
-
-
-func _on_pick_pressed(path: int) -> void:
-	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
-		return
-	var manager := _construction_manager()
-	if manager == null:
-		return
-	for building in _managed_buildings():
-		if building.can_upgrade() and building.is_tower():
-			manager.request_upgrade(building.name, path)
-
-
-func _on_heal_pick_pressed(path: int) -> void:
-	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
-		return
-	var manager := _construction_manager()
-	if manager == null:
-		return
-	for building in _managed_buildings():
-		if building.can_upgrade() and building.is_heal_tower():
-			manager.request_upgrade(building.name, path)
 
 
 func _on_destroy_pressed() -> void:
 	_request_destroy_confirm()
+
+
+## Opens the research panel for the selected own Research Center (WP-27 U-4).
+func _on_research_pressed() -> void:
+	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
+		return
+	var buildings := _managed_buildings()
+	if buildings.is_empty() or not buildings[0].is_research_center():
+		return
+	var panel := get_tree().get_first_node_in_group(ResearchPanel.GROUP)
+	if panel != null and panel.has_method("open_for"):
+		panel.call("open_for", buildings[0])
+
+
+## Specializes every selected own Tower that can take `spec` (WP-27 U-5; free, once). The host
+## re-checks Building.can_specialize.
+func _on_spec_pressed(spec: int) -> void:
+	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
+		return
+	var manager := _construction_manager()
+	if manager == null:
+		return
+	var levels := GameManager.research_levels(_local_peer_id())
+	for building in _managed_buildings():
+		if Building.can_specialize(building, spec, levels):
+			manager.request_specialize(building.name, spec)
 
 
 ## Swaps the footer to the inline "Are you sure?" row for the current managed selection.
@@ -499,8 +483,14 @@ func _building_names(buildings: Array[Building]) -> PackedStringArray:
 
 func _disarm() -> void:
 	_armed_key = ""
+	_hide_ghost()
+
+
+func _hide_ghost() -> void:
 	if _ghost != null:
 		_ghost.visible = false
+	if _grid_overlay != null and is_instance_valid(_grid_overlay):
+		_grid_overlay.visible = false
 
 
 func _primary_managed_kind() -> BuildingDef.Kind:
@@ -508,16 +498,6 @@ func _primary_managed_kind() -> BuildingDef.Kind:
 	if buildings.is_empty() or buildings[0].def == null:
 		return BuildingDef.Kind.WALL
 	return buildings[0].def.kind
-
-
-func _primary_managed_is_tower() -> bool:
-	var buildings := _managed_buildings()
-	return not buildings.is_empty() and buildings[0].is_tower()
-
-
-func _primary_managed_is_heal_tower() -> bool:
-	var buildings := _managed_buildings()
-	return not buildings.is_empty() and buildings[0].is_heal_tower()
 
 
 func _build_key_for_kind(kind: BuildingDef.Kind) -> String:
@@ -530,6 +510,8 @@ func _build_key_for_kind(kind: BuildingDef.Kind) -> String:
 			return "crystal_mine"
 		BuildingDef.Kind.HEAL_TOWER:
 			return "heal_tower"
+		BuildingDef.Kind.RESEARCH_CENTER:
+			return "research_center"
 	return ""
 
 
@@ -556,12 +538,14 @@ func _refresh_build_buttons() -> void:
 		var cost := int(def.cost_for_level(1))
 		button.set_cost(cost, crystals >= cost)
 		button.tooltip_text = "Build %s [%s]" % [def.display_name, hotkey]
-		var blocked_by_mine_cap: bool = key == "crystal_mine" and construction != null \
-				and construction.owns_crystal_mine(_local_peer_id())
-		if blocked_by_mine_cap:
+		## One Crystal Mine and one Research Center per player (owns_crystal_mine /
+		## owns_research_center through ConstructionManager.is_capped).
+		var blocked_by_cap: bool = construction != null \
+				and construction.is_capped(_local_peer_id(), key, false)
+		if blocked_by_cap:
 			button.disabled = true
-			button.tooltip_text = "Only one Crystal Mine allowed per player"
-			if _armed_key == "crystal_mine":
+			button.tooltip_text = "Only one %s allowed per player" % def.display_name
+			if _armed_key == key:
 				_disarm()
 		else:
 			button.disabled = crystals < cost
@@ -580,6 +564,7 @@ func _update_ghost() -> void:
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
 	## Heal Tower: preview the heal radius while placing it.
 	_ghost.set_effect_radius(def.heal_radius if def.kind == BuildingDef.Kind.HEAL_TOWER else 0.0)
+	_grid_overlay.show_around(manager.grid, manager.grid.world_to_cell(world), manager.cell_buildable)
 
 
 func _try_place() -> void:
@@ -640,10 +625,76 @@ func _refresh_selected_building() -> void:
 	_selected_icon.texture = BuildingIcons.icon_for_def(def, building.level)
 	_bind_building_stat_rows(building)
 	_refresh_upgrade_area(building)
+	_refresh_research_button(building)
+	_refresh_spec_section(buildings)
 	var group_count := buildings.size()
 	_destroy_button.action_name = "Destroy" if group_count <= 1 else "Destroy all"
 	_destroy_button.tooltip_text = "Destroy selected structure(s) — asks for confirmation (D)"
 	_refresh_footer_visibility()
+
+
+## Research Center: the [E] Research button opens its panel (only once it is built).
+func _refresh_research_button(building: Building) -> void:
+	var is_center := building.is_research_center()
+	_research_button.visible = is_center
+	if not is_center:
+		return
+	var built := building.state != Building.State.UNDER_CONSTRUCTION
+	_research_button.disabled = not built
+	_research_button.detail_text = ""
+	if not built:
+		_research_button.detail_text = "after construction"
+	elif not building.research_id.is_empty():
+		var def := ResearchCatalog.get_def(building.research_id)
+		_research_button.detail_text = "%s — %s s" % [
+			def.display_name if def != null else building.research_id,
+			StatIcons.short_number(ceilf(building.research_left)),
+		]
+
+
+## Tower specialization (WP-27 U-5): own Tower(s) without a spec get four [1]–[4] buttons, each
+## disabled until its research is done; a Tower with a spec shows it instead (never switched).
+func _refresh_spec_section(buildings: Array[Building]) -> void:
+	var tower: Building = buildings[0] if not buildings.is_empty() else null
+	var show_section := tower != null and tower.is_tower()
+	_spec_section.visible = show_section
+	if not show_section:
+		return
+	if tower.tower_spec >= 0:
+		_spec_grid.visible = false
+		_spec_label.text = "Specialization: %s" % TowerSpecText.stat_line(tower)
+		_spec_label.tooltip_text = TowerSpecText.tooltip(tower)
+		return
+	_spec_grid.visible = true
+	_spec_label.text = "Specialize (free, once) [1]–[4]"
+	_spec_label.tooltip_text = "Each specialization needs its research in your Research Center"
+	var levels := GameManager.research_levels(_local_peer_id())
+	for spec in _spec_buttons.size():
+		var button := _spec_buttons[spec]
+		var research := ResearchCatalog.get_def(ResearchCatalog.research_for_spec(spec))
+		var allowed := false
+		for building in buildings:
+			if Building.can_specialize(building, spec, levels):
+				allowed = true
+				break
+		button.disabled = not allowed
+		if allowed:
+			button.tooltip_text = "%s — %s [%d]" % [
+				SPEC_NAMES[spec], research.description if research != null else "", spec + 1
+			]
+		elif tower.state == Building.State.UNDER_CONSTRUCTION:
+			button.tooltip_text = "The Tower is still being built"
+		else:
+			button.tooltip_text = "Needs research: %s (Research Center)" % (
+				research.display_name if research != null else SPEC_NAMES[spec]
+			)
+
+
+## "Frost" for a BuildingDef.TowerSpec value ("" for none / invalid).
+static func spec_name(spec: int) -> String:
+	if spec < 0 or spec >= SPEC_NAMES.size():
+		return ""
+	return SPEC_NAMES[spec]
 
 
 func _hide_selected_section() -> void:
@@ -680,8 +731,8 @@ func _bind_building_stat_rows(building: Building) -> void:
 			else:
 				_stat_secondary.bind_text(
 					StatIcons.icon(StatBlock.Stat.DEFENSE),
-					"Shield at Lv %d" % def.shield_unlock_level,
-					"Shield",
+					"No shield",
+					"Shield — comes from the Wall Shield research (Research Center)",
 				)
 		BuildingDef.Kind.CRYSTAL_MINE:
 			_stat_tertiary.clear_row()
@@ -716,7 +767,7 @@ func _bind_building_stat_rows(building: Building) -> void:
 			_stat_secondary.bind_text(
 				StatIcons.icon(StatBlock.Stat.HEALTH_REGENERATION),
 				"%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()),
-				"Heal per pulse (each target)",
+				"Heal per pulse (one target, +15 % per level)",
 			)
 			_stat_tertiary.bind_text(
 				StatIcons.icon(StatBlock.Stat.ATTACK_SPEED),
@@ -727,6 +778,25 @@ func _bind_building_stat_rows(building: Building) -> void:
 				StatIcons.icon(StatBlock.Stat.ATTACK_RANGE),
 				HealTargetsText.radius_and_targets(building),
 				HealTargetsText.tooltip(building),
+			)
+		BuildingDef.Kind.RESEARCH_CENTER:
+			## Running research + the unlocked research tier (= the center's level).
+			_stat_secondary.visible = true
+			_stat_tertiary.visible = true
+			_stat_quaternary.visible = false
+			_stat_quaternary.clear_row()
+			var running := "Idle"
+			if not building.research_id.is_empty():
+				var research := ResearchCatalog.get_def(building.research_id)
+				running = "%s %s s" % [
+					research.display_name if research != null else building.research_id,
+					StatIcons.short_number(ceilf(building.research_left)),
+				]
+			_stat_secondary.bind_text(StatIcons.icon(StatBlock.Stat.MAGIC_DAMAGE), running, "Running research")
+			_stat_tertiary.bind_text(
+				StatIcons.icon(StatBlock.Stat.DEFENSE),
+				"Tier %d" % building.level,
+				"Research tiers unlocked (one per Research Center level)",
 			)
 		_:
 			_stat_secondary.visible = false
@@ -743,31 +813,10 @@ func _refresh_upgrade_area(building: Building) -> void:
 		_upgrade_hint.visible = false
 	if at_max_level:
 		return
-	var is_tower := def.kind == BuildingDef.Kind.TOWER
-	var is_heal_tower := def.kind == BuildingDef.Kind.HEAL_TOWER
 	var cost := building.next_upgrade_cost()
 	var affordable := GameManager.crystals_for(_local_peer_id()) >= cost
 	var upgrading := building.state == Building.State.UPGRADING
-	_upgrade_button.visible = not is_tower and not is_heal_tower
-	_pick_grid.visible = is_tower
-	_heal_pick_grid.visible = is_heal_tower
-	var can_pick := building.can_upgrade() and affordable
-	if is_tower:
-		for path in _pick_buttons.size():
-			var pick_button := _pick_buttons[path]
-			pick_button.detail_text = "Upgrading…" if upgrading else _pick_grant_short(def, path)
-			pick_button.set_cost(int(cost), affordable)
-			pick_button.tooltip_text = "%s [%d]" % [_pick_grant_long(def, path), path + 1]
-			pick_button.disabled = not can_pick or upgrading
-		return
-	if is_heal_tower:
-		for path in _heal_pick_buttons.size():
-			var heal_button := _heal_pick_buttons[path]
-			heal_button.detail_text = "Upgrading…" if upgrading else _heal_pick_short(building, path)
-			heal_button.set_cost(int(cost), affordable)
-			heal_button.tooltip_text = "%s [%d]" % [_heal_pick_long(building, path), path + 1]
-			heal_button.disabled = not can_pick or upgrading
-		return
+	_upgrade_button.visible = true
 	_upgrade_button.hotkey = _upgrade_hotkey_label(def.kind)
 	_upgrade_button.icon_texture = _upgrade_icon_for(def.kind)
 	_upgrade_button.set_cost(int(cost), affordable)
@@ -792,6 +841,8 @@ func _hotkey_label_for(key: String) -> String:
 			return "C"
 		"heal_tower":
 			return "H"
+		"research_center":
+			return "R"
 	return ""
 
 
@@ -814,32 +865,33 @@ func _upgrade_icon_for(kind: BuildingDef.Kind) -> Texture2D:
 			return StatIcons.icon(StatBlock.Stat.MAX_HEALTH)
 		BuildingDef.Kind.CRYSTAL_MINE:
 			return BuildingIcons.crystal_icon()
+		BuildingDef.Kind.HEAL_TOWER:
+			return StatIcons.icon(StatBlock.Stat.HEALTH_REGENERATION)
 		_:
 			return StatIcons.icon(StatBlock.Stat.MELEE_DAMAGE)
 
 
-## The key that upgrades this kind: its build key (W Wall, C Crystal Mine). Towers and Heal
-## Towers have no Upgrade button — their pick buttons carry 1–4 / 1–2.
+## The key that upgrades this kind: its build key (W Wall, T Tower, C Crystal Mine,
+## H Heal Tower; WP-33 R-6).
 func _upgrade_hotkey_label(kind: BuildingDef.Kind) -> String:
-	match kind:
-		BuildingDef.Kind.WALL:
-			return "W"
-		BuildingDef.Kind.CRYSTAL_MINE:
-			return "C"
-		BuildingDef.Kind.HEAL_TOWER:
-			return "1–2"
-		BuildingDef.Kind.TOWER:
-			return "1–4"
-		_:
-			return ""
+	for code in UPGRADE_HOTKEYS:
+		if UPGRADE_HOTKEYS[code] == kind:
+			return OS.get_keycode_string(code)
+	return ""
 
 
 func _upgrade_tooltip_for(kind: BuildingDef.Kind) -> String:
 	match kind:
 		BuildingDef.Kind.WALL:
-			return "Raise wall HP (and shield from Lv 15)"
+			return "Raise wall HP (+20 % per level)"
+		BuildingDef.Kind.TOWER:
+			return "Raise tower HP and damage (+15 % per level)"
 		BuildingDef.Kind.CRYSTAL_MINE:
-			return "Double crystal output"
+			return "Raise crystal output"
+		BuildingDef.Kind.HEAL_TOWER:
+			return "Raise heal tower HP and heal (+15 % per level)"
+		BuildingDef.Kind.RESEARCH_CENTER:
+			return "Unlock the next research tier"
 		_:
 			return "Upgrade"
 
@@ -852,14 +904,14 @@ func _upgrade_delta_text(building: Building) -> String:
 	match def.kind:
 		BuildingDef.Kind.WALL:
 			var hp_gain := def.hp_for_level(next_level) - def.hp_for_level(building.level)
-			var parts: PackedStringArray = ["+%s HP" % StatIcons.short_number(hp_gain)]
-			var next_shield := def.shield_for_level(next_level)
-			var cur_shield := def.shield_for_level(building.level)
-			if next_shield > cur_shield:
-				parts.append("+%s Shield" % StatIcons.short_number(next_shield - cur_shield))
-			elif cur_shield <= 0.0 and next_level >= def.shield_unlock_level:
-				parts.append("Shield unlocks")
-			return " · ".join(parts)
+			return "+%s HP" % StatIcons.short_number(hp_gain)
+		BuildingDef.Kind.TOWER:
+			var base_damage := def.tower_base_stats.ranged_damage if def.tower_base_stats != null else 0.0
+			var gain := base_damage * (def.tower_damage_multiplier(next_level) - def.tower_damage_multiplier(building.level))
+			return "+%s Damage" % StatIcons.short_number(gain)
+		BuildingDef.Kind.HEAL_TOWER:
+			var heal_gain := def.heal_amount_for_level(next_level) - def.heal_amount_for_level(building.level)
+			return "+%s HP / pulse" % StatIcons.short_number(heal_gain)
 		BuildingDef.Kind.CRYSTAL_MINE:
 			var cur_out := def.mine_output_for_level(building.level)
 			var next_out := def.mine_output_for_level(next_level)
@@ -867,6 +919,8 @@ func _upgrade_delta_text(building: Building) -> String:
 				StatIcons.short_number(next_out - cur_out),
 				StatIcons.short_number(def.mine_interval),
 			]
+		BuildingDef.Kind.RESEARCH_CENTER:
+			return "Research tier %d" % next_level
 		_:
 			return ""
 
@@ -875,65 +929,6 @@ func _heal_interval_text(interval: float) -> String:
 	if interval <= 0.0:
 		return "—"
 	return "%ss (%s/s)" % [StatIcons.two_decimals(interval), StatIcons.two_decimals(1.0 / interval)]
-
-
-## HP per pulse / seconds between pulses this Heal Tower reaches with one more `path` pick.
-func _heal_after_pick(building: Building, path: int) -> float:
-	var def := building.def
-	if path == BuildingDef.HealPath.AMOUNT:
-		return def.heal_amount_for_picks(building.heal_pick_count(path) + 1)
-	return def.heal_interval_for_picks(building.heal_pick_count(path) + 1)
-
-
-## Heal pick detail line: the value one more pick of `path` reaches.
-func _heal_pick_short(building: Building, path: int) -> String:
-	if path == BuildingDef.HealPath.AMOUNT:
-		return "→ %s HP" % StatIcons.short_number(_heal_after_pick(building, path))
-	return "→ %ss" % StatIcons.two_decimals(_heal_after_pick(building, path))
-
-
-func _heal_pick_long(building: Building, path: int) -> String:
-	var def := building.def
-	if path == BuildingDef.HealPath.AMOUNT:
-		return "+%s%% heal per pulse (%s → %s HP)" % [
-			StatIcons.short_number(def.heal_amount_per_pick * 100.0),
-			StatIcons.short_number(building.current_heal_amount()),
-			StatIcons.short_number(_heal_after_pick(building, path)),
-		]
-	return "+%s%% pulse rate (every %ss → %ss)" % [
-		StatIcons.short_number(def.heal_frequency_per_pick * 100.0),
-		StatIcons.two_decimals(building.current_heal_interval()),
-		StatIcons.two_decimals(_heal_after_pick(building, path)),
-	]
-
-
-func _pick_grant_short(def: BuildingDef, path: int) -> String:
-	match path:
-		BuildingDef.TowerPath.RANGED_DAMAGE:
-			return "+%s%%" % StatIcons.short_number(def.tower_damage_per_pick * 100.0)
-		BuildingDef.TowerPath.ATTACK_SPEED:
-			return "+%s%%" % StatIcons.short_number(def.tower_attack_speed_per_pick * 100.0)
-		BuildingDef.TowerPath.CRIT:
-			return "+%s%%" % StatIcons.short_number(def.tower_crit_chance_per_pick * 100.0)
-		BuildingDef.TowerPath.ATTACK_RANGE:
-			return "+%s%%" % StatIcons.short_number(def.tower_range_per_pick * 100.0)
-	return ""
-
-
-func _pick_grant_long(def: BuildingDef, path: int) -> String:
-	match path:
-		BuildingDef.TowerPath.RANGED_DAMAGE:
-			return "+%s%% Ranged Damage" % StatIcons.short_number(def.tower_damage_per_pick * 100.0)
-		BuildingDef.TowerPath.ATTACK_SPEED:
-			return "+%s%% Attack Speed" % StatIcons.short_number(def.tower_attack_speed_per_pick * 100.0)
-		BuildingDef.TowerPath.CRIT:
-			return "+%s%% Crit Chance and +%s%% Crit Damage" % [
-				StatIcons.short_number(def.tower_crit_chance_per_pick * 100.0),
-				StatIcons.short_number(def.tower_crit_damage_per_pick * 100.0),
-			]
-		BuildingDef.TowerPath.ATTACK_RANGE:
-			return "+%s%% Attack Range" % StatIcons.short_number(def.tower_range_per_pick * 100.0)
-	return ""
 
 
 func _ensure_ghost() -> void:
@@ -945,6 +940,10 @@ func _ensure_ghost() -> void:
 	if host == null:
 		host = get_parent()
 	host.add_child(_ghost)
+	_grid_overlay = BuildGridOverlay.new()
+	_grid_overlay.name = "BuildGridOverlay"
+	_grid_overlay.visible = false
+	host.add_child(_grid_overlay)
 
 
 func _world_mouse_position() -> Vector2:

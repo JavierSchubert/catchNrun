@@ -20,7 +20,7 @@ func _ready() -> void:
 	GameManager.prepare_game_test()
 	_test_shield_component()
 	_test_level_one_wall_has_no_shield()
-	_test_shield_unlocks_at_its_level()
+	_test_no_shield_without_research()
 	_test_shield_soaks_damage_first()
 	_test_shield_recharges_after_its_delay()
 	_test_only_walls_get_a_shield()
@@ -94,39 +94,39 @@ func _test_level_one_wall_has_no_shield() -> void:
 	wall.queue_free()
 
 
-func _test_shield_unlocks_at_its_level() -> void:
+## Lastenheft R-2 (WP-33): a wall has no shield at any level until the owner researches
+## "wall_shield" (WP-27, not wired yet). The shield mechanics below run on a hand-given shield.
+func _test_no_shield_without_research() -> void:
 	var wall := _wall("UnlockWall", RUNNER_PEER_ID, Vector2.ZERO)
-	var def := wall.def
-	_level_to(wall, def.shield_unlock_level - 1)
-	_near(wall.max_shield, 0.0, "no shield one level below shield_unlock_level")
-	_level_to(wall, def.shield_unlock_level)
-	_near(wall.max_shield, def.shield_base, "the shield appears at shield_base on the unlock level")
-	_near(wall.shield.current, wall.max_shield, "a freshly unlocked shield starts full")
+	_level_to(wall, wall.def.max_level)
+	_near(wall.max_shield, 0.0, "even a max-level wall has no shield without the research")
+	_give_shield(wall, 900.0)
+	_near(wall.shield.current, wall.max_shield, "a granted shield starts full")
 	_near(wall.sync_current_shield, wall.shield.current, "the shield shadow is replicated state")
 	## Same rule as the HP bar (Building._on_shield_changed): hidden while full, shown once hit.
-	_check(not wall.shield_bar.visible, "a full unlocked shield hides its bar")
+	_check(not wall.shield_bar.visible, "a full shield hides its bar")
 	wall.apply_damage(10.0)
 	_check(wall.shield_bar.visible, "a damaged shield shows its bar")
-	wall.shield.current = wall.max_shield
-	_level_to(wall, def.shield_unlock_level + 1)
-	_near(
-		wall.max_shield,
-		def.shield_base * def.shield_growth,
-		"the shield grows by shield_growth per level above the unlock"
-	)
-	_near(wall.shield.current, wall.max_shield, "a level-up grants the extra shield immediately")
 	wall.queue_free()
+
+
+## Stand-in for the "wall_shield" research (WP-27): gives `wall` a full shield of `amount`.
+func _give_shield(wall: Building, amount: float) -> void:
+	wall.max_shield = amount
+	wall.shield.setup(amount, wall.def.shield_recharge_delay, wall.def.shield_recharge_per_second)
+	wall.sync_current_shield = wall.shield.current
 
 
 func _test_shield_soaks_damage_first() -> void:
 	var wall := _wall("SoakWall", RUNNER_PEER_ID, Vector2.ZERO)
-	_level_to(wall, wall.def.shield_unlock_level)
+	_give_shield(wall, 900.0)
 	var shield_max := wall.max_shield
 	var health_max := wall.max_health
 	_near(wall.apply_damage(100.0), 100.0, "a shielded hit reports its full amount as applied")
 	_near(wall.shield.current, shield_max - 100.0, "the shield takes the hit first")
 	_near(wall.health.current, health_max, "health is untouched while the shield holds")
-	var overflow := 300.0
+	## Less than a Lv 1 wall's 250 HP, so the overflow lands without destroying it.
+	var overflow := 100.0
 	var big_hit := wall.shield.current + overflow
 	_near(wall.apply_damage(big_hit), big_hit, "a hit that breaks the shield applies shield + health")
 	_near(wall.shield.current, 0.0, "the shield is empty after a breaking hit")
@@ -137,7 +137,7 @@ func _test_shield_soaks_damage_first() -> void:
 func _test_shield_recharges_after_its_delay() -> void:
 	var wall := _wall("RechargeWall", RUNNER_PEER_ID, Vector2.ZERO)
 	var def := wall.def
-	_level_to(wall, def.shield_unlock_level)
+	_give_shield(wall, 900.0)
 	wall.apply_damage(wall.shield.current)
 	_near(wall.shield.current, 0.0, "the shield is drained for the recharge check")
 	wall.server_tick(def.shield_recharge_delay - 0.5)
@@ -227,9 +227,9 @@ func _test_shared_skill_icons() -> void:
 func _test_seek_delivery_ignores_unknown_peer() -> void:
 	var hunter := _hunter("UnconnectedHunter", 1000, Vector2.ZERO)
 	_check(not hunter._has_connected_seek_owner(), "Seek skips owners absent from connected peers")
-	hunter._deliver_seek_started(SeekSkill.DEF.duration, SeekSkill.DEF.cooldown)
-	hunter._deliver_seek_targets(Vector2.ZERO, [])
+	hunter._deliver_seek_started(SeekSkill.DEF.duration, SeekSkill.DEF.cooldown, Vector2.ZERO, 100.0)
 	hunter._deliver_seek_ended()
+	_check(not SeekPresentation.reveal_visible_for_local_peer(), "an unconnected owner gets no reveal here")
 	hunter.get_parent().queue_free()
 
 
@@ -357,9 +357,6 @@ func _test_repair_reaims_while_out_of_reach() -> void:
 ## literally so a bad edit to balance/buildings/wall.tres / balance/skills/repair.tres fails loudly.
 func _test_shield_and_repair_numbers_are_pinned() -> void:
 	var def := ConstructionManager.WALL_DEF
-	_check(def.shield_unlock_level == 15, "wall shield unlocks at level 15")
-	_near(def.shield_base, 900.0, "wall shield base")
-	_near(def.shield_growth, 1.18, "wall shield growth")
 	_near(def.shield_recharge_delay, 6.0, "wall shield recharge delay")
 	_near(def.shield_recharge_per_second, 0.05, "wall shield recharge rate")
 	_near(RepairSkill.DEF.value_per_second, 20.0, "repair HP per second")
@@ -369,7 +366,7 @@ func _test_shield_and_repair_numbers_are_pinned() -> void:
 
 func _test_repair_never_restores_the_shield() -> void:
 	var wall := _wall("ShieldRepairWall", RUNNER_PEER_ID, Vector2.ZERO)
-	_level_to(wall, wall.def.shield_unlock_level)
+	_give_shield(wall, 900.0)
 	var runner := _runner("RunnerE", RUNNER_PEER_ID, Vector2(40.0, 0.0))
 	wall.apply_damage(wall.shield.current + 200.0)
 	runner._server_begin_repair(wall)

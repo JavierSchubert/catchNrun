@@ -6,6 +6,12 @@ extends StaticBody2D
 const SHOP_TEXTURE := preload("res://assets/sprites/buildings/shop_128/shop_128.png")
 const FOOTPRINT := Vector2i(3, 3)
 const CAST_RANGE := 48.0
+## WP-39 sanctuary: inside this radius around the shop centre the Hunter regenerates
+## RoleConfig.sanctuary_regen_multiplier × faster while out of combat, and nothing can be
+## built. 300 px keeps it off the cliff band / plateau 4 rim north of ShopSpot (≈ 270 / 335 px).
+const SANCTUARY_RADIUS := 300.0
+const SANCTUARY_FILL := Color(0.45, 0.9, 1.0, 0.07)
+const SANCTUARY_EDGE := Color(0.55, 0.95, 1.0, 0.45)
 
 var grid: BuildGrid
 var anchor_cell := Vector2i.ZERO
@@ -74,6 +80,32 @@ func world_rect() -> Rect2:
 	var cell := ConstructionManager.CELL_SIZE
 	var size := Vector2(FOOTPRINT) * cell
 	return Rect2(global_position - size * 0.5, size)
+
+
+## True when `world_pos` lies inside the sanctuary of any Item Shop in `tree`.
+static func sanctuary_contains(tree: SceneTree, world_pos: Vector2) -> bool:
+	for zone in sanctuary_zones(tree):
+		if world_pos.distance_to(zone.position) <= zone.size.x:
+			return true
+	return false
+
+
+## Sanctuary circles of every Item Shop as Rect2(centre, Vector2(radius, radius)).
+static func sanctuary_zones(tree: SceneTree) -> Array[Rect2]:
+	var zones: Array[Rect2] = []
+	if tree == null:
+		return zones
+	for node in tree.get_nodes_in_group("item_shop"):
+		var shop := node as Node2D
+		if shop != null and shop.is_inside_tree():
+			zones.append(Rect2(shop.global_position, Vector2(SANCTUARY_RADIUS, SANCTUARY_RADIUS)))
+	return zones
+
+
+## Ground ring of the sanctuary (drawn under the shop art and the units).
+func _draw() -> void:
+	draw_circle(Vector2.ZERO, SANCTUARY_RADIUS, SANCTUARY_FILL)
+	draw_arc(Vector2.ZERO, SANCTUARY_RADIUS, 0.0, TAU, 96, SANCTUARY_EDGE, 3.0, true)
 
 
 static func interaction_reach() -> float:

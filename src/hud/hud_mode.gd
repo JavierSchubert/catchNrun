@@ -7,7 +7,7 @@ enum Mode {
 	NONE,
 	## Local controllable unit selected: Runner may arm placement.
 	UNIT_BUILD,
-	## Owned structure selected: Upgrade / Destroy / tower picks only.
+	## Owned structure selected: Upgrade / Destroy only.
 	BUILDING_MANAGE,
 }
 

@@ -4,7 +4,7 @@ Status of work that already exists in the repository, relative to `docs/` and th
 
 Use this file together with `working_packages.README.md` to compare done vs open work.
 
-Last reviewed: **2026-11-28** (feedback batch CP-25 … CP-31, headless-tested in Godot 4.7.2).
+Last reviewed: **2026-12-02** (progression rework CP-45, CP-50 … CP-53, HUD docks CP-56 / CP-57, build raster CP-60 and fog / minimap fixes CP-61, headless-tested in Godot 4.7.2; full `integration_test.cmd` green; not playtested).
 
 ---
 
@@ -69,6 +69,19 @@ Last reviewed: **2026-11-28** (feedback batch CP-25 … CP-31, headless-tested i
 | 2026-11-29 | **CP-41** Heal Tower focus (right-click) | **Headless-tested in Godot 4.7.2; not visually checked.** With a Heal Tower selected, RMB an own Wall in range = heal focus (healed first whenever damaged, kept while full); RMB the ground resets; default target is the nearest damaged Wall; host-validated, replicated, dashed line to the focus |
 | 2026-11-29 | **CP-42** Heal Tower heals every own structure | **Headless-tested in Godot 4.7.2; not visually checked.** Walls, Towers, Crystal Mines and other Heal Towers (never itself), like Runner repair; RMB focus on any own structure; Runner repair and Heal Tower stack on one target (measured 40 + 12 HP in 2 s) |
 | 2026-11-29 | **CP-43** Runner repair in dense wall layouts — reverted | Edge-based repair reach + free stand point was tried and **reverted on request**: repair is centre-based again (reach = `selection_hit_radius` + `cast_range`, straight-line stand point). Known limitation stays: in rows / blocks of Walls some Walls cannot be reached (no pathfinding) |
+| 2026-11-30 | **CP-50** Hunter rework: skills per level + item shop (WP-32) | **Headless-tested in Godot 4.7.2; full integration test green; not playtested.** Max level 18, XP 200 × 1.2^(L−1) (0.15 / damage on structures, 1.0 on Runners), fixed growth +22 HP / +1.8 damage / +0.25 regen per level; one skill point per level; skill pool of six (Seek, Sprint, Breaker, Plunder / Frenzy, Phase) with a loadout of 3 basics + 1 ultimate picked during the Runner preparation; level-up popup with 4 skill cards (keys 1–4); skill bar Q/W/E/R with rank pips + cooldown sweep; 6 items × 3 levels + `STRUCTURE_DAMAGE`; farm rate `+X/s` in the resource bar instead of world numbers; regen in its own selection-panel column; sandbox Test panel (level, skills, no cooldowns, instant build). Random level-up cards / rarity / Luck removed. Commit `33e9a1c` |
+| 2026-12-01 | **CP-52** Hunter bot uses skills, skill points and the shop (WP-34) | **Headless-tested; smoke run requires the bot to raise a skill over the network.** `HunterBotBrain`: point order (ultimate first), situational casts, shopping trips with timeout; works as a client peer and with any loadout. Merge `c23929c` |
+| 2026-12-01 | **CP-53** Readable Hunter skills: world effects + status icons (WP-35) | **Headless-tested + rendered check.** `SkillEffects` on every peer from the replicated skill state: Sprint afterimages, Breaker blade glow, Frenzy aura, Plunder sparkles, Phase shimmer; status-icon row above the Hunter; Seek stays caster-only. Merge `f103f51` |
+| 2026-12-01 | **CP-51** Runner curves, plain upgrades, structure bounty, item prices (WP-33, H-22, H-23) | **Headless-tested; `balance_curve_test` (A-1, A-3); full integration test green.** Mine curve "M" (2 … 200 per 2 s tick, Lv 3 costs 65), Wall / Tower / Heal Tower cost ×1.6, Tower +15 % damage and Heal Tower +15 % heal per level, Heal Tower one target; Tower / Heal Tower picks removed, plain `[W]/[T]/[C]/[H] Upgrade`; structure bounty on destruction `round(15 + 0.3 × invested)` (raised from 20 % in `c4fae11`), owner demolish within 10 s still pays, `+N` pop in the resource bar; item prices 100 / 500 / 2500. Merge `ce71782` |
+| 2026-12-02 | **CP-45** Research Center + 12 research (WP-27) | **Headless-tested; full integration test green (49 passed); not playtested.** Research Center (key `R`, one per player, 3 levels → 3 tiers), research start / countdown / cancel + 50 % refund (also on destroy), research belongs to the player; Research panel (`E`, tabs Tower / Base / Character); Tower specialization `[1]–[4]` (Focus, Frost, Wound, Warden) with replicated Hunter Frost / Wound status + tint; Wall Shield, Emergency Heal, Shield Restore, Repair Efficiency, Toughness, First Aid, Light Feet, Dodge Roll (`Space`). Merges `3622af1`, `b782337`, `e2c662c` |
+| 2026-12-02 | **CP-56 / CP-57** Left HUD docks: Item Shop + Research (WP-40, WP-41) | **Headless-tested + rendered check; full integration test green (50 passed); not playtested.** Item Shop and Research panel are slim left docks (`HudDock`, 360 px, no full-screen dim) with 340×48 `UpgradeRow`s. Shop closes on any world click (RMB still moves the unit, LMB still selects), RMB on the dock, Esc, ×, or walking out of reach. Research dock follows the selection: opens on the own center, closes on any other selection. One dock at a time; right of the sandbox column while it is visible. `tests/hud/hud_dock_test` |
+| 2026-12-02 | **CP-58** Rebalance ×10 + flatter curves; Tower spec as a stat | **Headless-tested; full integration test green (50 passed); not playtested.** All Crystal numbers ×10 (start 200, items 1000 / 5000 / 25000, research and Research Center ×10, bounty base 150); Hunter 1.0 Crystals per damage (×2 on top); Crystal Mine 20 … 540 per tick (270 / s), payback 70 → 400 s, maxed after ~18 min with 30 % of the income elsewhere (≥ 12 min all-in); Wall / Tower / Heal Tower cost ×1.35, max Lv 12, Wall HP ×1.25, Tower damage / Heal ×1.2 per level. Tower specialization shows its researched value as a stat (`Frost -20 % speed`, tooltip with level / duration / next level) in the selection and building panel. `balance_curve_test` E-1 / E-2 |
+| 2026-12-02 | **CP-54** Volcano map as the default arena (WP-38) | **Headless-tested + rendered checks; not playtested.** `game/maps/volcano_map/` (6144×4096 at `PlateauMap.MAP_ORIGIN`, one bounds definition for unit clamp / camera / minimap / grid / vision); obstacles on the `obstacle` layer; generated cliff bands, ramp rails, gate posts and gate lines (`tools/volcano_map_terrain.py`); Runner body radius 14 / Hunter 28 (+12 melee range), sprite scaled along; spawns and shop from map markers; minimap shows the map; old `arena_plateau` and its tile tools removed. `tests/maps/volcano_map_test` (flood fill: open / closed gates / door) |
+| 2026-12-02 | **CP-59** Rescale (smaller map, bigger figures, 2-Wall gates) + wheel zoom | **Headless-tested + rendered checks; full integration test green; not playtested.** Map 3840×2560 (art ×2.5), build cells 64 px, Runner r 22 / Hunter r 40 (melee 100); rims generated too, Ramp 4 re-traced; gates of 2 Walls with a geometrically checked door cell (`gate_door`) or end gap, posts dropped; mouse wheel zoom 0.5–1.5 towards the cursor. `volcano_map_test`, `camera_zoom_test` |
+| 2026-12-02 | **CP-60** Build raster + footprint plates | **Headless-tested + rendered check; full integration test green (53 passed).** While placing, the cells around the cursor show green (buildable) / darkened + red-hatched (blocked) from the real placement rules; every structure with art stands on a dark plate with outline the size of its collider, so narrow Tower / Mine art no longer suggests walkable gaps. `tests/construction/build_grid_overlay_test` |
+| 2026-12-02 | **CP-55** Hunter recovery: regen ×2 + shop sanctuary ×10 (WP-39) | **Headless-tested; not playtested.** Hunter regen 6 HP/s +0.5 per level (was 3 / +0.25); within 300 px of the Item Shop ×10 (`RoleConfig.sanctuary_regen_multiplier`, Hunter only) once out of combat (3 s after the last hit); no building in that circle; faint ground ring. `item_shop_test` (`_test_sanctuary_regen`, `_test_sanctuary_blocks_building`), `stat_calculation_test` |
+| 2026-12-02 | **CP-62** Seek reveals a clicked area (WP-43) | **Headless-tested + rendered check; not playtested.** `Q` arms Seek (dashed ring at the cursor), LMB on the world or minimap casts it there, RMB / Esc / `Q` cancel; the host reveals a 250 … 350 px area for 6 … 10 s to the caster only, as a temporary vision source that ignores cliffs; minimap ring; Runner arrows removed; the bot scouts the plateaus in turn. `seek_targeting_test`, `hunter_skills_test`, `vision_test` |
+| 2026-12-02 | **CP-61** Fog stops at cliffs, click markers above the fog, smaller minimap frame | **Headless-tested; not playtested.** Vision only reveals the source's own terrain level (lowland or one plateau; ramps belong to both), also for enemy-unit visibility; move / attack / repair click markers and the move chain draw above the fog; the minimap camera frame is 60 % of the real view, centred on the camera. `vision_test` (`_test_vision_stops_at_cliffs`, `_test_minimap_camera_frame`), `volcano_map_test`, `move_click_marker_test` |
 
 Older CP-01 … CP-07 rows without a date above were already present before this tracking file existed; the 2026-11-19 audit only recorded their status, not their original land date.
 
@@ -415,7 +428,7 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 
 | Item | Status | Evidence |
 | --- | --- | --- |
-| Sandbox **XP +50** (Hunter only) | Done | `game/sandbox/sandbox_panel.gd` `_sandbox_add_xp`; readout shows `Lv / XP / need` |
+| Sandbox **XP +50** (Hunter only) | Replaced (WP-32) | Test panel sets the Hunter level directly (− / + / Lv 1 / Max, `Unit.debug_set_level`); readout shows `Lv / XP / need` and the skill ranks |
 | Spec updates | Done | `docs/selection_panel.README.md`, `docs/stats.README.md` §1.3.1, `docs/project_architecture.README.md` (`src/progression/`), WP-14 Done checklist in `working_packages.README.md` |
 | Offline Python checks | Done | `tools/test/test_wp14_xp.py` (curve helper, unit grant sites, ring CCW, badge bind, sandbox button, docs) |
 | Match / editor verification | Not done | Needs Godot playtest |
@@ -451,7 +464,7 @@ The balance rows above (1,000,000 Crystals, `2^(level-1)`) and the "out of scope
 | Seek SkillDef (SELF, cooldown 30, duration 10) | Done | `src/skills/skill_def.gd`, `balance/skills/seek.tres`, `src/skills/seek_skill.gd` |
 | Host cast + target push; local SeekPresentation | Done | `Unit.request_seek` / `_server_cast_seek` / `_rpc_seek_*`; `src/skills/seek_presentation.gd` |
 | Minimap direction arrows during Seek | Done | `ui/hud/minimap/minimap_dots.gd` `_draw_seek_arrows` |
-| Seek UI button + `Q` hotkey | Done | `ui/hud/hunter_seek_panel.*`; wired in `game/match/hud.tscn` |
+| Seek UI button + `Q` hotkey | Done | Since WP-32 slot Q of `ui/hud/hunter_skill_bar.*`; wired in `game/match/hud.tscn` |
 | Build hotkeys W / T / C; Destroy `D` | Done | `ui/hud/building_panel/building_panel.gd` |
 | Context-sensitive `C` (mine vs camera) | Done | `match_camera.gd` `_runner_build_mode_active` |
 | Double-click select all own buildings of kind | Done | `SelectionManager.selected_group` / `_own_buildings_of_kind` |
@@ -681,6 +694,201 @@ Tried on 2026-11-29 and reverted on request the same day. With Walls side by sid
 
 ---
 
+## CP-45, CP-50 … CP-53 — Progression rework 2026-11-30 … 12-02
+
+**Requirements:** `docs/progression_rework.README.md` (Lastenheft §3–§9). **Verification:** every item was run in Godot 4.7.2 headless through `integration_test.cmd` (import, Python checks, all automated test scenes, multiplayer smoke test host + 3 bots, Web export + serve check); last full run on `e2c662c`: **49 passed, 0 failed, 4 skipped** (interactive sandboxes). UI pieces were checked by rendering temporary scenes to PNG (deleted afterwards). **Not done:** a real playtest, browser validation (Node missing on the dev machine), a multiplayer match with human clients. Work was split over parallel agents in git worktrees and merged; resume / merge recipe in `tasks/session_handoff.README.md`.
+
+### CP-50 — Hunter rework: skills per level + item shop (WP-32)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Max level 18; XP curve 200 × 1.2^(L−1); XP 0.15 / damage on structures, 1.0 on Runners; XP stops at the cap | Done | `balance/progression/xp_curve.tres`, `src/progression/xp_progress.gd` |
+| Fixed growth per level (+22 HP, +1.8 melee damage, +0.25 regen), Hunter base HP 160 | Done | `balance/units/hunter.tres`, `RoleConfig.*_per_level`, `Unit._apply_level_growth` |
+| One skill point per level; basic skills ≤ ceil(level / 2) ranks, ultimate at Lv 6 / 11 / 16; host-validated | Done | `src/skills/hunter_skills.gd`, `Unit._server_rank_up_skill` |
+| Skill pool of six, loadout = 3 basics (Q/W/E, pool order) + 1 ultimate (R); every loadout costs exactly 18 points | Done | `HunterSkills` (`BASIC_POOL`, `ULTIMATE_POOL`, `is_valid_loadout`), `balance/skills/*.tres` |
+| Skills: Seek (ranked), Sprint, Breaker, Plunder (×2–3 Crystals from damage), Frenzy (attack speed + lifesteal), Phase (invulnerable, no attacks, see-through) | Done | `Unit._server_cast_skill`, `HealthComponent.invulnerable`, `Unit.crystal_multiplier` |
+| Loadout picker during the Runner preparation (cards, slot colours, keys), roster entry `skills`, fixed once the Hunter phase starts; sandbox re-pick | Done | `ui/hud/hunter_loadout_panel.*`, `GameManager.request_hunter_loadout` / `hunter_loadout` |
+| Level-up popup: 4 compact skill cards (StatUpgradeCard look), keys 1–4 (not Ctrl / Alt) | Done | `ui/hud/hunter_upgrade_panel.*`, `Unit._handle_skill_hotkey` |
+| Skill bar Q/W/E/R in the selection panel: key badge, rank pips, cooldown sweep, effect timer, click = cast | Done | `ui/hud/hunter_skill_bar.*`, `ui/hud/widgets/skill_slot_button.gd` |
+| Regeneration in its own third stat column (units only) | Done | `ui/hud/selection_panel/selection_panel.*` |
+| Item Shop: 6 items × 3 levels (Siege Hammer, Blade, Armor, Bloodthirst, Boots, Vitality), sell = last level's price, `STRUCTURE_DAMAGE` stat | Done | `balance/shop/items/*.tres`, `src/shop/shop_catalog.gd`, `StatBlock.Stat.STRUCTURE_DAMAGE`, `ui/hud/item_shop_panel/*` |
+| Hunter Crystals: 0.05 / damage; farm rate `+X/s` (last 5 s) in the resource bar, no world numbers | Done | `Unit.farm_rate` (replicated), `ui/hud/resource_bar/*` |
+| Sandbox Test panel: Hunter level − / + / Lv 1 / Max, Choose skills, Reset skills, No skill cooldowns, Instant build | Done | `game/sandbox/sandbox_panel.gd`, `Unit.debug_set_level`, `GameManager.debug_*` |
+| Random level-up cards, rarity and Luck removed | Done | `git rm` of `hunter_upgrade_progression.gd`, `level_up_*`, `hunter_level_up.tres` |
+| Tests | Done | `hunter_skills_test`, `hunter_skill_bar_test`, `item_shop_test`, `stat_upgrade_card_test`, `balance_data_test`, Python `test_cp23`, `test_wp14`, `test_wp22`, `test_wp23` |
+
+### CP-52 — Hunter bot uses skills, skill points and the shop (WP-34)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Point order: ultimate when it opens, then Breaker → Plunder → Sprint → Seek (skills not in the loadout skipped) | Done | `src/units/bot/hunter_bot_brain.gd` |
+| Casts by situation (Phase on low HP + recent damage, Seek without a Runner target, Breaker / Frenzy in range, Plunder on structures, Sprint on long chases) via the client request path | Done | `Unit._hunter_bot_tick` |
+| Shopping trips: cheapest affordable next level, only out of combat, abort on damage / after 25 s, retry after 45 s | Done | `HunterBotBrain` |
+| Smoke run requires the bot to raise a skill over the network (casting only reported) | Done | `scripts/test/smoke_test.ps1` |
+| Tests + docs | Done | `tests/bots/hunter_bot_brain_test`, `docs/project_architecture.README.md` §9.1 |
+
+**Open:** shopping only covered by the host-flow test (too few Crystals in a smoke run); straight-line walk to the shop can stick on Walls until WP-26.
+
+### CP-53 — Readable Hunter skills: world effects + status icons (WP-35)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Effects on every peer from replicated `skill_active` / `skill_loadout`: Sprint afterimages, Breaker blade glow, Frenzy aura, Plunder sparkles, Phase shimmer (+ existing alpha); Seek caster-only | Done | `src/skills/skill_effects.gd`, `HunterWeapon` glow |
+| Status-icon row above the Hunter for running effects (hidden with the unit by fog) | Done | `SkillEffects` |
+| Tests + docs | Done | `tests/skills/skill_effects_test`, `docs/ui_audio.README.md` §7 |
+
+**Open:** no cast sounds (SoundManager only has global one-shots); 18 px icons only checked at 2.5× zoom.
+
+### CP-51 — Runner curves, plain upgrades, structure bounty, item prices (WP-33, H-22, H-23)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Crystal Mine curve "M": 2, 3, 5, 8, 13, 20, 32, 50, 80, 128, 200 per 2 s tick; payback rises every level (60 s Lv 2 → 169 s Lv 11; Lv 3 costs 65 instead of 55 for that) | Done | `balance/buildings/crystal_mine.tres`, `tests/balance/balance_curve_test` (A-1) |
+| Wall cost ×1.6 / HP ×1.2; Tower cost ×1.6, +15 % damage per level; Heal Tower cost ×1.6, +15 % heal per level, one target | Done | `balance/buildings/*.tres`, `Building` |
+| Tower / Heal Tower picks removed; plain `[W]/[T]/[C]/[H] Upgrade` | Done | `ui/hud/building_panel/*`, `ConstructionManager.request_upgrade` |
+| Early Tower vs Hunter (A-3): a fresh Hunter dies under one Lv 1 Tower after 13.0 s, before he breaks Wall + Tower (19.2 s) | Done | `balance_curve_test` |
+| Structure bounty: `round(15 + 0.3 × invested)` on destruction (Lv 1 Wall 17, Lv 10 Wall 452, Lv 11 Mine ~4 140); owner demolish within 10 s still pays; repair / heal / shields never add bounty; gold `+N` pop for the Hunter only | Done | `GameManager.award_structure_bounty` / `structure_bounty_for` / `bounty_route`, `Building.invested_crystals` / `server_demolish`, `balance/rules/economy.tres`, `tests/construction/structure_bounty_test` |
+| Item prices 100 / 500 / 2500 per level | Done | `balance/shop/items/*.tres` |
+| WP-27 draft data in, unwired until CP-45 | Done | `src/research/*`, `balance/research/*` |
+
+**Open:** prices and bounty share still to calibrate in a playtest (WP-36 / WP-37); bounty for killing a Runner undecided.
+
+### CP-45 — Research Center + 12 research (WP-27)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Research Center: key `R`, 2 × 2, one per player, 3 levels (80 / 400 / 1500) → research tiers 1–3; placeholder art | Done | `balance/buildings/research_center.tres`, `src/buildings/research_center.tscn`, `ConstructionManager.is_capped` |
+| Research flow host-authoritative: start (tier, requirement, max level, one at a time, not while built, price), replicated countdown, finish → `GameManager.set_research_level`; cancel / destroy / demolish refunds 50 %; research survives the center | Done | `src/research/research_lab.gd`, `ConstructionManager.request_start_research` / `request_cancel_research`, `building.tscn` sync 8–10 |
+| Research panel (`E`): tabs Tower / Base / Character, StatUpgradeCards, locked reasons, progress strip, cancel | Done | `ui/hud/research_panel/*` |
+| Tower specialization `[1]–[4]`, free, once, never switched; host-validated | Done | `Building.tower_spec` / `can_specialize`, `ConstructionManager.request_specialize`, building panel |
+| Focus (damage ramp, reset on target switch), Frost (slow move + attack), Wound (cut regen + lifesteal chance incl. Frenzy), Warden (range); Frost / Wound replicated on the Hunter with a tint (blue / red / purple); F-9 | Done | `src/research/tower_specialization.gd`, `src/units/status/hunter_status.gd`, `unit.tscn` sync 10–13 |
+| Wall Shield (20 / 35 / 50 % max HP, F-9), Emergency Heal (burst below 35 %, 15 s cooldown), Shield Restore (pulses refill shields), Repair Efficiency (+25 / 50 / 75 %) | Done | `src/research/base_research_effects.gd`, `Building`, `ShieldComponent.restore` |
+| Toughness, First Aid (after 5 s), Light Feet (only without a Hunter within 600 px, A-5), Dodge Roll (`Space`, 150 px / 0.25 s, cooldown 20 / 16 / 12 s, walls stop it, HUD slot) | Done | `src/research/runner_research_effects.gd`, `src/skills/dodge_roll.gd`, `ui/hud/runner_dodge_slot.gd` |
+| Tests + docs | Done | `tests/research/{research_center,tower_research,base_research,runner_research}_test`, `tower_spec_test`, `balance_data_test` (12 research), `tools/test/test_wp27_research_ui.py`; `docs/research.README.md`, `controls.README.md`, `construction.README.md`, `stats.README.md` |
+
+**Open:** Research Center art is a placeholder; Frost / Wound have a tint but no status icons; clicking the Dodge slot while standing still does nothing (Space rolls toward the cursor); research values unverified in play.
+
+### CP-56 / CP-57 — Left HUD docks: Item Shop + Research (WP-40, WP-41)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Shared left dock: 16–376 px, y 136 … bottom −222 (clear of status line, match timer, minimap), no full-screen dim, root ignores the mouse; one dock at a time; x 288 while the sandbox chrome column is visible | Done | `ui/hud/widgets/hud_dock.gd`, both panel scenes |
+| Slim 340×48 row: icon, name + `Lv N`, headline + detail, price green / red; same setter API as `StatUpgradeCard` | Done | `ui/hud/widgets/upgrade_row.gd` |
+| Shop closes on world RMB **and the RMB still moves** (closed in `_input` before the unit's `_unhandled_input`), on world LMB, RMB on the dock, Esc, ×, walking out of `ItemShop.interaction_reach()` + 24 px | Done | `ui/hud/item_shop_panel/item_shop_panel.gd` |
+| Research dock follows the selection: exactly one own center selected → open; any other selection / empty click → closed; Esc, RMB on the dock, × | Done | `ui/hud/research_panel/research_panel.gd` (`SelectionManager.selection_changed`) |
+| Tests + docs | Done | `tests/hud/hud_dock_test` (real clicks via `Viewport.push_input`, incl. sandbox shift), `research_center_test`, `test_wp22_cards.py`, `test_cp24_shop_scale.py`; `controls.README.md`, `research.README.md` §3, `economy.README.md` §4, `ui_audio.README.md` §6, `construction.README.md` |
+
+**Open:** not playtested; the dock keeps its full height even with few rows; `HunterLoadoutPanel` is still modal.
+
+### CP-58 — Rebalance ×10 + flatter structure curves; Tower spec as a stat
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Crystal numbers ×10: start 200, shop 1000 / 5000 / 25000, research ×10, Research Center 800 / 4000 / 15000, bounty base 150, sandbox 1,000,000 | Done | `balance/rules/economy.tres`, `balance/shop/items/*`, `balance/research/*`, `balance/buildings/research_center.tres`, `GameManager.SANDBOX_CRYSTALS` |
+| Hunter income 1.0 per damage (×10 and ×2 on top) | Done | `balance/rules/economy.tres` |
+| Crystal Mine 20 … 540 per 2 s (270 / s at Lv 11), cost 160 … 26,000, payback 70 → 400 s; maxed after 12.9 min all-in / 18.4 min with 30 % elsewhere | Done | `balance/buildings/crystal_mine.tres`, `balance_curve_test` A-1 / E-1 |
+| Wall / Tower / Heal Tower: cost ×1.35, max Lv 12, Wall HP ×1.25, Tower damage ×1.2, Heal ×1.2; Lv 12 in total 8,130 / 24,435 / 30,535 = 30 / 91 / 113 s of a max Mine | Done | `balance/buildings/*.tres`, `balance_curve_test` E-2 |
+| Tower specialization as a stat with its value (`Focus +50 % max damage`, `Frost -20 % speed`, …) + tooltip (level, value, duration, next level) in the selection and building panel | Done | `src/research/tower_spec_text.gd`, `selection_panel.gd`, `building_panel.gd`, `research_center_test` |
+| Tests + docs | Done | updated literals in `building_economy_test`, `structure_bounty_test`, `heal_tower_test`, `tower_projectile_test`, `item_shop_test`, `stat_calculation_test`, `balance_data_test`, `hunter_skills_test`, `test_cp23`, `test_wp23`, `test_wp24`; `economy.README.md` §2–§4, `progression_rework.README.md` §3 / §4 / §5, `construction.README.md`, `controls.README.md` |
+
+**Open:** not playtested; Hunter item prices vs the new income (≈ 28 Crystals/s while farming at Lv 1) to calibrate in WP-36 / WP-37.
+
+### CP-54 — Volcano map as the default arena (WP-38)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Map scene in `game/maps/volcano_map/` with art + script, instanced at (−3072, −2048); `Unit.MAP_BOUNDS = PlateauMap.WORLD_BOUNDS` (6144×4096) | Done | `volcano_map.{tscn,gd}`, `src/maps/plateau_map.gd`, `game/match/match.tscn` |
+| Every obstacle body on layer `obstacle` (units and placement respect it) | Done | `volcano_map_test` |
+| Generated cliff bands (80 px out, 120 px under the south rim), ramp rails, gate posts, gate lines (row of 5 on ramps 1 / 2, staircases of 7 / 3 on the diagonal ramps 3 / 4) | Done | `tools/volcano_map_terrain.py` (idempotent), `tools/volcano_map_overlay.py` |
+| Runner body radius 14, Hunter 28 (own `CircleShape2D` per unit, sprite / weapon / head chrome scaled), Hunter melee range 82 | Done | `RoleConfig.body_radius`, `Unit._apply_body_size`, `balance/units/*.tres`, `lobby_and_selection_test` |
+| Closed gate stops both bodies, one free cell lets only the Runner through, cliffs hold everywhere | Done | `volcano_map_test` flood fill (Runner / Hunter: open 81.9k / 77.7k samples, closed 63.1k / 60.0k, door 81.7k / 60.0k) |
+| Spawns from `Spawns/Player1…4` / `Spawns/Hunter`, shop on `ShopSpot` (map centre is lava), sandbox Runner on the spawn furthest from the Hunter | Done | `match.gd`, `volcano_map_test`, smoke test |
+| Minimap shows the map art (was tiling its texture) | Done | `ui/hud/minimap/minimap.tscn` |
+| Old `arena_plateau` + tile pipeline tools removed; docs | Done | `docs/volcano_map.README.md`, README, gameplay / architecture / vision / ui_audio / controls / building READMEs |
+
+**Open:** straight-line movement slides along cliff bands and the Hunter bot does not find ramps (WP-26 with terrain); no high-ground vision; not playtested.
+
+### CP-59 — Rescale + mouse wheel zoom (follow-up to CP-54)
+
+User feedback 2026-12-02: one Wall did not stop the Hunter on the ramp (by design the gates were 3–7 Walls). Decision: gates of 2–3 Walls, map smaller, figures bigger; wheel zoom down to a plateau with its surroundings.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Map 3840×2560 (art ×2.5, hand data scaled 0.625), `PlateauMap` / `match.tscn` / minimap / grid follow | Done | `src/maps/plateau_map.gd`, `volcano_map.tscn`, `test_cp24_shop_scale.py` |
+| Build cells 64 px; Runner r 22, Hunter r 40, Hunter melee 100 | Done | `construction_manager.gd`, `balance/units/*.tres`, `volcano_map_test` |
+| Rims generated from the plateau shapes; Ramp 4 re-traced over the art (was half the stairs) | Done | `tools/volcano_map_terrain.py` |
+| Gates of 2 Walls; the generator checks geometrically (4 px margin): open ramp passes the Hunter, full gate stops him, Runners get out through an end gap (ramp 4) or the door cell `gate_door` (ramps 1–3). Gate posts dropped (they made small open ramps too narrow for the Hunter) | Done | `tools/volcano_map_terrain.py`, `VolcanoMap.gate_door` |
+| Physics: open → both up; all gates → Hunter on no plateau; gates with door free → Runner on every plateau, Hunter on none; probed: no single missing gate cell let the Hunter up | Done | `tests/maps/volcano_map_test` (8 px flood fill) |
+| Mouse wheel zoom 0.5–1.5, 10 %/notch, eased, anchored at the cursor, only unhandled wheel (UI lists keep scrolling); externally set zoom sticks | Done | `game/camera/match_camera.gd`, `tests/camera/camera_zoom_test` |
+| Docs | Done | `volcano_map.README.md` §2–§7, `building.README.md`, `controls.README.md` |
+
+**Open:** the door cell is not marked in the game yet (players have to know it); straight-line movement / bot ramps (WP-26); not playtested.
+
+### CP-60 — Build raster + footprint plates (commit `bad7d9b`)
+
+User feedback 2026-12-02: while placing it was unclear which cells are free, and two neighbouring Towers showed a gap that looked walkable but was solid.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Build raster while a structure is armed: 64 px cells in a round 13×13 block around the cursor, fading towards the edge | Done | `src/construction/build_grid_overlay.gd` (`BuildGridOverlay`, z 9, just below the ghost) |
+| Green = a 1×1 footprint fits; darkened + red-hatched = blocked by terrain, lava, a structure or a unit (hatching because the map is red rock) | Done | `BuildGridOverlay._draw` / `_hatch` |
+| Colours come from the real placement rules, ignoring only the builder's own body | Done | `ConstructionManager.cell_buildable` → `PlacementValidator.can_place` |
+| Re-checked when the cursor enters another cell and every 0.25 s (units move) | Done | `BuildGridOverlay.REFRESH_SECONDS` |
+| Owned by the BuildingPanel next to the BuildGhost; hidden together with the ghost (disarm, mode change) | Done | `building_panel.gd` (`_grid_overlay`, `_hide_ghost`) |
+| Footprint plates: every structure with art stands on a dark plate with a 2 px outline, exactly the size of its collider; colliders stay on the grid | Done | `Building.FOOTPRINT_PLATE_COLOR` / `FOOTPRINT_EDGE_COLOR`, `_apply_footprint_edge` |
+| Tests + docs | Done | `tests/construction/build_grid_overlay_test`; `construction.README.md` §2.1 |
+
+**Open:** Tower art still covers only part of its 2×2 footprint (rework in WP-42); not playtested.
+
+### CP-55 — Hunter recovery: regen ×2 + shop sanctuary ×10 (WP-39)
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Hunter regen 6.0 HP/s, +0.5 per level (Lv 1: 0 → 160 HP in ~27 s instead of ~53 s) | Done | `balance/units/hunter.tres` |
+| Sanctuary: within 300 px of the Item Shop the final regen ×10 (Lv 1: 60 HP/s, full in ~3 s); Runners ×1 | Done | `RoleConfig.sanctuary_regen_multiplier`, `ItemShop.SANCTUARY_RADIUS` / `sanctuary_contains`, `Unit.sanctuary_regen_factor` |
+| Only out of combat: the existing 3 s delay after a hit applies first; no overheal | Done | `Unit._regen` |
+| No building in the sanctuary (host, ghost, build raster) | Done | `PlacementValidator.no_build_zones`, `ConstructionManager._ready` |
+| Faint cyan ground ring around the shop | Done | `ItemShop._draw` |
+| Tests + docs | Done | `item_shop_test` (`_test_sanctuary_regen`, `_test_sanctuary_blocks_building`), `stat_calculation_test`, `test_cp23_seek_build.py`; `stats.README.md`, `construction.README.md`, `volcano_map.README.md` §5, `progression_rework.README.md` H-4 |
+
+**Open:** no status icon on the Hunter while the bonus is active; the bot does not go to the shop to heal (by decision); not playtested.
+
+### CP-62 — Seek reveals a clicked area (WP-43)
+
+User feedback 2026-12-02: Seek showed every Runner's direction with arrows; it should reveal a chosen area instead.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| `Q` / skill slot arms Seek (no cooldown yet); dashed reveal-radius ring at the cursor | Done | `HunterSkills` slot → `Unit.request_skill` → `SeekPresentation.begin_aiming`; `src/skills/seek_overlay.gd` |
+| LMB on the world or minimap casts at that spot; RMB (still moves) / Esc / `Q` again cancel | Done | `SeekPresentation.cast_at`, `SelectionManager._handle_mouse_button` / `_handle_attack_move_key`, `MatchMinimap._gui_input` |
+| Host validation (rank, cooldown, phase, finite target), target clamped onto the map, no cast range | Done | `Unit._server_cast_seek(target)`, `_submit_seek(target)`, `SeekSkill.clamp_target` |
+| Reveal radius 250 / 275 / 300 / 325 / 350 px, duration 6–10 s, cooldown 40–24 s | Done | `balance/skills/seek.tres` (`value_per_rank`, `target = POINT`) |
+| Caster-only: the reveal goes only to the Hunter's peer and becomes a temporary vision source that ignores cliff levels | Done | `_deliver_seek_started` / `_rpc_seek_started`, `VisionSystem._collect_sources` |
+| Blue ring around the revealed area in the world (above the fog) and on the minimap | Done | `SeekOverlay`, `MinimapDots._draw_seek_reveal` |
+| Runner arrows, position pushes and their RPC removed | Done | `seek_skill.gd`, `unit.gd`, `minimap_dots.gd` |
+| Bot casts Seek at the plateaus in turn (no peeking at Runner positions) | Done | `Unit._bot_seek_target` |
+| Reticle icon and tooltip text | Done | `SkillIcons.seek_icon`, `HunterSkills.rank_summary` |
+| Tests + docs | Done | `tests/skills/seek_targeting_test` (real minimap input), `hunter_skills_test` (`_test_seek_reveals_a_clicked_area`), `vision_test` (`_test_seek_reveal_is_a_caster_only_source`), `repair_skill_test`, `test_cp23_seek_build.py`, `test_building_ui_polish.py`; `controls.README.md` §1.5, `minimap.README.md` §2.2.1, `progression_rework.README.md`, `vision.README.md` §3.1, `ui_audio.README.md`, `project_architecture.README.md` |
+
+**Open:** balance of the radius / duration (WP-36 / WP-37); the world-click path is checked by calling `SelectionManager` directly (it ignores input under the headless display server); not playtested.
+
+### CP-61 — Fog stops at cliffs, click markers above the fog, smaller minimap frame
+
+User feedback 2026-12-02.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Vision does not cross cliffs: a source reveals only its own level (lowland or plateau *k*); ramp *k* belongs to the lowland and plateau *k*; no high-ground advantage | Done | `VisionKnowledge.cell_levels` + `reveal_circle(…, level_mask)`, `VisionSystem.level_mask_at` / `set_terrain_levels`, `VolcanoMap.plateau_polygons` / `ramp_polygons`; `vision.README.md` §3.1 |
+| Enemy units on another level stay hidden even inside the vision circle | Done | `VisionSystem.is_world_visible` (exact polygons) |
+| The cell a source stands in is always lit (sources on a plateau rim) | Done | `VisionKnowledge.reveal_circle` |
+| Move / attack / repair click markers (z 12) and the move chain (z 11) draw above the fog (z 10), so a click into the fog stays visible | Done | `src/fx/move_click_marker.gd`, `src/fx/move_chain_visual.gd`, `world_fog_overlay.gd` |
+| Minimap camera frame at 60 % of the real view, centred on the camera | Done | `MinimapDots.VIEW_RECT_SCALE` / `camera_view_rect`; `minimap.README.md` §2.2 |
+| Tests | Done | `vision_test` (`_test_vision_stops_at_cliffs`, `_test_minimap_camera_frame`), `volcano_map_test` (`_test_vision_levels`: ramp *i* touches plateau *i*), `move_click_marker_test` (z above the fog) |
+
+**Open:** levels come from cell centres (64 px), so the fog edge along a rim is cell-quantized; the minimap frame no longer matches the exact view size (deliberate); not playtested.
+
+---
+
 ## CP-06 — Sandbox, bots, tests
 
 | Item | Status | Evidence |
@@ -712,7 +920,7 @@ Tried on 2026-11-29 and reverted on request the same day. With Walls side by sid
 | `autoloads/` (+ `SettingsManager`, `SoundManager`) | Active |
 | `src/units`, `src/navigation`, `src/stats`, `src/progression`, `src/match`, `src/logging`, `src/combat`, `src/components/health`, `src/selection`, `src/construction`, `src/buildings`, `src/fx`, `src/hud` | Active implementation |
 | `game/match`, `game/maps`, `game/sandbox`, `game/camera` | Active |
-| `ui/lobby`, `ui/role_selection`, `ui/styles/`, `ui/widgets/` (+ `ui_kit`), `ui/hud/{health_bar,selection_panel,minimap,building_panel,resource_bar,hunter_seek_panel,item_shop_panel}` | Active (`portrait_xp_ring.gd` under selection_panel; Seek panel CP-23; Item Shop CP-24) |
+| `ui/lobby`, `ui/role_selection`, `ui/styles/`, `ui/widgets/` (+ `ui_kit`), `ui/hud/{health_bar,selection_panel,minimap,building_panel,resource_bar,hunter_skill_bar,item_shop_panel}` | Active (`portrait_xp_ring.gd` under selection_panel; skill bar CP-23 / WP-32; Item Shop CP-24) |
 | `src/skills/` (repair + seek), `src/shop/` | Active |
 | `default_bus_layout.tres` (Master → Music / SFX) | Wired in `project.godot` |
 | `tests/{bots,session,stats,navigation,combat,construction,skills,fx}`, `scripts/test/`, `tools/test/` | Active |

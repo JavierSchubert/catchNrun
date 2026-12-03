@@ -16,11 +16,11 @@ def test_hud_has_runtime_layout() -> None:
     hud = _read("game/match/hud.gd")
     assert "func _layout_chrome" in hud
     assert "SELECTION_SIZE" in hud
-    assert "SEEK_SIZE" in hud
+    assert "SKILL_BAR_SIZE" in hud
     assert "BUILDING_SIZE" in hud
     assert "UPGRADE_SIZE" in hud
     assert "notify_hud_layout" in hud
-    assert "_nest_seek_into_selection" in hud
+    assert "_nest_skill_bar_into_selection" in hud
     assert "SkillSlot" in hud
     ## Upgrade sits above the selection band.
     assert "SELECTION_SIZE.y + GAP" in hud
@@ -55,7 +55,7 @@ def test_layout_math_no_overlaps() -> None:
         if runner:
             right_bound -= build_w + gap
         middle = max(right_bound - left_bound, 0.0)
-        ## Seek lives inside the selection strip skill slot — no separate rect.
+        ## The Q / W / E / R skill bar lives inside the selection strip skill slot — no separate rect.
         sel_w = max(0.0, min(sel_max_w, middle))
         ## Centred on the screen, pushed inwards only if it would hit the minimap / building.
         cluster_left = min(max((width - sel_w) * 0.5, left_bound), max(right_bound - sel_w, left_bound))

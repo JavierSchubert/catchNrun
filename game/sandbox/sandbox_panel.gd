@@ -42,6 +42,8 @@ var _collapsibles: Array[Dictionary] = []
 ## Flat StatModifiers applied via the sandbox Stats panel (cleared with Reset stats).
 var _sandbox_stat_mods: Array[StatModifier] = []
 var _stats_readout: Label
+var _no_cooldowns_check: CheckBox
+var _instant_build_check: CheckBox
 
 
 func _ready() -> void:
@@ -218,8 +220,9 @@ func _build_tests_panel() -> void:
 	_register_collapsible(panel, toggle, hidden)
 
 
-## Bump crit / lifesteal / damage on the active sandbox character so floating combat numbers
-## are easy to verify without editing .tres files.
+## Test panel for the active sandbox character (WP-32): Hunter level and skills, the two test
+## switches (no skill cooldowns, instant build) and flat stat bumps, so skills, buildings and
+## floating combat numbers can be tried without editing .tres files.
 func _build_stats_panel() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "SandboxStats"
@@ -236,7 +239,7 @@ func _build_stats_panel() -> void:
 	header.add_theme_constant_override("separation", 8)
 	box.add_child(header)
 	var title := Label.new()
-	title.text = "Stats (active)"
+	title.text = "Test (active)"
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -249,6 +252,34 @@ func _build_stats_panel() -> void:
 	_stats_readout.text = "Select a unit in the match"
 	box.add_child(_stats_readout)
 
+	## Hunter level: − / + one level, or straight to Lv 1 / max. 0 XP into the new level.
+	var hunter_label := _section_label(box, "Hunter")
+	var level_row := HBoxContainer.new()
+	level_row.add_theme_constant_override("separation", 6)
+	box.add_child(level_row)
+	var level_buttons: Array[Control] = [
+		_add_text_button(level_row, "−", _sandbox_change_level.bind(-1)),
+		_add_text_button(level_row, "+", _sandbox_change_level.bind(1)),
+		_add_text_button(level_row, "Lv 1", _sandbox_set_level.bind(1)),
+		_add_text_button(level_row, "Max", _sandbox_set_level.bind(XpProgress.max_level())),
+	]
+	var skills_row := HBoxContainer.new()
+	skills_row.add_theme_constant_override("separation", 6)
+	box.add_child(skills_row)
+	var skill_buttons: Array[Control] = [
+		_add_text_button(skills_row, "Choose skills", _sandbox_open_loadout),
+		_add_text_button(skills_row, "Reset skills", _sandbox_reset_skills),
+	]
+	for button in level_buttons + skill_buttons:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var switches_label := _section_label(box, "Switches")
+	_no_cooldowns_check = _add_check(box, "No skill cooldowns", _on_no_cooldowns_toggled)
+	_no_cooldowns_check.tooltip_text = "Hunter skills are ready again right after a cast."
+	_instant_build_check = _add_check(box, "Instant build", _on_instant_build_toggled)
+	_instant_build_check.tooltip_text = "Construction and upgrades finish at once."
+
+	var stats_label := _section_label(box, "Stats")
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 6)
@@ -256,6 +287,13 @@ func _build_stats_panel() -> void:
 	box.add_child(grid)
 	var hidden: Array[Control] = [
 		_stats_readout,
+		hunter_label,
+		level_row,
+		skills_row,
+		switches_label,
+		_no_cooldowns_check,
+		_instant_build_check,
+		stats_label,
 		grid,
 		_add_text_button(grid, "Crit +25%", _sandbox_add_crit_chance),
 		_add_text_button(grid, "Crit dmg +50%", _sandbox_add_crit_damage),
@@ -263,10 +301,32 @@ func _build_stats_panel() -> void:
 		_add_text_button(grid, "LS amount +10", _sandbox_add_lifesteal_amount),
 		_add_text_button(grid, "Damage +15", _sandbox_add_damage),
 		_add_text_button(grid, "Regen +5/s", _sandbox_add_regen),
-		_add_text_button(grid, "XP +50", _sandbox_add_xp),
 		_add_text_button(grid, "Reset stats", _sandbox_clear_stat_mods),
 	]
+	hidden.append_array(level_buttons)
+	hidden.append_array(skill_buttons)
 	_register_collapsible(panel, toggle, hidden)
+
+
+func _section_label(parent: Node, text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35, 0.85))
+	parent.add_child(label)
+	return label
+
+
+func _add_check(parent: Node, text: String, callback: Callable) -> CheckBox:
+	var check := CheckBox.new()
+	check.text = text
+	check.focus_mode = Control.FOCUS_NONE
+	check.toggled.connect(func(on: bool) -> void:
+		SoundManager.play_ui()
+		callback.call(on)
+	)
+	parent.add_child(check)
+	return check
 
 
 func _build_status_panel(stack: Control) -> void:
@@ -489,21 +549,63 @@ func _sandbox_add_regen() -> void:
 	_sandbox_add_flat(StatBlock.Stat.HEALTH_REGENERATION, 5.0, "Regen +5/s")
 
 
-func _sandbox_add_xp() -> void:
+## The active sandbox character when it is the Hunter; else null with a status hint.
+func _active_hunter() -> Unit:
 	var unit := _active_sandbox_unit()
-	if unit == null:
-		_status.text = "No active sandbox unit for XP."
+	if unit == null or unit.role() != RoleConfig.Role.HUNTER:
+		_status.text = "Play the Hunter for this (Sandbox panel: Hunter)."
+		return null
+	return unit
+
+
+func _sandbox_change_level(step: int) -> void:
+	var hunter := _active_hunter()
+	if hunter != null:
+		_sandbox_set_level(hunter.level + step)
+
+
+func _sandbox_set_level(target_level: int) -> void:
+	var hunter := _active_hunter()
+	if hunter == null:
 		return
-	if unit.role() != RoleConfig.Role.HUNTER:
-		_status.text = "Only the Hunter earns XP (Runners stay Lv 1, full violet ring)."
-		return
-	unit.grant_xp(50.0)
-	_status.text = "Sandbox: +50 XP → Lv %d (%.0f / %.0f)" % [
-		unit.level,
-		unit.xp,
-		XpProgress.xp_to_next(unit.level),
+	hunter.debug_set_level(target_level)
+	_status.text = "Sandbox: Hunter Lv %d, %d skill point(s) to spend (keys 1–4)." % [
+		hunter.level, hunter.unspent_skill_points()
 	]
 	_refresh_stats_readout()
+
+
+func _sandbox_reset_skills() -> void:
+	var hunter := _active_hunter()
+	if hunter == null:
+		return
+	hunter.server_reset_skills()
+	_status.text = "Sandbox: skill ranks reset, %d point(s) to spend." % hunter.unspent_skill_points()
+	_refresh_stats_readout()
+
+
+func _sandbox_open_loadout() -> void:
+	if _active_hunter() == null:
+		return
+	var picker := get_tree().get_first_node_in_group(HunterLoadoutPanel.GROUP)
+	if picker == null or not picker.has_method("open_panel"):
+		_status.text = "The skill picker lives in the match HUD — enter the match first."
+		return
+	picker.call("open_panel")
+
+
+func _on_no_cooldowns_toggled(on: bool) -> void:
+	GameManager.debug_no_skill_cooldowns = on
+	if on:
+		for node in get_tree().get_nodes_in_group("units"):
+			if node is Unit and (node as Unit).role() == RoleConfig.Role.HUNTER:
+				(node as Unit).debug_clear_cooldowns()
+	_status.text = "Sandbox: skill cooldowns %s." % ("off" if on else "on")
+
+
+func _on_instant_build_toggled(on: bool) -> void:
+	GameManager.debug_instant_build = on
+	_status.text = "Sandbox: instant build %s." % ("on" if on else "off")
 
 
 func _sandbox_clear_stat_mods() -> void:
@@ -535,7 +637,16 @@ func _refresh_stats_readout() -> void:
 		_stats_readout.text = "No active unit — enter the match and select Runner/Hunter"
 		return
 	var sheet := unit.stats
-	_stats_readout.text = "Lv %d | XP %.0f / %.0f\nDMG %.0f | Crit %.0f%% ×%.1f\nLS %.0f%% +%.0f | Regen %.1f" % [
+	var skills := ""
+	if unit.role() == RoleConfig.Role.HUNTER:
+		var parts: PackedStringArray = []
+		for slot in HunterSkills.SLOT_COUNT:
+			var skill := unit.skill_def(slot)
+			parts.append("%s %s %d" % [
+				HunterSkills.CAST_LABELS[slot], skill.display_name if skill else "?", unit.skill_rank(slot)
+			])
+		skills = "\n%s | %d pt" % [" · ".join(parts), unit.unspent_skill_points()]
+	_stats_readout.text = "Lv %d | XP %.0f / %.0f\nDMG %.0f | Crit %.0f%% ×%.1f\nLS %.0f%% +%.0f | Regen %.1f%s" % [
 		unit.level,
 		unit.xp,
 		XpProgress.xp_to_next(unit.level),
@@ -545,6 +656,7 @@ func _refresh_stats_readout() -> void:
 		sheet.final_value(StatBlock.Stat.LIFESTEAL_CHANCE) * 100.0,
 		sheet.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT),
 		sheet.final_value(StatBlock.Stat.HEALTH_REGENERATION),
+		skills,
 	]
 
 
@@ -804,6 +916,11 @@ func _refresh() -> void:
 	_state.text = "State: %s%s" % [GameManager.phase_label(), timer]
 	_peers.text = _peer_block()
 	_refresh_stats_readout()
+	## The switches live in GameManager (session-wide); mirror them without re-firing.
+	if _no_cooldowns_check != null:
+		_no_cooldowns_check.set_pressed_no_signal(GameManager.debug_no_skill_cooldowns)
+	if _instant_build_check != null:
+		_instant_build_check.set_pressed_no_signal(GameManager.debug_instant_build)
 
 
 func _should_show_web_panel(is_online: bool, is_dedicated_server: bool, is_host: bool) -> bool:

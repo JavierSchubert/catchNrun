@@ -1,7 +1,10 @@
 class_name HunterUpgradePanel
 extends Control
-## Presents the local Hunter's server-rolled level-up choices as three StatUpgradeCards.
-## Rarity is shown only by the card colour (balance/progression/hunter_level_up.tres), never as text.
+## Hunter level-up popup (WP-32): while the local Hunter has unspent skill points it shows one
+## compact StatUpgradeCard per skill Q / W / E / R — same panel, position and card look as the
+## former level-up rewards (CP-36). A card that cannot take a point right now is dimmed and
+## says why. Keys 1–4 (Unit._handle_skill_hotkey) or a click spend the point.
+## Card colours: HunterSkills.COLORS (the former rarity palette); no category text on the card.
 
 ## Preloaded so the panel does not depend on the global class cache for StatUpgradeCard.
 const StatUpgradeCardScript := preload("res://ui/hud/widgets/stat_upgrade_card.gd")
@@ -12,6 +15,7 @@ const StatUpgradeCardScript := preload("res://ui/hud/widgets/stat_upgrade_card.g
 	%ChoiceOne,
 	%ChoiceTwo,
 	%ChoiceThree,
+	%ChoiceFour,
 ]
 
 var _display_signature := ""
@@ -24,51 +28,45 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	var local_id := GameManager.local_peer_id()
-	if int(GameManager.players.get(local_id, {}).get("role", GameManager.ANY_ROLE)) \
-			!= RoleConfig.Role.HUNTER:
-		visible = false
-		_display_signature = ""
-		return
 	var hunter := _local_hunter()
-	visible = hunter != null and hunter.pending_upgrade_choice_level > 0
+	var points := hunter.unspent_skill_points() if hunter != null else 0
+	visible = hunter != null and points > 0
 	if not visible:
 		_display_signature = ""
 		return
-	var signature := "%d:%s:%s:%s" % [
-		hunter.pending_upgrade_choice_level,
-		hunter.pending_upgrade_choice_stats,
-		hunter.pending_upgrade_choice_rarities,
-		hunter.pending_upgrade_choice_values,
-	]
+	var signature := "%d:%d:%s:%s" % [hunter.level, points, hunter.skill_ranks, hunter.skill_loadout]
 	if signature == _display_signature:
 		return
 	_display_signature = signature
-	_title.text = "Hunter Upgrade — Level %d" % hunter.pending_upgrade_choice_level
-	_hint.text = "Luck %.0f%% — improves rarity odds" % (
-		hunter.stats.final_value(StatBlock.Stat.LUCK) * 100.0
-	)
-	var count := hunter.pending_upgrade_choice_stats.size()
-	var complete := count == HunterUpgradeProgression.choice_count() \
-			and hunter.pending_upgrade_choice_rarities.size() == count \
-			and hunter.pending_upgrade_choice_values.size() == count
+	_title.text = "Skill point — Level %d" % hunter.level
+	_hint.text = "%d to spend · keys 1–4" % points if points > 1 else "Keys 1–4 or click"
 	for index in _choice_buttons.size():
-		var card := _choice_buttons[index] as StatUpgradeCardScript
-		card.disabled = not complete
-		if not complete:
-			card.set_accent(StatUpgradeCardScript.DEFAULT_ACCENT)
-			card.set_placeholder("Rolling...")
-			continue
-		var stat_id := hunter.pending_upgrade_choice_stats[index]
-		var stat: StatBlock.Stat = stat_id as StatBlock.Stat
-		var rarity := hunter.pending_upgrade_choice_rarities[index]
-		var value := hunter.pending_upgrade_choice_values[index]
-		card.set_accent(
-			HunterUpgradeProgression.rarity_color(rarity),
-			rarity == HunterUpgradeProgression.Rarity.LEGENDARY
-		)
-		card.set_value_range(HunterUpgradeProgression.value_range(stat, rarity))
-		card.set_stat(stat_id, value, HunterUpgradeProgression.is_percent_stat(stat))
+		_bind_card(_choice_buttons[index] as StatUpgradeCardScript, hunter, index)
+
+
+## `index` is the slot (0..3 = Q / W / E / R); the skill in it comes from the Hunter's loadout.
+func _bind_card(card: StatUpgradeCardScript, hunter: Unit, index: int) -> void:
+	var skill_id := hunter.skill_id(index)
+	var skill := HunterSkills.def(skill_id)
+	if card == null or skill == null:
+		return
+	var rank := hunter.skill_rank(index)
+	var status := HunterSkills.rank_up_status(hunter.skill_ranks, hunter.level, index, hunter.skill_loadout)
+	card.disabled = status != HunterSkills.Status.OK
+	card.set_accent(HunterSkills.COLORS[index])
+	var detail := "[%d] Rank %d→%d" % [index + 1, rank, rank + 1]
+	if status != HunterSkills.Status.OK:
+		detail = HunterSkills.status_text(skill_id, rank, status)
+	card.set_entry(
+		SkillIcons.icon_for(skill.id),
+		"%s %s" % [HunterSkills.CAST_LABELS[index], skill.display_name],
+		HunterSkills.next_rank_headline(skill_id, rank) if rank < skill.max_rank else "Max",
+		detail,
+	)
+	card.set_custom_tooltip("%s\n%s" % [
+		skill.description,
+		HunterSkills.rank_summary(skill_id, mini(rank + 1, skill.max_rank)),
+	])
 
 
 func _local_hunter() -> Unit:
@@ -81,7 +79,6 @@ func _local_hunter() -> Unit:
 
 func _on_choice_pressed(index: int) -> void:
 	var hunter := _local_hunter()
-	if hunter == null or index >= hunter.pending_upgrade_choice_stats.size():
+	if hunter == null:
 		return
-	hunter.request_hunter_upgrade(index)
-
+	hunter.request_skill_rank_up(index)

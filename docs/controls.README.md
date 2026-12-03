@@ -72,7 +72,7 @@ Own-group green takes priority over the Hunter red when the local player is the 
 
 #### Double-click type select (own buildings)
 
-Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy / tower-pick actions apply to the whole group. Upgrade with **U** (or the kind's build key: **W** wall, **C** mine, **H** heal tower); Towers take **1–4** directly for the stat path. Press **D** to destroy (inline "Are you sure?" — **Y** / Enter confirms, **N** / Esc cancels). Single-click and drag-box selection remain single-entity.
+Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy actions apply to the whole group. Upgrade with the kind's build key (**W** wall, **T** tower, **C** mine, **H** heal tower; WP-33 — no stat picks). Press **D** to destroy (inline "Are you sure?" — **D** / Enter confirms, **N** / Esc cancels). Single-click and drag-box selection remain single-entity.
 
 #### Drag-box selection
 
@@ -271,23 +271,41 @@ This always targets the local controllable character, even when another entity i
 
 Left-click on the **minimap** also recenters the camera on the corresponding world position (see `minimap.README.md` §2.3).
 
+**Mouse wheel zoom:** wheel up zooms in, wheel down out, 10 % per notch between 0.5× and 1.5×, eased and anchored at the cursor (the world point under the mouse stays under it). Wheel over UI (scroll lists, docks) scrolls the UI instead.
+
 Pressing `F` (physical key) centers on the local player's own unit and is **never** context-sensitive. **Holding** `F` follows the unit: every frame while `F` stays pressed the camera re-centers on it (hard lock), and edge scroll / middle-mouse drag are suspended. Releasing `F` leaves a free camera where it is. `F` does nothing when there is no local living unit (dead / observer), and is ignored while a `LineEdit` / `TextEdit` has focus (WP-20 C).
 
 Eliminations and other roster updates must **not** auto-recenter the camera. A free camera stays where the player left it until `F`, a minimap click, or match start.
 
-### 1.5. Hunter Seek (`Q`)
+### 1.5. Hunter skills (`Q` / `W` / `E` / `R`) and Hunter Seek
 
-While the local Hunter is selected and controllable, `Q` (or the Seek skill button in the selection-panel skill slot) casts **Seek**: for 10 seconds the **casting Hunter's** minimap shows direction arrows toward every other living player unit. Cooldown is 30 seconds. Host-authoritative; arrows are **caster-only** (Runners and other peers never see them), bypass fog for that window only, and do not leave unit ghosts.
+While the local Hunter is selected and controllable, `Q` / `W` / `E` / `R` (or a click on the slot in the selection-panel skill bar) cast the skill in that slot (WP-32, `docs/progression_rework.README.md` §3.2). The Hunter picks three basic skills (Seek, Sprint, Breaker, Plunder) for Q / W / E and one ultimate (Frenzy or Phase) for R in the skill picker during the Runner preparation; default Seek / Sprint / Breaker / Frenzy. A skill needs at least rank 1; ranks come from skill points, one per level. While the level-up popup is open, `1` / `2` / `3` / `4` spend a point on Q / W / E / R (or click the card). Not Ctrl + key (chain modifier) and not Alt + key (browser menu). Every cast and every point is checked by the host.
+
+The skill bar (2 × 2 slots) shows per skill: key, rank pips, a dark clockwise cooldown sweep with the seconds left, and the effect time with a coloured frame while the effect runs. An unlearned skill is grey and cannot be clicked.
+
+**Seek (`Q`, aimed, WP-43 2026-12-02):** reveals a small area of the map that the Hunter picks.
+- `Q` (or the skill slot) **arms** Seek: a dashed ring of the reveal radius follows the cursor. Nothing is cast yet and no cooldown starts.
+- **LMB on the world or on the minimap** casts it at that spot. There is no cast range: any spot on the map works (a click outside the map reveals its edge).
+- **RMB** (still moves the unit), **Esc** or `Q` again cancels.
+- The area (radius 250 / 275 / 300 / 325 / 350 px by rank) stays revealed for 6–10 s; cooldown 40–24 s. It **ignores cliffs**, so it can scout a plateau top from the lowland (`vision.README.md` §3.1).
+- Host-authoritative (`Unit._server_cast_seek`); the reveal is sent **to the caster only** and becomes a temporary vision source on that machine. Runners inside it show up in the world and on the minimap like in normal vision; they leave no ghosts. Runners and other peers never see it.
 
 ### 1.5.1. Item Shop (RMB)
 
-Right-clicking the central **Item Shop** while in interaction range opens the shop UI (Hunter and Runner). Leave / Esc / RMB closes it. Hunter upgrades are bought with LMB on affordable cards (cost green/red); inventory slots sell for a full Crystal refund.
+Right-clicking the central **Item Shop** while in interaction range opens the shop dock on the left screen edge (Hunter and Runner; WP-41, no dim, the world stays clickable). It belongs to the place and closes without a button:
+
+- **RMB in the world** closes it **and** runs the command (move / attack / repair), like walking away from the LoL shop (WP-40). The shop closes in `_input`, before the unit's `_unhandled_input` handles the same click.
+- **LMB in the world** (or on another HUD panel) closes it and then selects / clicks as usual.
+- **RMB on the dock**, `Esc` or the small `×` close it without a command.
+- **Walking out of reach** (`ItemShop.interaction_reach()` + 24 px) closes it by itself.
+
+LMB on the dock buys / sells: Hunter upgrades on affordable rows (price green / red); inventory rows sell the last level for its price. Opening the shop closes the research dock.
 
 ### 1.6. Runner build / manage hotkeys
 
 Every action in the BuildingPanel is a `HotkeyActionButton` captioned `[Hotkey] Name` (WP-21), so the key is always printed on the button.
 
-While the local Runner has their unit selected (`UNIT_BUILD`) — 2×2 build grid:
+While the local Runner has their unit selected (`UNIT_BUILD`) — build grid (2 columns):
 
 | Key | Button | Action |
 | --- | --- | --- |
@@ -295,23 +313,32 @@ While the local Runner has their unit selected (`UNIT_BUILD`) — 2×2 build gri
 | `T` | `[T] Tower` | Arm / toggle Tower placement |
 | `C` | `[C] Mine` | Arm / toggle Crystal Mine placement |
 | `H` | `[H] Heal Tower` | Arm / toggle Heal Tower placement (WP-24) |
+| `R` | `[R] Research` | Arm / toggle **Research Center** placement (WP-27; one per player, like the Crystal Mine) |
 
 While an owned structure is selected (`BUILDING_MANAGE`):
 
 | Key | Button | Action |
 | --- | --- | --- |
-| `W` | `[W] Upgrade` | Upgrade selected Wall(s) |
+| `W` | `[W] Upgrade` | Upgrade selected Wall(s) (+20 % HP) |
+| `T` | `[T] Upgrade` | Upgrade selected Tower(s) (+20 % damage per level, rebalance 2026-12-02) |
 | `C` | `[C] Upgrade` | Upgrade selected Crystal Mine(s) |
-| `1`–`4` | `[1] Damage` `[2] Speed` `[3] Crit` `[4] Range` | Upgrade selected Tower(s) with that stat path — works directly, no `T` first |
-| `1` / `2` | `[1] Amount` `[2] Frequency` | Upgrade selected Heal Tower(s) with that heal pick (+20 % heal per pulse / +20 % pulse rate) — works directly; no plain Upgrade button |
-| `T` / `H` | — | No-op while a Tower / Heal Tower is selected (their levels come from the picks) |
+| `H` | `[H] Upgrade` | Upgrade selected Heal Tower(s) (+20 % heal per level, rebalance 2026-12-02) |
+| `R` | `[R] Upgrade` | Upgrade the Research Center (each level opens the next research tier) |
+| `E` | `[E] Research` | Research Center selected: open its research dock (`docs/research.README.md`). Selecting the center opens it as well; selecting anything else, `Esc`, RMB on the dock or `×` close it |
+| `1` / `2` / `3` / `4` | `[1] Focus` … `[4] Warden` | Tower without a specialization selected: pick Focus / Frost / Wound / Warden (WP-27 U-5; free, once, never switched; each needs its research) |
+
+The upgrade key is the kind's build key; another kind's key does nothing. The Tower / Heal Tower stat picks (`1`–`4` / `1`–`2`) are gone since WP-33; on a Tower, `1`–`4` now pick the specialization (and do nothing until its research is done).
 | `D` | `[D] Destroy` | Swap the footer to the inline **"Are you sure?"** row with `[D] Yes` / `[N] No` (so `D`, `D` destroys) |
 | `D` / `Enter` (while the question shows) | `[D] Yes` | Confirm: destroy every selected structure. The `D` press that opened the question does not count; `Y` does nothing. |
 | `N` / `Esc` | `[N] No` | Cancel the confirmation |
 
 While "Are you sure?" is showing, every other key is swallowed (no other hotkey fires behind the question). A selection change or a HudMode change cancels it. The Runner `A`+LMB destroy (§1.3) stays instant — it is already a deliberate two-step input.
 
-Double-clicking an owned structure selects **all** of the player's buildings of that kind (StarCraft-style type select). Upgrade / Destroy / tower and heal picks then apply to the whole group.
+Double-clicking an owned structure selects **all** of the player's buildings of that kind (StarCraft-style type select). Upgrade / Destroy then apply to the whole group.
+
+### 1.6.0. Runner Dodge Roll (`Space`)
+
+Once the Runner's owner has researched **Dodge Roll** (WP-27, `docs/research.README.md`), `Space` (or a click on the Dodge slot in the selection panel's skill slot, where the Hunter has his skill bar) makes the selected Runner dash 150 px in 0.25 s: along his current movement, or toward the cursor while standing still. Cooldown 20 / 16 / 12 s by research level; no invulnerability; Walls and the map edge stop the roll. Host-validated (`Unit.request_dodge` → `_submit_dodge`). Without the research `Space` does nothing.
 
 ### 1.6.1. Camera hotkeys
 
@@ -468,7 +495,7 @@ This distinction should be reflected by Godot groups, components, or other entit
 
 ## 4. Movement and Target Acquisition
 
-Movement uses straight-line paths to reach world positions or attack targets.
+Movement uses straight-line paths to reach world positions or attack targets. On the Volcano map (WP-38) cliffs and lava are solid, so a straight click from the lowland onto a plateau slides along the cliff band; walk up the ramp instead. Terrain-aware detours are WP-26.
 
 ### 4.1. Pathfinding
 

@@ -12,7 +12,6 @@ func _ready() -> void:
 	_test_documented_damage_example()
 	_test_constraints()
 	_test_hud_display_format()
-	_test_hunter_upgrade_rolls()
 	_test_hunter_survivability_balance()
 	_test_hunter_reward_icons()
 	_test_shop_price_scaling()
@@ -99,84 +98,77 @@ func _test_hud_display_format() -> void:
 		_failures.append("negative final HUD format (got %s)" % negative)
 
 
-func _test_hunter_upgrade_rolls() -> void:
-	var weights_without_luck := HunterUpgradeProgression.rarity_weights(0.0)
-	var weights_with_luck := HunterUpgradeProgression.rarity_weights(1.0)
-	_near(weights_without_luck[3], 3.0, "base legendary roll weight")
-	_near(weights_with_luck[3], 10.0, "maximum luck improves legendary roll weight")
-	_near(HunterUpgradeProgression.rarity_for_roll(0.95, 0.0), HunterUpgradeProgression.Rarity.RARE, "0.95 roll is rare without Luck")
-	_near(HunterUpgradeProgression.rarity_for_roll(0.95, 1.0), HunterUpgradeProgression.Rarity.LEGENDARY, "0.95 roll is legendary with maximum Luck")
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7341
-	var choices := HunterUpgradeProgression.roll_choices(0.1, rng)
-	if choices.size() != HunterUpgradeProgression.choice_count():
-		_failures.append("Hunter receives three upgrade choices")
-		return
-	var seen_stats := {}
-	for choice in choices:
-		var stat_id: int = choice.stat
-		var rarity: int = choice.rarity
-		var stat: StatBlock.Stat = stat_id as StatBlock.Stat
-		if seen_stats.has(stat_id):
-			_failures.append("Hunter choices do not repeat a stat")
-		seen_stats[stat_id] = true
-		if rarity < HunterUpgradeProgression.Rarity.BASIC \
-				or rarity > HunterUpgradeProgression.Rarity.LEGENDARY:
-			_failures.append("Hunter choice has a known rarity")
-			continue
-		var value_range := HunterUpgradeProgression.value_range(stat, rarity)
-		if choice.value < value_range.x or choice.value > value_range.y:
-			_failures.append("Hunter rolled stat value respects its rarity range")
-	if HunterUpgradeProgression.rarity_color(HunterUpgradeProgression.Rarity.LEGENDARY) \
-			!= Color("#e7ad3d"):
-		_failures.append("Legendary Hunter choices use the gold rarity color")
-	if HunterUpgradeProgression.format_bonus(StatBlock.Stat.LUCK, 0.05) != "+5% Luck":
-		_failures.append("Hunter Luck reward displays as a percentage")
-
-
 func _test_hunter_survivability_balance() -> void:
 	_near(
 		HUNTER_CONFIG.base_stats.health_regeneration,
-		3.0,
-		"Hunter regenerates 3 HP per second"
+		6.0,
+		"Hunter regenerates 6 HP per second (doubled in WP-39)"
 	)
 	_near(
 		HUNTER_CONFIG.regen_delay_after_damage,
 		3.0,
 		"Hunter regeneration resumes 3 seconds after damage"
 	)
+	## WP-32 H-4 / R-5: 160 HP base, fixed growth per level instead of random cards.
+	_near(HUNTER_CONFIG.base_stats.max_health, 160.0, "Hunter starts with 160 HP")
+	_near(HUNTER_CONFIG.health_per_level, 22.0, "Hunter gains 22 HP per level")
+	_near(HUNTER_CONFIG.melee_damage_per_level, 1.8, "Hunter gains 1.8 damage per level")
+	_near(HUNTER_CONFIG.regen_per_level, 0.5, "Hunter gains 0.5 regeneration per level")
+	_near(HUNTER_CONFIG.sanctuary_regen_multiplier, 10.0, "Hunter regenerates 10x in the shop sanctuary")
+	_near(HUNTER_CONFIG.base_stats.luck, 0.0, "Luck is no longer granted (no random cards)")
 
 
+## Every Hunter skill in the pool has an icon for its card and skill slot.
 func _test_hunter_reward_icons() -> void:
-	for stat in HunterUpgradeProgression.option_stats():
-		if StatIcons.icon(stat) == null:
-			_failures.append("Hunter reward stat %s has a shared icon" % StatIcons.display_name(stat))
+	for index in HunterSkills.count():
+		var skill := HunterSkills.def(index)
+		if SkillIcons.icon_for(skill.id) == null:
+			_failures.append("Hunter skill %s has an icon" % skill.display_name)
 
 
-## WP-23: cost_for = round(cost * cost_growth^level); refund = price of the last level.
+## WP-32 H-15 / H-23: items have 3 levels at 1000 / 5000 / 25000 (x10 since 2026-12-02); refund = price of the last level.
+## The formula fallback (round(cost * cost_growth^level), WP-23) stays for items without a table.
 func _test_shop_price_scaling() -> void:
-	var entry := ShopCatalog.item_by_id("shop_defense")
-	_near(ShopCatalog.cost_growth_of(entry), 1.35, "shop items default to x1.35 cost growth")
-	_near(ShopCatalog.cost_for(entry, 0), 35.0, "level 0 shop price is the base cost")
-	_near(ShopCatalog.cost_for(entry, 1), 47.0, "level 1 shop price is round(35 * 1.35)")
-	_near(ShopCatalog.cost_for(entry, 2), 64.0, "level 2 shop price is round(35 * 1.35^2)")
-	var inventory := PackedStringArray(["shop_defense", "shop_melee", "shop_defense"])
-	if ShopCatalog.level_of(inventory, "shop_defense") != 2:
+	var entry := ShopCatalog.item_by_id("shop_armor")
+	_near(ShopCatalog.cost_for(entry, 0), 1000.0, "level 1 costs 1000")
+	_near(ShopCatalog.cost_for(entry, 1), 5000.0, "level 2 costs 5000")
+	_near(ShopCatalog.cost_for(entry, 2), 25000.0, "level 3 costs 25000")
+	_check_true(not ShopCatalog.is_max_level(entry, 2), "level 2 can still be raised")
+	_check_true(ShopCatalog.is_max_level(entry, 3), "level 3 is the top")
+	var legacy := {"id": "legacy", "cost": 35.0, "cost_growth": 1.35}
+	_near(ShopCatalog.cost_for(legacy, 2), 64.0, "an item without a table keeps round(35 * 1.35^2)")
+	_check_true(not ShopCatalog.is_max_level(legacy, 99), "an item without max_level has no top")
+	var inventory := PackedStringArray(["shop_armor", "shop_blade", "shop_armor"])
+	if ShopCatalog.level_of(inventory, "shop_armor") != 2:
 		_failures.append("level_of counts owned copies of an item")
-	if ShopCatalog.level_of(inventory, "shop_crit") != 0:
+	if ShopCatalog.level_of(inventory, "shop_boots") != 0:
 		_failures.append("level_of is 0 for an item not owned")
-	var paid := ShopCatalog.cost_for(entry, ShopCatalog.level_of(inventory, "shop_defense"))
-	inventory.append("shop_defense")
+	var paid := ShopCatalog.cost_for(entry, ShopCatalog.level_of(inventory, "shop_armor"))
+	inventory.append("shop_armor")
 	_near(
-		ShopCatalog.refund_for(entry, ShopCatalog.level_of(inventory, "shop_defense")),
+		ShopCatalog.refund_for(entry, ShopCatalog.level_of(inventory, "shop_armor")),
 		paid,
 		"selling refunds exactly the price paid for the last level"
 	)
 	_near(ShopCatalog.refund_for(entry, 0), 0.0, "nothing to refund at level 0")
+	## Two-stat items give one modifier per bonus.
+	var blood := ShopCatalog.make_modifiers(ShopCatalog.item_by_id("shop_bloodthirst"))
+	_check_true(blood.size() == 2, "Bloodthirst adds two modifiers per level")
+	if blood.size() == 2:
+		_check_true(blood[0].stat == StatBlock.Stat.LIFESTEAL_CHANCE and is_equal_approx(blood[0].value, 0.1),
+			"Bloodthirst: +10% lifesteal chance")
+		_check_true(blood[1].stat == StatBlock.Stat.LIFESTEAL_AMOUNT and is_equal_approx(blood[1].value, 3.0),
+			"Bloodthirst: +3 lifesteal amount")
+	_check_text(ShopCatalog.format_total(ShopCatalog.item_by_id("shop_siege_hammer"), 2),
+		"+40% Damage vs Structures", "two Siege Hammer levels read +40%")
 
 
-## WP-22: one formatter shared by level-up rewards and shop items.
+func _check_true(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)
+
+
+## WP-22: one formatter shared by every card (shop items and, formerly, level-up rewards).
 func _test_shared_bonus_format() -> void:
 	_check_text(StatIcons.format_bonus(StatBlock.Stat.DEFENSE, 12.0, false), "+12 Defense", "flat bonus")
 	_check_text(StatIcons.format_bonus(StatBlock.Stat.MELEE_DAMAGE, 0.08, true), "+8% Damage", "percent bonus")
@@ -185,9 +177,9 @@ func _test_shared_bonus_format() -> void:
 		StatIcons.format_range(StatBlock.Stat.DEFENSE, Vector2(2.0, 5.0), false), "(2 – 5)", "flat range"
 	)
 	_check_text(
-		ShopCatalog.format_bonus(ShopCatalog.item_by_id("shop_melee")),
-		HunterUpgradeProgression.format_bonus(StatBlock.Stat.MELEE_DAMAGE, 0.08),
-		"shop and level-up format the same bonus identically"
+		ShopCatalog.format_bonus(ShopCatalog.item_by_id("shop_blade")),
+		StatIcons.format_bonus(StatBlock.Stat.MELEE_DAMAGE, 0.1, true),
+		"shop items use the shared bonus format"
 	)
 
 

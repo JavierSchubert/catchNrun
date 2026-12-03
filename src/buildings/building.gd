@@ -31,31 +31,39 @@ var max_health := 0.0
 var progress_ratio := 0.0
 ## Shadow of health.current for replication (mirrors Unit.sync_health).
 var sync_current_health := 0.0
-## Wall shield. 0.0 below def.shield_unlock_level and for every non-wall structure.
+## Wall shield. 0.0 until the owner researches "wall_shield" (WP-27, Lastenheft R-2 / §5) and
+## for every non-wall structure.
 var max_shield := 0.0
 ## Shadow of shield.current for replication.
 var sync_current_shield := 0.0
-## Tower combat stats. Seeded from def.tower_base_stats and re-derived from tower_picks.
-## Structure HP never comes from here — def.hp_for_level() stays the sole HP authority.
+## Tower combat stats. Seeded from def.tower_base_stats; the level multiplies the ranged damage
+## (def.tower_damage_multiplier, +15 % per level, WP-33 R-3). Structure HP never comes from
+## here — def.hp_for_level() stays the sole HP authority.
 var stats := StatSheet.new()
-## One counter per BuildingDef.TowerPath, replicated so clients show the same tower.
-var tower_picks := PackedInt32Array([0, 0, 0, 0])
-## Heal Tower: one counter per BuildingDef.HealPath, replicated like tower_picks. The heal
-## amount / interval are derived from these (BuildingDef.heal_*_for_picks), never the level.
-var heal_picks := PackedInt32Array([0, 0])
 ## Heal Tower: node name of the Wall the owner right-clicked as heal focus ("" = none).
 ## Host-set (ConstructionManager.request_heal_focus), replicated so every peer draws it.
 var heal_focus_name := ""
+## Tower only (WP-27 U-5): the specialization (BuildingDef.TowerSpec) chosen once, free, after
+## the owner researched it; -1 = none yet. Host-set via ConstructionManager.request_specialize,
+## replicated. What a spec does in combat reads it (tower research effects).
+var tower_spec := -1
+## Research Center only (WP-27): the running research (id "" = none), its seconds left and
+## total. Host-set by the ResearchLab, replicated so every peer shows the progress.
+var research_id := ""
+var research_left := 0.0
+var research_total := 0.0
 
+var _research_lab: ResearchLab = null
 var _build_seconds := 0.0
 var _build_elapsed := 0.0
 var _mine_timer := 0.0
 var _target_level := 1
-## Copy of tower_picks the sheet was last built from, so clients rebuild only on change.
-var _applied_picks := PackedInt32Array()
-## Host-only. TowerPath (Tower) or HealPath (Heal Tower) paid for with the running upgrade;
-## -1 when none is pending.
-var _pending_pick := -1
+## Level the tower stat sheet was last built for, so clients rebuild only on change.
+var _applied_stats_level := -1
+## Host-only, bounty (WP-32 H-22): the Hunter who last hit this structure (-1 = none) and the
+## seconds since that hit. Read when the structure is destroyed or demolished by its owner.
+var _last_hunter_peer := -1
+var _since_hunter_hit := INF
 var _selection_circle: SelectionCircle
 var _selection_hovered := false
 var _selection_selected := false
@@ -64,6 +72,12 @@ var _heal_range_ring: RangeRing = null
 var _attack_flash_remaining := 0.0
 ## Heal Tower, host-only: seconds accumulated towards the next heal pulse.
 var _heal_pulse_timer := 0.0
+## Tower only (WP-27): Focus ramp state; and the (spec, research level) the stats were last
+## built for, so a new spec / research level rebuilds them at once (F-9).
+var _spec_state := TowerSpecialization.new()
+var _applied_spec_key := -1
+## Heal Tower, host-only: seconds until Emergency Heal (WP-27 research) may trigger again.
+var _emergency_cooldown_left := 0.0
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var visual: Polygon2D = $Visual
@@ -104,7 +118,11 @@ func _ready() -> void:
 	health.health_changed.connect(_on_health_changed)
 	health.died.connect(_on_died)
 	shield.shield_changed.connect(_on_shield_changed)
+	## WP-27 F-9: Wall Shield research applies to Walls that already stand.
+	GameManager.research_changed.connect(_on_research_changed)
 	_setup_tower_stats()
+	if is_research_center():
+		_research_lab = ResearchLab.new(self)
 	_begin_construction(1)
 
 
@@ -277,117 +295,65 @@ func begin_upgrade() -> void:
 	_begin_construction(level + 1)
 
 
-## True for the four BuildingDef.TowerPath values. ConstructionManager rejects anything else
-## on a Tower upgrade before spending a single Crystal.
-static func is_valid_tower_pick(path: int) -> bool:
-	return path >= 0 and path < BuildingDef.TowerPath.size()
+## Tower specialization rules (WP-27 U-5): own finished Tower without a spec, the matching
+## research at level 1+. Pure check used by the host and the building panel alike.
+static func can_specialize(tower: Building, spec: int, research_levels: Dictionary) -> bool:
+	if tower == null or not tower.is_tower() or tower.tower_spec >= 0:
+		return false
+	if tower.state == State.UNDER_CONSTRUCTION:
+		return false
+	var research_id := ResearchCatalog.research_for_spec(spec)
+	return not research_id.is_empty() and int(research_levels.get(research_id, 0)) >= 1
 
 
 func is_tower() -> bool:
 	return def != null and def.kind == BuildingDef.Kind.TOWER
 
 
-## Number of times `path` has been taken on this tower.
-func tower_pick_count(path: int) -> int:
-	if path < 0 or path >= tower_picks.size():
-		return 0
-	return tower_picks[path]
-
-
-## Host-only. Stores the pick paid for with the upgrade that is about to start; it is
-## applied in _complete_construction(), together with the level and the HP gain, so a tower
-## never holds more picks than levels and the bonus waits for the build time like HP does.
-## ConstructionManager calls this only after try_spend_crystals() has succeeded.
-func queue_tower_pick(path: int) -> void:
-	if not is_tower() or not is_valid_tower_pick(path):
-		return
-	_pending_pick = path
-
-
-## The pick waiting for the running upgrade to finish, or -1.
-func pending_tower_pick() -> int:
-	return _pending_pick if is_tower() else -1
-
-
-## Test / tooling only. Records one pick immediately, bypassing the upgrade queue, so it can
-## give a tower more picks than levels. Gameplay goes through queue_tower_pick().
-func apply_tower_pick(path: int) -> void:
-	if not is_tower() or not is_valid_tower_pick(path) or path >= tower_picks.size():
-		return
-	tower_picks[path] += 1
-	_rebuild_tower_stats()
-
-
 func is_heal_tower() -> bool:
 	return def != null and def.kind == BuildingDef.Kind.HEAL_TOWER
 
 
-## True for the BuildingDef.HealPath values. ConstructionManager rejects anything else on a
-## Heal Tower upgrade before spending a single Crystal.
-static func is_valid_heal_pick(path: int) -> bool:
-	return path >= 0 and path < BuildingDef.HealPath.size()
+func is_research_center() -> bool:
+	return def != null and def.kind == BuildingDef.Kind.RESEARCH_CENTER
 
 
-## Number of times `path` has been taken on this Heal Tower.
-func heal_pick_count(path: int) -> int:
-	if path < 0 or path >= heal_picks.size():
-		return 0
-	return heal_picks[path]
+## Research Center only: its research (ResearchLab), else null.
+func research_lab() -> ResearchLab:
+	return _research_lab
 
 
-## Host-only. Heal Tower counterpart of queue_tower_pick(): applied on upgrade completion.
-func queue_heal_pick(path: int) -> void:
-	if not is_heal_tower() or not is_valid_heal_pick(path):
-		return
-	_pending_pick = path
-
-
-## The heal pick waiting for the running upgrade to finish, or -1.
-func pending_heal_pick() -> int:
-	return _pending_pick if is_heal_tower() else -1
-
-
-## Test / tooling only. Records one heal pick immediately, bypassing the upgrade queue.
-func apply_heal_pick(path: int) -> void:
-	if not is_heal_tower() or not is_valid_heal_pick(path) or path >= heal_picks.size():
-		return
-	heal_picks[path] += 1
-
-
-## True for the kinds whose every upgrade must carry a stat pick (Tower, Heal Tower).
-func upgrade_requires_pick() -> bool:
-	return is_tower() or is_heal_tower()
-
-
-## Whether `pick` is a valid stat pick for this building's kind (TowerPath / HealPath).
-func is_valid_upgrade_pick(pick: int) -> bool:
-	if is_tower():
-		return is_valid_tower_pick(pick)
-	if is_heal_tower():
-		return is_valid_heal_pick(pick)
-	return false
-
-
-## Host-only. Queues `pick` for the kind's pick table; no-op for kinds without picks.
-func queue_upgrade_pick(pick: int) -> void:
-	if is_tower():
-		queue_tower_pick(pick)
-	elif is_heal_tower():
-		queue_heal_pick(pick)
-
-
-## Heal Tower HP per pulse with the current AMOUNT picks. 0.0 for every other kind.
+## Heal Tower HP per pulse at the current level (+15 % per level, WP-33 R-4). 0.0 otherwise.
 func current_heal_amount() -> float:
 	if not is_heal_tower():
 		return 0.0
-	return def.heal_amount_for_picks(heal_pick_count(BuildingDef.HealPath.AMOUNT))
+	return def.heal_amount_for_level(level)
 
 
-## Heal Tower seconds between pulses with the current FREQUENCY picks. 0.0 for other kinds.
+## Heal Tower seconds between pulses (fixed since WP-33). 0.0 for other kinds.
 func current_heal_interval() -> float:
 	if not is_heal_tower():
 		return 0.0
-	return def.heal_interval_for_picks(heal_pick_count(BuildingDef.HealPath.FREQUENCY))
+	return def.heal_interval
+
+
+## Crystals the owner has put into this structure: every level it has, plus the running
+## upgrade (already paid). The Hunter's bounty is a share of this (WP-32 H-22).
+func invested_crystals() -> float:
+	if def == null:
+		return 0.0
+	var top := _target_level if state == State.UPGRADING else level
+	var total := 0.0
+	for lvl in range(1, maxi(top, 1) + 1):
+		total += def.cost_for_level(lvl)
+	return total
+
+
+## Host-only. The Hunter who hit this structure within `window` seconds, else -1.
+func recent_hunter_attacker(window: float) -> int:
+	if _last_hunter_peer < 0 or _since_hunter_hit > window:
+		return -1
+	return _last_hunter_peer
 
 
 func is_damaged() -> bool:
@@ -397,10 +363,14 @@ func is_damaged() -> bool:
 
 ## Host-only. The single entry point for damage against a structure: the wall shield soaks
 ## first, health takes the rest. Returns the total actually applied (shield + health), which
-## is what the attacker's Crystal income is paid on.
-func apply_damage(amount: float) -> float:
+## is what the attacker's Crystal income is paid on. `hunter_peer` (>= 0) is the Hunter who
+## dealt it: remembered for the bounty, so a hit that destroys the structure pays him.
+func apply_damage(amount: float, hunter_peer := -1) -> float:
 	if not is_attackable() or amount <= 0.0:
 		return 0.0
+	if hunter_peer >= 0:
+		_last_hunter_peer = hunter_peer
+		_since_hunter_hit = 0.0
 	var absorbed := shield.absorb(amount)
 	sync_current_shield = shield.current
 	var applied := absorbed
@@ -427,6 +397,7 @@ func repair(amount: float) -> float:
 func server_tick(delta: float) -> void:
 	if not is_attackable():
 		return
+	_since_hunter_hit += delta
 	match state:
 		State.UNDER_CONSTRUCTION:
 			_tick_construction(delta)
@@ -446,6 +417,9 @@ func _begin_construction(target_level: int) -> void:
 	_target_level = target_level
 	state = State.UNDER_CONSTRUCTION if target_level <= 1 else State.UPGRADING
 	_build_seconds = def.build_seconds_for_level(target_level) if def != null else 1.0
+	## Sandbox "Instant build" switch: done on the next construction tick.
+	if GameManager.debug_instant_build:
+		_build_seconds = 0.0
 	_build_elapsed = 0.0
 	progress_ratio = 0.0
 	if target_level <= 1:
@@ -480,11 +454,6 @@ func _complete_construction() -> void:
 		max_shield = _shield_for_level(level)
 		shield.set_maximum(max_shield)
 		sync_current_shield = shield.current
-		if is_tower() and _pending_pick >= 0 and _pending_pick < tower_picks.size():
-			tower_picks[_pending_pick] += 1
-		elif is_heal_tower() and _pending_pick >= 0 and _pending_pick < heal_picks.size():
-			heal_picks[_pending_pick] += 1
-		_pending_pick = -1
 		_rebuild_tower_stats()
 	state = State.IDLE
 	progress_ratio = 0.0
@@ -500,6 +469,9 @@ func _tick_active(delta: float) -> void:
 			_tick_tower(delta)
 		BuildingDef.Kind.HEAL_TOWER:
 			_tick_heal(delta)
+		BuildingDef.Kind.RESEARCH_CENTER:
+			if _research_lab != null:
+				_research_lab.server_tick(delta)
 		_:
 			pass
 
@@ -517,10 +489,13 @@ func _tick_mine(delta: float) -> void:
 
 
 func _tick_tower(delta: float) -> void:
+	_refresh_spec_stats()
 	attack.tick(delta)
 	var target := attack.pick_target(global_position, _hunter_candidates())
 	if target == null or not attack.in_attack_range(global_position, target):
+		_spec_state.track_target(tower_spec, null, delta)
 		return
+	_spec_state.track_target(tower_spec, target, delta)
 	if not attack.can_swing():
 		return
 	attack.mark_swung()
@@ -528,33 +503,52 @@ func _tick_tower(delta: float) -> void:
 
 
 ## Host-only (called from server_tick). Pulse model: every current_heal_interval() seconds,
-## heals every own, finished, damaged Wall whose center is within def.heal_radius by
-## current_heal_amount() through Building.repair() — HP only, the shield recharges on its
-## own. Ownership mirrors RepairSkill.can_repair (owner_peer_id match). Several Heal Towers on
-## one wall stack. One REGEN floating number per healed wall per pulse (>= 1 HP).
+## heals ONE own, finished, damaged structure within def.heal_radius (the focus first, else
+## the nearest; WP-33 R-4) by current_heal_amount() through Building.repair() — HP only, the
+## shield recharges on its own. Ownership mirrors RepairSkill.can_repair (owner_peer_id
+## match). Several Heal Towers on one structure stack. One REGEN floating number per pulse.
 func _tick_heal(delta: float) -> void:
 	var interval := current_heal_interval()
 	var amount := current_heal_amount()
 	if interval <= 0.0 or amount <= 0.0 or def.heal_radius <= 0.0:
 		return
+	_tick_emergency_heal(delta)
 	_heal_pulse_timer += delta
 	while _heal_pulse_timer >= interval:
 		_heal_pulse_timer -= interval
 		_heal_pulse(amount)
 
 
+## Host. Emergency Heal research (WP-27): a burst on an own structure below the threshold, then
+## a per-tower cooldown.
+func _tick_emergency_heal(delta: float) -> void:
+	_emergency_cooldown_left = maxf(_emergency_cooldown_left - delta, 0.0)
+	if _emergency_cooldown_left > 0.0:
+		return
+	var healed := BaseResearchEffects.try_emergency_heal(self)
+	if healed <= 0.0:
+		return
+	_emergency_cooldown_left = BaseResearchEffects.emergency_cooldown()
+	GameLog.info("CONSTRUCTION", "%s emergency heal %.0f HP" % [name, healed])
+
+
 func _heal_pulse(amount: float) -> void:
+	var shield_share := BaseResearchEffects.shield_restore_share(owner_peer_id)
 	for structure in heal_pulse_targets():
 		var healed := structure.repair(amount)
 		if healed >= 1.0:
 			_spawn_floating_number_on(structure, healed, FloatingNumber.Kind.REGEN)
+		## Shield Restore research (WP-27): the pulse also refills the shield.
+		if shield_share > 0.0 and structure.shield.has_shield():
+			structure.shield.restore(amount * shield_share)
+			structure.sync_current_shield = structure.shield.current
 
 
-## Structures healed per pulse at the current level (BuildingDef.heal_extra_target_levels).
+## Structures healed per pulse: always one since WP-33 (R-4); 0 for every other kind.
 func heal_target_count() -> int:
 	if def == null or def.kind != BuildingDef.Kind.HEAL_TOWER:
 		return 0
-	return def.heal_target_count_for_level(level)
+	return 1
 
 
 ## The structures the next pulse heals (heal_target_count() of them): the owner's heal focus
@@ -611,13 +605,17 @@ func heal_targets() -> Array[Building]:
 	var result: Array[Building] = []
 	if def == null or def.kind != BuildingDef.Kind.HEAL_TOWER or not is_inside_tree():
 		return result
+	## Shield Restore research: a structure whose shield is not full is worth a pulse too.
+	var restores_shield := BaseResearchEffects.shield_restore_share(owner_peer_id) > 0.0
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var structure := node as Building
 		if structure == null or structure == self or structure.def == null:
 			continue
 		if structure.owner_peer_id != owner_peer_id:
 			continue
-		if structure.state == State.UNDER_CONSTRUCTION or not structure.is_damaged():
+		if structure.state == State.UNDER_CONSTRUCTION:
+			continue
+		if not structure.is_damaged() and not (restores_shield and structure.shield.is_missing()):
 			continue
 		if structure.is_queued_for_deletion():
 			continue
@@ -645,7 +643,9 @@ func _perform_tower_attack(target: Unit) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var result := CombatDamage.resolve_ranged(stats, target.stats)
-	_spawn_projectile(target, _on_projectile_hit.bind(float(result.damage), bool(result.critical)))
+	## Focus (WP-27): the longer on the same Hunter, the harder the shot.
+	var damage := float(result.damage) * _spec_state.damage_multiplier(tower_spec, spec_level())
+	_spawn_projectile(target, _on_projectile_hit.bind(damage, bool(result.critical)))
 	_broadcast_projectile(target)
 
 
@@ -660,6 +660,9 @@ func _on_projectile_hit(hit_target: Node2D, damage: float, critical: bool) -> vo
 	var target_max := target.stats.final_value(StatBlock.Stat.MAX_HEALTH)
 	var applied: float = target.health.take_damage(damage, target_max)
 	target.sync_health = target.health.current
+	## Frost / Wound (WP-27): a landed shot (not one Phase swallowed) applies the status.
+	if applied > 0.0:
+		TowerSpecialization.on_hit(tower_spec, spec_level(), target)
 	GameLog.info(
 		"COMBAT",
 		"%s (tower) hit %s for %.1f%s" % [
@@ -752,71 +755,94 @@ func _apply_derived_stats() -> void:
 	attack.acquisition_range = reach
 
 
-## Rebuilds the whole modifier list from tower_picks. Percentage modifiers sum (they do not
-## compound), so three Damage picks are +90%, not 1.3^3. Crit must stay FLAT: the base crit
-## chance is 0 and final_value is (base + flat) * (1 + percent), so a percentage crit pick
-## would multiply zero and grant nothing.
+## Rebuilds the tower's modifiers from its level: ranged damage x def.tower_damage_multiplier
+## (1.15^(level-1), WP-33 R-3). The multiplier is applied as one PERCENT modifier, so the
+## level growth compounds (x1.15 per level) instead of summing. Only RANGED_DAMAGE, not
+## StatModifier.Scope.ALL_DAMAGE: a tower never swings melee and CombatDamage.resolve_ranged()
+## reads this one stat.
 func _rebuild_tower_stats() -> void:
 	if not is_tower():
 		return
 	stats.clear_modifiers()
-	## Only RANGED_DAMAGE, not StatModifier.Scope.ALL_DAMAGE: a tower never swings melee
-	## and CombatDamage.resolve_ranged() reads this one stat.
-	_add_pick_modifier(
-		StatModifier.Kind.PERCENT,
-		StatBlock.Stat.RANGED_DAMAGE,
-		def.tower_damage_per_pick * tower_pick_count(BuildingDef.TowerPath.RANGED_DAMAGE)
-	)
-	_add_pick_modifier(
-		StatModifier.Kind.PERCENT,
-		StatBlock.Stat.ATTACK_SPEED,
-		def.tower_attack_speed_per_pick * tower_pick_count(BuildingDef.TowerPath.ATTACK_SPEED)
-	)
-	_add_pick_modifier(
-		StatModifier.Kind.FLAT,
-		StatBlock.Stat.CRITICAL_CHANCE,
-		def.tower_crit_chance_per_pick * tower_pick_count(BuildingDef.TowerPath.CRIT)
-	)
-	_add_pick_modifier(
-		StatModifier.Kind.FLAT,
-		StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER,
-		def.tower_crit_damage_per_pick * tower_pick_count(BuildingDef.TowerPath.CRIT)
-	)
-	_add_pick_modifier(
-		StatModifier.Kind.PERCENT,
-		StatBlock.Stat.ATTACK_RANGE,
-		def.tower_range_per_pick * tower_pick_count(BuildingDef.TowerPath.ATTACK_RANGE)
-	)
-	_applied_picks = tower_picks.duplicate()
+	var bonus := def.tower_damage_multiplier(level) - 1.0
+	if not is_zero_approx(bonus):
+		var modifier := StatModifier.new()
+		modifier.kind = StatModifier.Kind.PERCENT
+		modifier.scope = StatModifier.Scope.ONE_STAT
+		modifier.stat = StatBlock.Stat.RANGED_DAMAGE
+		modifier.value = bonus
+		modifier.source = "tower_level"
+		stats.add_modifier(modifier)
+	## Warden (WP-27): more attack range, scaled by the owner's research level.
+	var reach_bonus := TowerSpecialization.range_bonus(tower_spec, spec_level())
+	if reach_bonus > 0.0:
+		var reach := StatModifier.new()
+		reach.kind = StatModifier.Kind.PERCENT
+		reach.scope = StatModifier.Scope.ONE_STAT
+		reach.stat = StatBlock.Stat.ATTACK_RANGE
+		reach.value = reach_bonus
+		reach.source = "tower_warden"
+		stats.add_modifier(reach)
+	_applied_stats_level = level
+	_applied_spec_key = _spec_key()
 	_apply_derived_stats()
 
 
-func _add_pick_modifier(kind: StatModifier.Kind, stat: StatBlock.Stat, value: float) -> void:
-	if is_zero_approx(value):
-		return
-	var modifier := StatModifier.new()
-	modifier.kind = kind
-	modifier.scope = StatModifier.Scope.ONE_STAT
-	modifier.stat = stat
-	modifier.value = value
-	stats.add_modifier(modifier)
+## Research level behind this Tower's specialization (0 = none / not researched), read from
+## the owner's replicated roster entry, so host and clients agree.
+func spec_level() -> int:
+	if not is_tower() or tower_spec < 0:
+		return 0
+	return TowerSpecialization.level_for(tower_spec, owner_peer_id)
 
 
-## Only walls carry a shield; the def defaults (shield_base 0.0) would also yield 0.0 for the
-## other kinds, but a tower or mine def must never grow one by accident.
+## F-9: a newly chosen spec or a research level-up applies to this Tower at once.
+func _refresh_spec_stats() -> void:
+	if is_tower() and _spec_key() != _applied_spec_key:
+		_rebuild_tower_stats()
+
+
+func _spec_key() -> int:
+	return (tower_spec + 1) * 100 + spec_level()
+
+
+## Walls get a shield only from the owner's "wall_shield" research (WP-27, Lastenheft R-2):
+## value x the Wall's max HP at `p_level` (BaseResearchEffects); 0 for every other kind.
 func _shield_for_level(p_level: int) -> float:
-	if def == null or def.kind != BuildingDef.Kind.WALL:
+	if def == null:
 		return 0.0
-	return def.shield_for_level(p_level)
+	return BaseResearchEffects.wall_shield_for(def, owner_peer_id, def.hp_for_level(maxi(p_level, 1)))
+
+
+## Host. F-9: a finished research applies at once to existing structures — here the owner's
+## Wall Shield (a larger maximum grants the difference immediately, ShieldComponent.set_maximum).
+func _on_research_changed(peer_id: int, research_id: String, _level: int) -> void:
+	if peer_id != owner_peer_id or research_id != BaseResearchEffects.WALL_SHIELD:
+		return
+	refresh_research_shield()
+
+
+## Host. Re-reads the shield maximum from the owner's research (F-9, tests).
+func refresh_research_shield() -> void:
+	if def == null or not _is_net_server():
+		return
+	var target := _shield_for_level(level)
+	if is_equal_approx(target, max_shield):
+		return
+	max_shield = target
+	shield.set_maximum(max_shield)
+	sync_current_shield = shield.current
 
 
 func _apply_synced_state() -> void:
 	max_health = def.hp_for_level(maxi(level, 1)) if def != null else max_health
 	health.set_from_sync(sync_current_health, max_health)
 	shield.set_from_sync(sync_current_shield, max_shield)
-	if is_tower() and tower_picks != _applied_picks:
-		## The replicated picks changed: remote players see the real tower stats.
+	if is_tower() and level != _applied_stats_level:
+		## The replicated level changed: remote players see the real tower damage.
 		_rebuild_tower_stats()
+	## The replicated spec / the owner's research level changed: same range on every peer.
+	_refresh_spec_stats()
 
 
 func _refresh_visuals() -> void:
@@ -848,7 +874,32 @@ func _on_died() -> void:
 	_notify_selection_cleared()
 	if _is_net_server():
 		GameLog.info("CONSTRUCTION", "%s destroyed" % name)
+		## Bounty (WP-32 H-22): the Hunter whose hit brought it down gets his share.
+		if _last_hunter_peer >= 0:
+			GameManager.award_structure_bounty(_last_hunter_peer, invested_crystals(), str(name))
+		## Research Center: a running research is refunded like a cancel (WP-27 F-4).
+		if _research_lab != null:
+			_research_lab.server_on_removed()
 		queue_free()
+
+
+## Host-only. The owner demolishes this structure (ConstructionManager._server_destroy). If a
+## Hunter hit it within the deny window, he still gets the bounty — demolishing never denies.
+## Returns the bounty paid (0 when none).
+func server_demolish() -> float:
+	var paid := 0.0
+	if _is_net_server() and def != null:
+		var window := GameManager.economy_config.bounty_deny_window \
+			if GameManager.economy_config != null else 0.0
+		var hunter := recent_hunter_attacker(window)
+		if hunter >= 0:
+			paid = GameManager.award_structure_bounty(hunter, invested_crystals(), str(name))
+		## Paid once: the queued free must not pay again from a late _on_died.
+		_last_hunter_peer = -1
+		if _research_lab != null:
+			_research_lab.server_on_removed()
+	queue_free()
+	return paid
 
 
 func _notify_selection_cleared() -> void:
@@ -873,6 +924,11 @@ func _is_net_server() -> bool:
 
 func _exit_tree() -> void:
 	_notify_selection_cleared()
+
+
+## Base plate under structures with art: shows the solid footprint (see _apply_footprint_visual).
+const FOOTPRINT_PLATE_COLOR := Color(0.05, 0.02, 0.02, 0.5)
+const FOOTPRINT_EDGE_COLOR := Color(0.0, 0.0, 0.0, 0.65)
 
 
 func _apply_footprint_visual() -> void:
@@ -904,11 +960,34 @@ func _apply_footprint_visual() -> void:
 		Vector2(half.x, half.y),
 		Vector2(-half.x, half.y),
 	])
-	visual.color = fill_color
-	visual.visible = def == null
+	## With art, the polygon becomes a dark base plate the size of the real footprint: Tower /
+	## Mine art is narrower than its cells, and without the plate a gap between two structures
+	## looks walkable although their colliders touch (2026-12-02 feedback).
+	visual.color = fill_color if def == null else FOOTPRINT_PLATE_COLOR
+	visual.visible = true
+	_apply_footprint_edge(half, def != null)
 	if art != null:
 		art.visible = def != null
 		_refresh_building_art()
+
+
+## Dark outline around the base plate (only under structures with art).
+func _apply_footprint_edge(half: Vector2, shown: bool) -> void:
+	var edge := get_node_or_null("FootprintEdge") as Line2D
+	if edge == null:
+		edge = Line2D.new()
+		edge.name = "FootprintEdge"
+		edge.width = 2.0
+		edge.closed = true
+		edge.default_color = FOOTPRINT_EDGE_COLOR
+		add_child(edge)
+		move_child(edge, mini(1, get_child_count() - 1))
+	var inset := half - Vector2.ONE
+	edge.points = PackedVector2Array([
+		Vector2(-inset.x, -inset.y), Vector2(inset.x, -inset.y),
+		Vector2(inset.x, inset.y), Vector2(-inset.x, inset.y),
+	])
+	edge.visible = shown
 
 
 func _refresh_building_art() -> void:

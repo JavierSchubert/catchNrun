@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SkillDef" format=3]
+
+[ext_resource type="Script" path="res://src/skills/skill_def.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = "plunder"
+display_name = "Plunder"
+role = 0
+target = 1
+cast_range = 0.0
+value_per_second = 0.0
+max_rank = 5
+description = "For a few seconds every hit pays more Crystals."
+icon_stat = -1
+cooldown_per_rank = PackedFloat64Array(45, 42, 39, 36, 33)
+duration_per_rank = PackedFloat64Array(6, 7, 8, 9, 10)
+value_per_rank = PackedFloat64Array(2, 2.25, 2.5, 2.75, 3)
+metadata/effect = "value = multiplier on the Crystals earned from damage while active (structures and Runners)"

@@ -193,7 +193,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | --- | --- |
 | Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel; audio overlay opens to the gear's left, top-aligned |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
-| Match map | `game/maps/arena_plateau.tscn` (lava / tiles v3), not space |
+| Match map | `game/maps/volcano_map/volcano_map.tscn` (Volcano map, 6144×4096, plateaus + ramps + gates; `docs/volcano_map.README.md`) |
 | Sandbox | All god-mode chrome in one column flush left (x 16), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slots Controls / Stack / Stats / Tests, loaded by `sandbox_layout.gd`); headless default **on** |
 | Match HUD status | Top-center (not offset for the sandbox) |
 
@@ -217,7 +217,7 @@ Also: no edge scroll over blocking UI; no auto-recenter on eliminations; minimap
 | Selection panel / minimap | `ui/hud/selection_panel/`, `ui/hud/minimap/` (+ StyleBox `.tres`) |
 | Shared menu styles | `ui/styles/` |
 | UI kit gallery | `ui/widgets/ui_kit/ui_kit.tscn` |
-| Spawn ring | `Match.spawn_ring_radius` (default `160`) around map center |
+| Spawns | Volcano map markers `Spawns/Player1…4` / `Spawns/Hunter`; `Match.spawn_ring_radius` only as fallback without a map |
 
 ## Implementation Principle
 

@@ -4,5 +4,8 @@
 
 [resource]
 script = ExtResource("1_config")
-base_xp = 100.0
-growth = 1.35
+base_xp = 200.0
+growth = 1.2
+max_level = 18
+xp_per_damage_unit = 1.0
+xp_per_damage_structure = 0.15

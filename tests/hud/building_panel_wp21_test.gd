@@ -1,8 +1,8 @@
 extends Node
 ## Headless checks for WP-21 (build panel rework) + the WP-24 build slot: `[Hotkey] Name`
-## captions, inline destroy confirmation (no ConfirmationDialog), direct tower picks 1–4,
-## direct Heal Tower picks 1–2, W / C upgrades (no U key), and the grids staying inside the
-## panel.
+## captions, inline destroy confirmation (no ConfirmationDialog), plain upgrades with the
+## kind's build key W / T / C / H (WP-33 R-6: the tower / heal picks are gone, no U key), and
+## the grids staying inside the panel.
 ##   godot --headless --path . res://tests/hud/building_panel_wp21_test.tscn
 
 const WALL_SCENE := preload("res://src/buildings/wall.tscn")
@@ -30,12 +30,10 @@ func _ready() -> void:
 	_test_confirm_blocks_other_hotkeys()
 	_test_selection_and_mode_change_cancel()
 	_test_minimized_panel_never_confirms()
-	_test_direct_tower_picks()
-	_test_group_tower_picks()
+	_test_group_upgrades()
 	_test_plain_upgrades()
 	_test_upgrade_caption_follows_kind()
-	_test_heal_tower_picks_and_focus()
-	_test_group_heal_tower_picks()
+	_test_heal_focus_right_click()
 	await _test_layout_fits_panel()
 	if _failures.is_empty():
 		print("PASS: building panel wp21")
@@ -57,13 +55,10 @@ func _test_captions() -> void:
 		"DestroyButton": "[D] Destroy",
 		"YesButton": "[D] Yes",
 		"NoButton": "[N] No",
-		"PickDamageButton": "[1] Damage",
-		"PickSpeedButton": "[2] Speed",
-		"PickCritButton": "[3] Crit",
-		"PickRangeButton": "[4] Range",
-		"PickHealAmountButton": "[1] Amount",
-		"PickHealFrequencyButton": "[2] Frequency",
 	}
+	for gone in ["PickDamageButton", "PickSpeedButton", "PickCritButton", "PickRangeButton",
+			"PickHealAmountButton", "PickHealFrequencyButton", "PickGrid", "HealPickGrid"]:
+		_check(_panel.get_node_or_null("%" + gone) == null, "%s is gone (WP-33 R-6)" % gone)
 	for node_name in expected:
 		var button := _panel.get_node_or_null("%" + node_name) as ActionButton
 		_check(button != null, "%s is a HotkeyActionButton" % node_name)
@@ -187,42 +182,27 @@ func _test_minimized_panel_never_confirms() -> void:
 	_free(wall)
 
 
-func _test_direct_tower_picks() -> void:
-	var tower := _owned(TOWER_SCENE, "PickTower")
-	_select(tower)
-	_unhandled_key(KEY_3)
-	_check(tower.state == Building.State.UPGRADING, "key 3 upgrades a selected tower without pressing T / U")
-	_check(tower.pending_tower_pick() == BuildingDef.TowerPath.CRIT, "key 3 queues the Crit pick")
-	_free(tower)
-	var t_tower := _owned(TOWER_SCENE, "TTower")
-	_select(t_tower)
-	_unhandled_key(KEY_T)
-	_unhandled_key(KEY_U)
-	_check(t_tower.state == Building.State.IDLE, "T / U are no-ops on a tower")
-	_check(not _panel._handle_manage_hotkey(KEY_U), "U is not handled at all on a tower")
-	_free(t_tower)
-
-
-func _test_group_tower_picks() -> void:
-	var a := _owned(TOWER_SCENE, "GroupTowerA")
-	var b := _owned(TOWER_SCENE, "GroupTowerB")
-	_selection._set_selected(a, [a, b])
-	_refresh()
-	_unhandled_key(KEY_2)
-	_check(a.state == Building.State.UPGRADING and b.state == Building.State.UPGRADING, "key 2 upgrades every selected tower")
-	_check(
-		a.pending_tower_pick() == BuildingDef.TowerPath.ATTACK_SPEED
-				and b.pending_tower_pick() == BuildingDef.TowerPath.ATTACK_SPEED,
-		"the group gets the Speed pick"
-	)
-	_free(a)
-	_free(b)
+## A group selection upgrades every selected structure with one key press (here: T on towers,
+## H on heal towers).
+func _test_group_upgrades() -> void:
+	for entry in [[TOWER_SCENE, "GroupTower", KEY_T], [HEAL_TOWER_SCENE, "GroupHeal", KEY_H]]:
+		var a := _owned(entry[0], "%sA" % entry[1])
+		var b := _owned(entry[0], "%sB" % entry[1])
+		_selection._set_selected(a, [a, b])
+		_refresh()
+		_unhandled_key(entry[2])
+		_check(a.state == Building.State.UPGRADING and b.state == Building.State.UPGRADING,
+			"%s upgrades every selected %s" % [OS.get_keycode_string(entry[2]), entry[1]])
+		_free(a)
+		_free(b)
 
 
 func _test_plain_upgrades() -> void:
 	var cases := [
 		[WALL_SCENE, "WWall", KEY_W],
+		[TOWER_SCENE, "TTower", KEY_T],
 		[MINE_SCENE, "CMine", KEY_C],
+		[HEAL_TOWER_SCENE, "HHeal", KEY_H],
 	]
 	for entry in cases:
 		var building := _owned(entry[0], entry[1])
@@ -232,10 +212,17 @@ func _test_plain_upgrades() -> void:
 			building.state == Building.State.UPGRADING,
 			"%s upgrades with %s" % [entry[1], OS.get_keycode_string(entry[2])]
 		)
-		_check(building.pending_tower_pick() == -1, "%s upgrade carries no tower pick" % entry[1])
 		_free(building)
+	## The old pick keys do nothing on a tower / heal tower.
+	for scene in [TOWER_SCENE, HEAL_TOWER_SCENE]:
+		var old_keys := _owned(scene, "Keys%s" % scene.resource_path.get_file().get_basename())
+		_select(old_keys)
+		for key in [KEY_1, KEY_2, KEY_3, KEY_4]:
+			_unhandled_key(key)
+		_check(old_keys.state == Building.State.IDLE, "1–4 no longer upgrade %s" % old_keys.name)
+		_free(old_keys)
 	## U is gone: it upgrades nothing and is not consumed.
-	for scene in [WALL_SCENE, MINE_SCENE, HEAL_TOWER_SCENE]:
+	for scene in [WALL_SCENE, TOWER_SCENE, MINE_SCENE, HEAL_TOWER_SCENE]:
 		var u_building := _owned(scene, "U%s" % scene.resource_path.get_file().get_basename())
 		_select(u_building)
 		_check(not _panel._handle_manage_hotkey(KEY_U), "U is not a manage hotkey (%s)" % u_building.name)
@@ -259,7 +246,6 @@ func _test_upgrade_caption_follows_kind() -> void:
 	_select(wall)
 	_check(_panel._upgrade_button.visible, "a wall shows the Upgrade button")
 	_check(_panel._upgrade_button.caption() == "[W] Upgrade", "wall caption is [W] Upgrade (got '%s')" % _panel._upgrade_button.caption())
-	_check(not _panel._heal_pick_grid.visible, "a wall hides the heal picks")
 	_free(wall)
 	var mine := _owned(MINE_SCENE, "CaptionMine")
 	_select(mine)
@@ -267,58 +253,17 @@ func _test_upgrade_caption_follows_kind() -> void:
 	_free(mine)
 	var tower := _owned(TOWER_SCENE, "CaptionTower")
 	_select(tower)
-	_check(not _panel._upgrade_button.visible, "a tower has no Upgrade button")
-	_check(_panel._pick_grid.visible and not _panel._heal_pick_grid.visible, "a tower shows only its 4 picks")
+	_check(_panel._upgrade_button.visible, "a tower shows the plain Upgrade button")
+	_check(_panel._upgrade_button.caption() == "[T] Upgrade", "tower caption is [T] Upgrade (got '%s')" % _panel._upgrade_button.caption())
+	_check(_panel._upgrade_button.detail_text.contains("Damage"), "the tower upgrade names its damage gain")
 	_free(tower)
-
-
-func _test_heal_tower_picks_and_focus() -> void:
-	_test_heal_tower_picks()
-	_test_heal_focus_right_click()
-
-
-func _test_heal_tower_picks() -> void:
-	var heal := _owned(HEAL_TOWER_SCENE, "PickHeal")
+	var heal := _owned(HEAL_TOWER_SCENE, "CaptionHeal")
 	_select(heal)
-	_check(not _panel._upgrade_button.visible, "a heal tower has no plain Upgrade button")
-	_check(_panel._heal_pick_grid.visible, "a heal tower shows the heal pick buttons")
-	_check(not _panel._pick_grid.visible, "a heal tower hides the tower picks")
-	_check(_panel._pick_heal_amount_button.icon_texture != null, "the Amount pick has an icon")
-	_check(not _panel._pick_heal_amount_button.disabled, "the Amount pick is enabled when affordable")
-	_unhandled_key(KEY_H)
-	_unhandled_key(KEY_U)
-	_unhandled_key(KEY_3)
-	_check(heal.state == Building.State.IDLE, "H / U / 3 do not upgrade a heal tower")
-	_unhandled_key(KEY_2)
-	_check(heal.state == Building.State.UPGRADING, "key 2 upgrades a selected heal tower directly")
-	_check(heal.pending_heal_pick() == BuildingDef.HealPath.FREQUENCY, "key 2 queues the Frequency pick")
-	_check(heal.pending_tower_pick() == -1, "a heal pick is not a tower pick")
+	_check(_panel._upgrade_button.visible, "a heal tower shows the plain Upgrade button")
+	_check(_panel._upgrade_button.caption() == "[H] Upgrade", "heal tower caption is [H] Upgrade (got '%s')" % _panel._upgrade_button.caption())
+	_check(_panel._upgrade_button.detail_text.contains("HP / pulse"), "the heal upgrade names its heal gain")
+	_check(not _panel._upgrade_button.disabled, "the heal upgrade is enabled when affordable")
 	_free(heal)
-	var amount := _owned(HEAL_TOWER_SCENE, "PickHealAmount")
-	_select(amount)
-	_unhandled_key(KEY_1)
-	_check(amount.pending_heal_pick() == BuildingDef.HealPath.AMOUNT, "key 1 queues the Amount pick")
-	_free(amount)
-	var button := _owned(HEAL_TOWER_SCENE, "PickHealButton")
-	_select(button)
-	_panel._pick_heal_frequency_button.pressed.emit()
-	_check(button.pending_heal_pick() == BuildingDef.HealPath.FREQUENCY, "the Frequency button queues the Frequency pick")
-	_free(button)
-
-
-func _test_group_heal_tower_picks() -> void:
-	var a := _owned(HEAL_TOWER_SCENE, "GroupHealA")
-	var b := _owned(HEAL_TOWER_SCENE, "GroupHealB")
-	_selection._set_selected(a, [a, b])
-	_refresh()
-	_unhandled_key(KEY_1)
-	_check(
-		a.pending_heal_pick() == BuildingDef.HealPath.AMOUNT
-				and b.pending_heal_pick() == BuildingDef.HealPath.AMOUNT,
-		"key 1 gives every selected heal tower the Amount pick"
-	)
-	_free(a)
-	_free(b)
 
 
 ## RMB with the Heal Tower selected: an own Wall under the cursor becomes its heal focus;
@@ -347,16 +292,14 @@ func _test_heal_focus_right_click() -> void:
 
 
 func _test_layout_fits_panel() -> void:
-	## Manage mode, worst case: a tower below max level (2×2 pick grid) with the inline
-	## confirmation open (taller than the Destroy button it replaces).
+	## Manage mode, worst case: a damaged tower below max level (Upgrade with its detail line)
+	## with the inline confirmation open (taller than the Destroy button it replaces).
 	var tower := _owned(TOWER_SCENE, "LayoutTower")
 	tower.apply_damage(50.0)
 	_select(tower)
 	_check(not _panel._build_section.visible, "manage mode hides the build grid")
 	await _settle()
-	_check_inside([
-		"PickDamageButton", "PickSpeedButton", "PickCritButton", "PickRangeButton", "DestroyButton",
-	])
+	_check_inside(["UpgradeButton", "DestroyButton"])
 	_unhandled_key(KEY_D)
 	await _settle()
 	_check_inside(["YesButton", "NoButton", "ConfirmLabel"])
@@ -365,7 +308,7 @@ func _test_layout_fits_panel() -> void:
 	var heal := _owned(HEAL_TOWER_SCENE, "LayoutHeal")
 	_select(heal)
 	await _settle()
-	_check_inside(["PickHealAmountButton", "PickHealFrequencyButton", "DestroyButton"])
+	_check_inside(["UpgradeButton", "DestroyButton"])
 	_free(heal)
 	## Build mode: the 2×2 build grid (no unit in this harness, so show it by hand).
 	_panel._selected_section.visible = false

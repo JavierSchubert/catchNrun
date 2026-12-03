@@ -44,28 +44,35 @@ def apply_defense(raw: float, defense: float, k: float) -> float:
     return raw * k / (k + defense)
 
 
-def _shop_items() -> list[dict[str, float | str]]:
+def _shop_items() -> list[dict]:
     """Hunter shop items, read from balance/shop/hunter_shop.tres in catalog order."""
     catalog = _read("balance/shop/hunter_shop.tres")
     items = []
     for rel in re.findall(r'path="res://(balance/shop/items/[a-z_]+\.tres)"', catalog):
         body = _read(rel)
         item_id = re.search(r'^id = "([a-z_]+)"', body, re.M)
-        cost = re.search(r"^cost = ([0-9.]+)", body, re.M)
-        growth = re.search(r"^cost_growth = ([0-9.]+)", body, re.M)
-        assert item_id and cost, f"shop entry parses: {rel}"
+        costs = re.search(r"^level_costs = PackedFloat64Array\(([0-9., ]+)\)", body, re.M)
+        max_level = re.search(r"^max_level = ([0-9]+)", body, re.M)
+        assert item_id and costs and max_level, f"shop entry parses: {rel}"
         items.append(
             {
                 "id": item_id.group(1),
-                "cost": float(cost.group(1)),
-                "cost_growth": float(growth.group(1)) if growth else 1.35,
+                "level_costs": [float(v) for v in costs.group(1).split(",")],
+                "max_level": int(max_level.group(1)),
             }
         )
     return items
 
 
 def cost_for(entry: dict, level: int) -> float:
-    return _godot_round(float(entry["cost"]) * float(entry["cost_growth"]) ** max(level, 0))
+    """ShopCatalog.cost_for for an item with a level_costs table."""
+    table = entry["level_costs"]
+    return table[min(max(level, 0), len(table) - 1)]
+
+
+def legacy_cost_for(cost: float, growth: float, level: int) -> float:
+    """ShopCatalog.cost_for fallback for an item without a table (WP-23)."""
+    return _godot_round(cost * growth ** max(level, 0))
 
 
 def refund_for(entry: dict, level: int) -> float:
@@ -148,29 +155,30 @@ def test_shop_catalog_api() -> None:
     assert "static func cost_for(entry: Dictionary, level: int) -> float:" in catalog
     assert "static func refund_for(entry: Dictionary, level: int) -> float:" in catalog
     assert "DEFAULT_COST_GROWTH := 1.35" in catalog
-    assert "roundf(base * pow(cost_growth_of(entry)" in catalog
+    assert "roundf(base * pow(cost_growth_of(entry)" in catalog, "formula fallback kept"
+    assert "static func is_max_level(entry: Dictionary, level: int) -> bool:" in catalog
+    ## WP-32 H-15 / H-23: six items, 3 levels each at 1000 / 5000 / 25000 (x10 since 2026-12-02).
     items = _shop_items()
-    assert len(items) == 8
+    assert len(items) == 6
     for item in items:
-        assert item["cost_growth"] == 1.35, item
+        assert item["max_level"] == 3, item
+        assert item["level_costs"] == [1000.0, 5000.0, 25000.0], item
 
 
 def test_cost_curve() -> None:
-    by_id = {item["id"]: item for item in _shop_items()}
-    assert [cost_for(by_id["shop_defense"], lvl) for lvl in range(5)] == [35, 47, 64, 86, 116]
-    assert [cost_for(by_id["shop_melee"], lvl) for lvl in range(5)] == [50, 68, 91, 123, 166]
-    assert [cost_for(by_id["shop_max_health"], lvl) for lvl in range(5)] == [40, 54, 73, 98, 133]
-    for item in by_id.values():
-        prices = [cost_for(item, lvl) for lvl in range(10)]
+    for item in _shop_items():
+        prices = [cost_for(item, lvl) for lvl in range(item["max_level"])]
         assert prices == sorted(prices) and len(set(prices)) == len(prices), item["id"]
+    # The fallback formula (items without a table) still matches the WP-23 curve.
+    assert [legacy_cost_for(35.0, 1.35, lvl) for lvl in range(5)] == [35, 47, 64, 86, 116]
 
 
 def test_buy_sell_neutral() -> None:
-    """Buy N copies, sell them back one by one: Crystals return to the start value."""
+    """Buy every level, sell them back one by one: Crystals return to the start value."""
     for item in _shop_items():
         crystals = 10_000.0
         inventory: list[str] = []
-        for _ in range(6):
+        for _ in range(item["max_level"]):
             crystals -= cost_for(item, inventory.count(item["id"]))
             inventory.append(str(item["id"]))
         while inventory:
@@ -178,7 +186,7 @@ def test_buy_sell_neutral() -> None:
             inventory.remove(str(item["id"]))
         assert crystals == 10_000.0, item["id"]
         # A single buy -> sell at any level is neutral too.
-        for level in range(6):
+        for level in range(item["max_level"]):
             assert refund_for(item, level + 1) == cost_for(item, level)
 
 
@@ -186,6 +194,8 @@ def test_unit_charges_scaled_cost() -> None:
     unit = _read("src/units/unit/unit.gd")
     buy = _func_body(unit, "_server_shop_buy(")
     assert "ShopCatalog.cost_for(entry, ShopCatalog.level_of(shop_inventory, item_id))" in buy
+    assert "ShopCatalog.is_max_level(entry" in buy, "the host enforces the level cap"
+    assert buy.index("is_max_level") < buy.index("try_spend_crystals"), "cap checked before charging"
     assert "try_spend_crystals(peer_id, cost)" in buy
     assert 'entry.get("cost"' not in buy
     sell = _func_body(unit, "_server_shop_sell(")

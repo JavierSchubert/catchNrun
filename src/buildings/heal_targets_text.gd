@@ -13,17 +13,12 @@ static func radius_and_targets(building: Building) -> String:
 	]
 
 
-## "Heal radius · heals the nearest damaged structure … (2 from Lv 10) · RMB to focus".
+## "Heal radius · heals the nearest damaged own structure in range per pulse · RMB to focus".
+## One target per pulse since WP-33 (R-4); a level adds +15 % heal instead.
 static func tooltip(building: Building) -> String:
 	if building == null or building.def == null:
 		return "Heal radius"
-	var count := building.heal_target_count()
-	var text := "Heal radius · heals the %d nearest damaged own structure%s in range per pulse" % [
-		count, "" if count == 1 else "s"
-	]
-	var next_level := building.def.next_heal_target_level(building.level)
-	if next_level > 0:
-		text += " (%d from Lv %d)" % [count + 1, next_level]
+	var text := "Heal radius · heals ONE damaged own structure in range per pulse (the nearest)"
 	var focus := building.heal_focus()
 	if focus != null:
 		text += " · focus: the marked structure first (RMB the ground to reset)"

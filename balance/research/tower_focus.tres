@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ResearchDef" format=3 uid="uid://y0dnnbvcw27o"]
+
+[ext_resource type="Script" uid="uid://bckclxexxdowc" path="res://src/research/research_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "tower_focus"
+display_name = "Focus"
+description = "Tower damage rises while it keeps hitting the same Hunter."
+icon_stat = 8
+cost_per_level = PackedFloat64Array(600, 1500, 3500)
+seconds_per_level = PackedFloat64Array(20, 35, 50)
+value_per_level = PackedFloat64Array(0.5, 0.75, 1)
+secondary_per_level = PackedFloat64Array(0.1, 0.125, 0.15)
+metadata/effect = "value = max damage bonus (0.5 = +50 %), secondary = bonus gained per second on the same target"

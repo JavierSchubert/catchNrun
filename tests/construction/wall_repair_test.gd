@@ -1,6 +1,7 @@
 extends Node2D
-## Interactive wall-shield / Runner-repair sandbox: a level 1 Wall, a level 15 Wall (shield
-## unlocked) and your Runner, so the shield, its recharge, and repair can be watched directly.
+## Interactive Runner-repair sandbox: a level 1 Wall, a level 15 Wall and your Runner, so
+## repair can be watched directly. Since WP-33 a wall gets a shield only from the
+## "wall_shield" research (WP-27, not wired yet): neither wall shows one here for now.
 ##   godot --path . res://tests/construction/wall_repair_test.tscn
 ##
 ## Nothing here depends on the lobby -> role selection -> match flow: the harness puts
@@ -13,22 +14,18 @@ extends Node2D
 ##   point the Hunter's melee uses.
 ##
 ## What to look for (numbers come from balance/buildings/wall.tres and balance/skills/repair.tres):
-##   - The level 1 wall has no shield bar; every hit goes straight to its HP.
-##   - The level 15 wall shows a blue shield bar above its HP bar. A hit drains the shield
-##     first and only the overflow reaches HP.
-##   - shield_recharge_delay seconds after the last hit the shield starts refilling at
-##     shield_recharge_per_second of its maximum per second. Another hit restarts the wait.
-##   - Repair restores HP at value_per_second and never touches the shield. It stops by
+##   - Neither wall has a shield bar; every hit goes straight to HP (shields: WP-27 research).
+##   - Repair restores HP at value_per_second and never touches a shield. It stops by
 ##     itself at full HP; RMB on a full-HP wall is a plain move.
 
 const WALL_SCENE := preload("res://src/buildings/wall.tscn")
 const RUNNER_SCENE := preload("res://src/units/runner/runner.tscn")
 
 const LOCAL_PEER_ID := 1
-## Share of a wall's total pool (HP + shield) one press removes: never kills a full wall,
-## and the Lv 15 wall's shield (900 of ~3.4k) holds the first press and breaks on the second.
+## Share of a wall's total pool (HP + shield) one press removes: never kills a full wall.
 const DAMAGE_SHARE_PER_PRESS := 0.2
 const WALL_HALF_GAP_CELLS := 4
+const HIGH_WALL_LEVEL := 15
 
 @onready var camera: Camera2D = %Camera2D
 @onready var stats_label: Label = %StatsLabel
@@ -52,8 +49,9 @@ func _ready() -> void:
 		camera.make_current()
 	damage_button.pressed.connect(_on_damage_pressed)
 	_spawn_wall("WallLv1", Vector2i(-WALL_HALF_GAP_CELLS, 0), 1)
-	var shield_level := ConstructionManager.WALL_DEF.shield_unlock_level
-	_spawn_wall("WallLv%d" % shield_level, Vector2i(WALL_HALF_GAP_CELLS, 0), shield_level)
+	## A high-level wall next to a fresh one. Since WP-33 a wall gets its shield only from the
+	## "wall_shield" research (WP-27), so neither has one here.
+	_spawn_wall("WallLv%d" % HIGH_WALL_LEVEL, Vector2i(WALL_HALF_GAP_CELLS, 0), HIGH_WALL_LEVEL)
 	_spawn_runner()
 
 
@@ -111,7 +109,7 @@ func _refresh_readout() -> void:
 		if wall.max_shield > 0.0:
 			lines.append("  Shield  %.0f / %.0f" % [wall.shield.current, wall.max_shield])
 		else:
-			lines.append("  Shield  none (unlocks at Lv %d)" % wall.def.shield_unlock_level)
+			lines.append("  Shield  none (Wall Shield research)")
 	lines.append("")
 	var repairing := _runner != null and is_instance_valid(_runner) and _runner.is_repairing()
 	lines.append("Runner  %s" % ("repairing" if repairing else "idle"))

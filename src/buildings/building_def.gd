@@ -5,29 +5,24 @@ extends Resource
 ## One Building script covers wall / tower / crystal mine; behavior differences come from
 ## `kind` + these formulas, not per-type subclasses (docs/construction.README.md §7).
 ##
-## Balance baseline (docs/economy.README.md §2.1):
-##   build cost  wall 8 / tower 24 / mine 16 / heal tower 30, all x1.8 per level
-##   max level   wall 20 / tower 20 / mine 11 / heal tower 20
-## Growth values were retuned for the 20-level ceilings: build_time_growth 1.08 (1.2^19
-## would be a 93 s build) with max_build_seconds as a hard cap, hp_growth 1.18 wall /
-## 1.15 tower (1.4^19 would be a 1100x HP swing) and 1.25 for the 11-level mine.
+## Balance baseline (docs/economy.README.md §2, rework 2026-11-30): every level must cost more
+## per unit of benefit than the one before ("each level is harder"), so the per-level tables in
+## balance/buildings/*.tres grow faster in cost than in benefit:
+##   Crystal Mine  output about x1.4 per level, cost about x1.9 -> payback 60 s ... ~15 min
+##   Wall          HP x1.2, cost x1.6 / Tower damage x1.15, cost x1.6 / Heal Tower heal x1.15
+##   Research Center 3 levels; each level opens one research tier (balance/research/*.tres)
 ##
 ## Inspector layout: "All buildings" groups apply to every kind; each "<Kind> only" group is
 ## shown only when `kind` is that kind (_validate_property). @tool is only for that editor
 ## view — hidden fields are still stored and loaded, and nothing here runs game logic.
 
 ## APPEND-ONLY: the int values are stored in .tres files and in vision snapshots.
-enum Kind { WALL, TOWER, CRYSTAL_MINE, HEAL_TOWER }
+enum Kind { WALL, TOWER, CRYSTAL_MINE, HEAL_TOWER, RESEARCH_CENTER }
 
-## Stat path the owner picks on each tower upgrade (docs/economy.README.md §2.1).
-## APPEND-ONLY: the int values are sent in upgrade RPCs and index Building.tower_picks.
-enum TowerPath { RANGED_DAMAGE, ATTACK_SPEED, CRIT, ATTACK_RANGE }
-
-## Stat path the owner picks on each Heal Tower upgrade (docs/construction.README.md §5.1).
-## A separate enum (not appended to TowerPath) so TowerPath.size() stays the tower pick count
-## and a heal pick can never be sent to a combat tower. APPEND-ONLY, indexes
-## Building.heal_picks.
-enum HealPath { AMOUNT, FREQUENCY }
+## Tower specialization, chosen once per Tower after its research is done (WP-27,
+## docs/research.README.md). APPEND-ONLY: the int values are sent in the specialize RPC and
+## replicated as Building.specialization (-1 = none yet).
+enum TowerSpec { FOCUS, FROST, WOUND, WARDEN }
 
 ## Changing it re-filters the Inspector to the groups this kind uses.
 @export var kind: Kind = Kind.WALL:
@@ -75,60 +70,50 @@ enum HealPath { AMOUNT, FREQUENCY }
 @export_group("")
 
 @export_group("Crystal Mine only")
-## Crystal Mine only. Output doubles per level per docs/economy.README.md §2.1:
-## 2 at level 1 up to the 2048 cap at level 11.
+## Crystal Mine only. Crystals paid every mine_interval seconds at each level (entry [0] is
+## level 1). Grows slower than cost_per_level, so every upgrade takes longer to pay back
+## (docs/economy.README.md §2.1). Empty table = mine_base_output * mine_output_growth^(level-1).
+@export var mine_output_per_level: PackedFloat64Array
 @export var mine_base_output := 2.0
+@export var mine_output_growth := 1.4
 @export var mine_interval := 2.0
-@export var mine_max_output := 2048.0
 @export_group("")
 
 @export_group("Wall only: shield")
-## Wall only. The recharging shield unlocks part-way up the wall's level track; below the
-## unlock level the wall has no shield at all (docs/economy.README.md §2.1).
-@export var shield_unlock_level := 15
-@export var shield_base := 0.0
-@export var shield_growth := 1.18
+## Wall only. A Wall has no shield until its owner researches "wall_shield"; the shield size is
+## then a share of the wall's max HP (balance/research/wall_shield.tres). These two fields only
+## shape how a researched shield recharges.
 @export var shield_recharge_delay := 6.0 ## Seconds without damage before the shield refills.
 @export var shield_recharge_per_second := 0.05 ## Fraction of max shield restored per second.
 @export_group("")
 
 @export_group("Tower only")
 ## Tower only. Every tower combat number lives in this StatBlock; Building seeds its
-## StatSheet from it (ranged damage, attack speed, attack range, crit). There is no passive
-## per-level damage curve any more — a tower level only raises hp_for_level() and grants one
-## upgrade pick, so the picks below are the sole source of damage growth.
+## StatSheet from it (ranged damage, attack speed, attack range, crit).
 ## NOTE: tower_base_stats.max_health is a readable mirror of base_hp. hp_for_level() remains
 ## the only authority for structure HP; the stat is never fed into HealthComponent.
 @export var tower_base_stats: StatBlock
-
-## Tower stat-path upgrades. Each level the owner picks one TowerPath and the pick adds the
-## matching increment. Damage / attack speed / range are percentages of the base value and
-## they SUM (three damage picks are +30%, not 1.1^3); crit chance and crit damage are flat
-## additions because their base crit chance is 0 and a percentage of zero grants nothing.
-@export var tower_damage_per_pick := 0.10
-@export var tower_attack_speed_per_pick := 0.10
-@export var tower_crit_chance_per_pick := 0.05
-@export var tower_crit_damage_per_pick := 0.10
-@export var tower_range_per_pick := 0.10
+## Each Tower level multiplies the base ranged damage by this (level 1 = x1). The only other
+## damage source is the researched specialization (docs/research.README.md).
+@export var tower_damage_growth := 1.15
 @export var tower_projectile_speed := 650.0 ## Pixels per second of the fired projectile.
 @export_group("")
 
 @export_group("Heal Tower only")
-## Heal Tower only (WP-24). Pulse model: every heal_interval seconds the host heals each of
-## the owner's finished, damaged Walls whose center is within heal_radius pixels by
-## heal_amount, through Building.repair() (HP only, never the shield). A level-up only raises
-## HP / cost / build time; the heal numbers change solely through HealPath picks:
-##   amount(n)   = heal_amount * (1 + heal_amount_per_pick * n)       (n = AMOUNT picks)
-##   interval(n) = heal_interval / (1 + heal_frequency_per_pick * n)  (n = FREQUENCY picks)
-## Both picks are +20 % of the base and sum (never compound), like the tower picks.
+## Heal Tower only (WP-24, single target since WP-27). Every heal_interval seconds the host
+## heals ONE own, finished, damaged structure within heal_radius (the focus first, else the
+## nearest) through Building.repair() — HP only; the shield only with the "heal_shield"
+## research. Each level multiplies the heal per pulse by heal_amount_growth.
 @export var heal_radius := 0.0
-@export var heal_amount := 0.0 ## HP per pulse to each Wall in range.
-@export var heal_interval := 1.0 ## Seconds between pulses at zero FREQUENCY picks.
-@export var heal_amount_per_pick := 0.20
-@export var heal_frequency_per_pick := 0.20
-## Walls healed per pulse: 1, plus one more from each level listed here (ascending), like the
-## Wall shield unlock. The pulse picks the most damaged walls first (Building.heal_pulse_targets).
-@export var heal_extra_target_levels: PackedInt32Array
+@export var heal_amount := 0.0 ## HP per pulse at level 1.
+@export var heal_interval := 1.0 ## Seconds between pulses.
+@export var heal_amount_growth := 1.15
+@export_group("")
+
+@export_group("Research Center only")
+## Research Center only (WP-27). Share of the Crystals paid for a running research that comes
+## back when the center is destroyed or torn down mid-research. Finished research is never lost.
+@export var research_cancel_refund := 0.5
 @export_group("")
 
 
@@ -143,6 +128,8 @@ static func property_kind(property_name: String) -> int:
 		return Kind.TOWER
 	if property_name.begins_with("heal_") or property_name == "Heal Tower only":
 		return Kind.HEAL_TOWER
+	if property_name.begins_with("research_") or property_name == "Research Center only":
+		return Kind.RESEARCH_CENTER
 	return -1
 
 
@@ -175,41 +162,30 @@ func build_seconds_for_level(level: int) -> float:
 	return minf(base_build_seconds * pow(build_time_growth, clamped - 1), max_build_seconds)
 
 
+## Crystals one mine tick pays at `level` (mine_output_per_level, else the growth formula).
 func mine_output_for_level(level: int) -> float:
-	return minf(mine_base_output * pow(2.0, maxi(level, 1) - 1), mine_max_output)
-
-
-## 0.0 until the wall reaches shield_unlock_level, then shield_base at the unlock level
-## and shield_growth per level above it.
-func shield_for_level(level: int) -> float:
 	var clamped := maxi(level, 1)
-	if clamped < shield_unlock_level:
+	if clamped <= mine_output_per_level.size():
+		return mine_output_per_level[clamped - 1]
+	return mine_base_output * pow(mine_output_growth, clamped - 1)
+
+
+## Seconds a mine upgrade into `level` needs to earn back its cost (0 for level 1). Rises with
+## every level by design (tests/balance/balance_curve_test).
+func mine_payback_seconds(level: int) -> float:
+	if level <= 1 or mine_interval <= 0.0:
 		return 0.0
-	return shield_base * pow(shield_growth, clamped - shield_unlock_level)
+	var gain := (mine_output_for_level(level) - mine_output_for_level(level - 1)) / mine_interval
+	if gain <= 0.0:
+		return INF
+	return cost_for_level(level) / gain
 
 
-## Heal Tower: walls healed per pulse at `level` (1 + every unlock level reached).
-func heal_target_count_for_level(level: int) -> int:
-	var count := 1
-	for unlock in heal_extra_target_levels:
-		if level >= unlock:
-			count += 1
-	return count
+## Tower ranged-damage multiplier from its level alone (level 1 = 1.0).
+func tower_damage_multiplier(level: int) -> float:
+	return pow(tower_damage_growth, maxi(level, 1) - 1)
 
 
-## Heal Tower: the next level that adds a heal target above `level`, or -1 if none.
-func next_heal_target_level(level: int) -> int:
-	for unlock in heal_extra_target_levels:
-		if unlock > level:
-			return unlock
-	return -1
-
-
-## Heal Tower HP per pulse after `amount_picks` HealPath.AMOUNT picks.
-func heal_amount_for_picks(amount_picks: int) -> float:
-	return heal_amount * (1.0 + heal_amount_per_pick * maxi(amount_picks, 0))
-
-
-## Heal Tower seconds between pulses after `frequency_picks` HealPath.FREQUENCY picks.
-func heal_interval_for_picks(frequency_picks: int) -> float:
-	return heal_interval / (1.0 + heal_frequency_per_pick * maxi(frequency_picks, 0))
+## Heal Tower HP per pulse at `level`.
+func heal_amount_for_level(level: int) -> float:
+	return heal_amount * pow(heal_amount_growth, maxi(level, 1) - 1)

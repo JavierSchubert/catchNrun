@@ -10,33 +10,19 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
+mouse_filter = 2
 visible = false
 script = ExtResource("1_script")
-
-[node name="Dim" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 0
-color = Color(0.02, 0.03, 0.05, 0.55)
 
 [node name="Frame" type="Panel" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -410.0
-offset_top = -350.0
-offset_right = 410.0
-offset_bottom = 350.0
-grow_horizontal = 2
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 136.0
+offset_right = 376.0
+offset_bottom = -222.0
 grow_vertical = 2
 theme_override_styles/panel = ExtResource("2_frame")
 
@@ -47,21 +33,33 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
 
 [node name="VBox" type="VBoxContainer" parent="Frame/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="Title" type="Label" parent="Frame/Margin/VBox"]
+[node name="TitleRow" type="HBoxContainer" parent="Frame/Margin/VBox"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Frame/Margin/VBox/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
 text = "Item Shop"
-horizontal_alignment = 1
+
+[node name="LeaveButton" type="Button" parent="Frame/Margin/VBox/TitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+tooltip_text = "Leave the shop (Esc, right-click, or walk away)"
+focus_mode = 0
+text = "×"
+flat = true
 
 [node name="Hint" type="Label" parent="Frame/Margin/VBox"]
 unique_name_in_owner = true
@@ -73,12 +71,13 @@ autowrap_mode = 3
 
 [node name="Tabs" type="HBoxContainer" parent="Frame/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="BuyTab" type="Button" parent="Frame/Margin/VBox/Tabs"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+focus_mode = 0
 toggle_mode = true
 button_pressed = true
 text = "Upgrades"
@@ -87,31 +86,28 @@ text = "Upgrades"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+focus_mode = 0
 toggle_mode = true
 text = "Inventory"
 
 [node name="Scroll" type="ScrollContainer" parent="Frame/Margin/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
-[node name="BuyGrid" type="GridContainer" parent="Frame/Margin/VBox/Scroll"]
+[node name="Lists" type="VBoxContainer" parent="Frame/Margin/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BuyList" type="VBoxContainer" parent="Frame/Margin/VBox/Scroll/Lists"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 10
-columns = 4
+theme_override_constants/separation = 4
 
-[node name="InvGrid" type="GridContainer" parent="Frame/Margin/VBox/Scroll"]
+[node name="InvList" type="VBoxContainer" parent="Frame/Margin/VBox/Scroll/Lists"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-columns = 6
-
-[node name="LeaveButton" type="Button" parent="Frame/Margin/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Leave"
+theme_override_constants/separation = 4

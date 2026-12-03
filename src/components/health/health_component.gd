@@ -7,6 +7,8 @@ signal health_changed(current: float, maximum: float)
 signal died
 
 var current := 0.0
+## Host-set while the owner may not lose health (Hunter Phase, WP-32): take_damage applies 0.
+var invulnerable := false
 var _alive := true
 
 
@@ -34,7 +36,7 @@ func heal(amount: float, maximum: float) -> void:
 
 
 func take_damage(amount: float, maximum: float) -> float:
-	if not _alive or amount <= 0.0:
+	if not _alive or amount <= 0.0 or invulnerable:
 		return 0.0
 	var applied := minf(amount, current)
 	current = maxf(current - amount, 0.0)

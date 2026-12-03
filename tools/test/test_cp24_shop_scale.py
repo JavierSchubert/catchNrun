@@ -16,24 +16,26 @@ def _read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
-def test_plateau_map_40x28() -> None:
+def test_plateau_map_volcano_size() -> None:
+    ## WP-38: the Volcano map centred on the origin; since the 2026-12-02 rescale 3840x2560.
     src = _read("src/maps/plateau_map.gd")
-    assert "const COLS := 40" in src
-    assert "const ROWS := 28" in src
+    assert "const SIZE := Vector2(3840.0, 2560.0)" in src
+    assert "const WORLD_BOUNDS := Rect2(-1920.0, -1280.0, 3840.0, 2560.0)" in src
     assert "SPAWN_RING_RADIUS := 220.0" in src
     assert "hunter_spawn_position" in src
     assert "SPAWN_RING_RADIUS" in src.split("func hunter_spawn_position")[1]
 
 
-def test_unit_map_bounds_match_40x28() -> None:
+def test_unit_map_bounds_single_source() -> None:
     unit = _read("src/units/unit/unit.gd")
-    # 40*128=5120, 28*128=3584; centered → origin -2560,-1792
-    assert "MAP_BOUNDS := Rect2(-2560.0, -1792.0, 5120.0, 3584.0)" in unit
+    ## WP-38: one definition of the map bounds.
+    assert "const MAP_BOUNDS := PlateauMap.WORLD_BOUNDS" in unit
 
 
-def test_cell_size_48() -> None:
+def test_cell_size_64() -> None:
+    ## 48 px until the 2026-12-02 rescale (2–3 Walls per ramp gate).
     cm = _read("src/construction/construction_manager.gd")
-    assert "const CELL_SIZE := 48.0" in cm
+    assert "const CELL_SIZE := 64.0" in cm
 
 
 def test_unit_hp_bar_offsets() -> None:
@@ -79,7 +81,8 @@ def test_match_spawns_item_shop() -> None:
     match_gd = _read("game/match/match.gd")
     assert "_spawn_item_shop" in match_gd
     assert "item_shop.tscn" in match_gd
-    assert "PlateauMap.spawn_center" in match_gd
+    ## WP-38: the map centre is the lava spire; the shop stands on the map's ShopSpot.
+    assert "map.shop_position()" in match_gd
 
 
 def test_shop_catalog_hunter_items() -> None:
@@ -87,19 +90,18 @@ def test_shop_catalog_hunter_items() -> None:
     assert "class_name ShopCatalog" in catalog
     assert "balance/shop/hunter_shop.tres" in catalog
     shop = _read("balance/shop/hunter_shop.tres")
+    ## WP-32 H-15: six distinct items (3 levels each) replaced the eight stackable stat items.
     for item_id in (
-        "shop_max_health",
-        "shop_hp_regen",
-        "shop_defense",
-        "shop_move",
-        "shop_melee",
-        "shop_attack_speed",
-        "shop_crit",
-        "shop_lifesteal",
+        "shop_siege_hammer",
+        "shop_blade",
+        "shop_armor",
+        "shop_bloodthirst",
+        "shop_boots",
+        "shop_vitality",
     ):
         assert f'path="res://balance/shop/items/{item_id}.tres"' in shop, item_id
         assert f'id = "{item_id}"' in _read(f"balance/shop/items/{item_id}.tres"), item_id
-    assert "make_modifier" in catalog
+    assert "make_modifiers" in catalog
     assert 'shop:%s' in catalog or 'shop:"' in catalog or "shop:%s" in catalog
     assert "items_for_role" in catalog
 
@@ -126,8 +128,11 @@ def test_item_shop_panel_wiring() -> None:
     assert "close_shop" in panel
     assert "KEY_ESCAPE" in panel
     assert "MOUSE_BUTTON_RIGHT" in panel
-    assert "AFFORD_COLOR" in panel
-    assert "UNAFFORD_COLOR" in panel
+    ## WP-41: the green / red price lives in the shared row widget the shop fills.
+    row = _read("ui/hud/widgets/upgrade_row.gd")
+    assert "upgrade_row.gd" in panel
+    assert "AFFORD_COLOR" in row
+    assert "UNAFFORD_COLOR" in row
     assert "request_shop_buy" in panel
     assert "request_shop_sell" in panel
     assert "Hunter upgrades only" in panel
@@ -136,9 +141,14 @@ def test_item_shop_panel_wiring() -> None:
     assert "ItemShopPanel" in hud
 
 
-def test_lava_scale_for_new_bounds() -> None:
-    tscn = _read("game/maps/arena_plateau.tscn")
-    assert "scale = Vector2(3.33333, 3.5)" in tscn
+def test_volcano_art_covers_bounds() -> None:
+    ## map.png 1536x1024 at x2.5 = 3840x2560 from the map's top-left (PlateauMap.MAP_ORIGIN).
+    tscn = _read("game/maps/volcano_map/volcano_map.tscn")
+    art = tscn.split('[node name="Artwork"')[1].split("[node")[0]
+    assert "scale = Vector2(2.5, 2.5)" in art and "centered = false" in art
+    assert 'path="res://assets/sprites/maps/volcano_map/map.png"' in tscn
+    match = _read("game/match/match.tscn")
+    assert "position = Vector2(-1920, -1280)" in match.split('[node name="VolcanoMap"')[1].split("[node")[0]
 
 
 def test_stat_modifier_has_source() -> None:

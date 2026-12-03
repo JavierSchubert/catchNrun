@@ -1,8 +1,8 @@
 extends Node2D
-## Headless checks for WP-24: the Heal Tower kind / def / scene wiring, the host pulse
-## `_tick_heal` (every heal interval, heals own, finished, damaged Walls in range by the heal
-## amount through Building.repair()) and the HealPath picks (AMOUNT / FREQUENCY), which are
-## the only thing that changes the heal — a level-up alone does not.
+## Headless checks for WP-24 / WP-33: the Heal Tower kind / def / scene wiring and the host
+## pulse `_tick_heal` (every heal interval, heals ONE own, finished, damaged structure in range
+## through Building.repair()). Since WP-33 (R-4) a level multiplies the heal by 1.2 (1.15 until the 2026-12-02 rebalance) and the
+## upgrade is plain — the HealPath picks and the extra targets are gone.
 ##   godot --headless --path . res://tests/construction/heal_tower_test.tscn
 
 const BUILDING_SCENE := preload("res://src/buildings/building.tscn")
@@ -30,15 +30,12 @@ func _ready() -> void:
 	_test_unfinished_heal_tower_does_not_heal()
 	_test_upgrading_heal_tower_keeps_healing()
 	_test_pulse_timing()
-	_test_level_alone_does_not_change_heal()
-	_test_amount_pick()
-	_test_frequency_pick()
-	_test_picks_sum_not_compound()
-	_test_upgrade_requires_a_heal_pick()
+	_test_heal_grows_per_level()
+	_test_upgrade_is_plain()
 	_test_heal_towers_stack()
 	_test_legacy_building_in_range_is_ignored()
 	_test_heals_one_wall_per_pulse()
-	_test_extra_targets_unlock_by_level()
+	_test_always_one_target()
 	_test_heal_radius_ring()
 	_test_heal_focus()
 	_test_heal_focus_host_validation()
@@ -58,6 +55,7 @@ func _test_kind_is_appended() -> void:
 	_check(int(BuildingDef.Kind.TOWER) == 1, "TOWER stays 1")
 	_check(int(BuildingDef.Kind.CRYSTAL_MINE) == 2, "CRYSTAL_MINE stays 2")
 	_check(int(BuildingDef.Kind.HEAL_TOWER) == 3, "HEAL_TOWER is appended as 3")
+	_check(int(BuildingDef.Kind.RESEARCH_CENTER) == 4, "RESEARCH_CENTER is appended as 4 (WP-27)")
 
 
 func _test_def_and_wiring() -> void:
@@ -69,26 +67,25 @@ func _test_def_and_wiring() -> void:
 	_check(ConstructionManager.scene_for("heal_tower") == ConstructionManager.HEAL_TOWER_SCENE, "heal_tower has a scene")
 	_check(def.kind == BuildingDef.Kind.HEAL_TOWER, "heal tower def is kind HEAL_TOWER")
 	_check(def.footprint == Vector2i(2, 2), "heal tower footprint is 2x2")
-	_near(def.cost_for_level(1), 30.0, "heal tower costs 30 at level 1")
-	_near(def.cost_growth, 1.8, "heal tower cost grows x1.8 like the others")
-	_check(def.max_level == 20, "heal tower max level is 20")
+	## Rebalance 2026-12-02: Crystal numbers x10, cost x1.35 per level, max level 12.
+	_near(def.cost_for_level(1), 300.0, "heal tower costs 300 at level 1")
+	_near(def.cost_growth, 1.35, "heal tower cost grows x1.35 like Wall and Tower")
+	for level in range(2, def.max_level + 1):
+		_near(def.cost_for_level(level) / def.cost_for_level(level - 1), 1.35,
+			"heal tower cost x1.35 into Lv %d" % level, 0.05)
+	_check(def.max_level == 12, "heal tower max level is 12")
 	_near(def.heal_radius, 220.0, "heal tower radius is 220")
 	_near(def.heal_amount, 6.0, "heal tower heals 6 HP per pulse")
 	_near(def.heal_interval, 1.0, "heal tower pulses once per second (6 HP/s at Lv 1)")
-	_near(def.heal_amount_per_pick, 0.2, "an Amount pick adds 20% of the base")
-	_near(def.heal_frequency_per_pick, 0.2, "a Frequency pick adds 20% pulse rate")
-	_near(def.heal_amount_for_picks(0), def.heal_amount, "no picks heal the base amount")
-	_near(def.heal_interval_for_picks(0), def.heal_interval, "no picks keep the base interval")
-	_check(int(BuildingDef.HealPath.AMOUNT) == 0 and int(BuildingDef.HealPath.FREQUENCY) == 1, "HealPath is AMOUNT, FREQUENCY")
-	_check(BuildingDef.TowerPath.size() == 4, "TowerPath is untouched by the heal picks")
+	_near(def.heal_amount_growth, 1.2, "a level adds +20 % heal (rebalance 2026-12-02)")
+	_near(def.heal_amount_for_level(1), def.heal_amount, "Lv 1 heals the base amount")
 	_check(BuildingIcons.key_for_kind(BuildingDef.Kind.HEAL_TOWER) == "heal_tower", "icon key for HEAL_TOWER")
 	_check(BuildingIcons.icon_for("heal_tower") != null, "heal tower has an icon")
-	_check(BuildingIcons.icon_for_def(def, 20) != null, "heal tower has a max-level icon")
+	_check(BuildingIcons.icon_for_def(def, def.max_level) != null, "heal tower has a max-level icon")
 	var tower := _building(HEAL_TOWER_SCENE, "WiringHealTower", OWNER_PEER_ID, Vector2.ZERO)
 	_check(not tower.is_tower(), "a heal tower is not a combat tower")
 	_check(tower.is_heal_tower(), "is_heal_tower() is true for the heal tower")
-	_check(tower.upgrade_requires_pick(), "a heal tower upgrade requires a pick")
-	_check(tower.heal_picks.size() == BuildingDef.HealPath.size(), "one heal counter per HealPath")
+	_check(not tower.has_method("upgrade_requires_pick"), "the heal picks are gone (plain upgrade)")
 	_near(tower.max_shield, 0.0, "a heal tower has no shield")
 	tower.queue_free()
 
@@ -157,8 +154,8 @@ func _test_ignores_full_wall_and_other_kinds() -> void:
 	_check(tower.heal_targets().has(other_heal), "a damaged own Heal Tower is a heal target")
 	_check(tower.heal_targets().has(mine), "a damaged own Crystal Mine is a heal target")
 	_check(not tower.heal_targets().has(tower), "a Heal Tower never heals itself")
-	tower.level = 18 ## 3 targets per pulse: Tower, Heal Tower and Mine all get healed
-	tower.server_tick(tower.current_heal_interval())
+	## One target per pulse (nearest first): enough pulses reach all three damaged structures.
+	tower.server_tick(tower.current_heal_interval() * 60.0)
 	_near(full.health.current, full.max_health, "a full wall stays at max health")
 	_check(combat.health.current > combat_before, "the damaged combat Tower is healed")
 	_check(other_heal.health.current > other_before, "the damaged other Heal Tower is healed")
@@ -170,9 +167,12 @@ func _test_ignores_full_wall_and_other_kinds() -> void:
 func _test_never_restores_the_shield() -> void:
 	var tower := _heal_tower("HealShield", OWNER_PEER_ID, Vector2.ZERO)
 	var wall := _wall("WallShield", OWNER_PEER_ID, Vector2(60, 0))
-	_level_to(wall, wall.def.shield_unlock_level)
+	## Wall shields come from the "wall_shield" research (WP-27, not wired yet): give this
+	## wall one by hand, the rule under test is that the heal never refills it.
+	wall.max_shield = 100.0
+	wall.shield.setup(100.0, wall.def.shield_recharge_delay, wall.def.shield_recharge_per_second)
 	var shield_max := wall.max_shield
-	_check(shield_max > 0.0, "a wall at the unlock level has a shield")
+	_check(shield_max > 0.0, "the test wall has a shield")
 	wall.apply_damage(shield_max + 100.0)
 	_near(wall.shield.current, 0.0, "the hit emptied the shield")
 	var before := wall.health.current
@@ -204,7 +204,7 @@ func _test_upgrading_heal_tower_keeps_healing() -> void:
 	_near(
 		wall.health.current,
 		before + tower.def.heal_amount,
-		"an upgrading heal tower keeps pulsing with its current picks"
+		"an upgrading heal tower keeps pulsing at its current level"
 	)
 	_free([tower, wall])
 
@@ -231,78 +231,30 @@ func _test_pulse_timing() -> void:
 	_free([tower, wall])
 
 
-func _test_level_alone_does_not_change_heal() -> void:
+## WP-33 R-4: each level multiplies the heal per pulse by heal_amount_growth (1.2, compounding); the interval
+## stays; the new amount arrives with the finished upgrade.
+func _test_heal_grows_per_level() -> void:
 	var tower := _heal_tower("HealLevel", OWNER_PEER_ID, Vector2.ZERO)
 	var hp_before := tower.max_health
+	tower.begin_upgrade()
+	_near(tower.current_heal_amount(), 6.0, "the heal waits for the upgrade to finish")
+	tower._complete_construction()
+	_near(tower.current_heal_amount(), 6.0 * 1.2, "Lv 2 heals +20 %")
 	_level_to(tower, 3)
 	_check(tower.level == 3, "the heal tower reached level 3")
 	_check(tower.max_health > hp_before, "a level-up still raises heal tower HP")
-	_near(tower.current_heal_amount(), tower.def.heal_amount, "a level-up without picks keeps the heal amount")
-	_near(tower.current_heal_interval(), tower.def.heal_interval, "a level-up without picks keeps the interval")
-	_free([tower])
-
-
-func _test_amount_pick() -> void:
-	var tower := _heal_tower("HealAmount", OWNER_PEER_ID, Vector2.ZERO)
-	tower.begin_upgrade()
-	tower.queue_heal_pick(BuildingDef.HealPath.AMOUNT)
-	_check(tower.pending_heal_pick() == BuildingDef.HealPath.AMOUNT, "the Amount pick is queued")
-	_near(tower.current_heal_amount(), 6.0, "a queued pick changes nothing mid-upgrade")
-	tower._complete_construction()
-	_check(tower.level == 2, "the pick upgrade completes to level 2")
-	_check(tower.heal_pick_count(BuildingDef.HealPath.AMOUNT) == 1, "the Amount pick is recorded on completion")
-	_check(tower.pending_heal_pick() == -1, "completion clears the queued heal pick")
-	_near(tower.current_heal_amount(), 7.2, "one Amount pick heals 6 * 1.2 = 7.2 per pulse")
-	_near(tower.current_heal_interval(), 1.0, "an Amount pick leaves the interval alone")
-	var wall := _wall("WallAmount", OWNER_PEER_ID, Vector2(60, 0))
+	_near(tower.current_heal_amount(), 6.0 * 1.2 * 1.2, "the growth compounds: Lv 3 heals x1.44")
+	_near(tower.current_heal_interval(), tower.def.heal_interval, "a level leaves the interval alone")
+	var wall := _wall("WallLevel", OWNER_PEER_ID, Vector2(60, 0))
 	wall.apply_damage(200.0)
 	var before := wall.health.current
-	tower.server_tick(1.0)
-	_near(wall.health.current, before + 7.2, "the pulse heals the picked amount")
+	tower.server_tick(tower.current_heal_interval())
+	_near(wall.health.current, before + 6.0 * 1.2 * 1.2, "the pulse heals the level's amount")
 	_free([tower, wall])
 
 
-func _test_frequency_pick() -> void:
-	var tower := _heal_tower("HealFrequency", OWNER_PEER_ID, Vector2.ZERO)
-	tower.begin_upgrade()
-	tower.queue_heal_pick(BuildingDef.HealPath.FREQUENCY)
-	tower._complete_construction()
-	_check(tower.heal_pick_count(BuildingDef.HealPath.FREQUENCY) == 1, "the Frequency pick is recorded")
-	_near(tower.current_heal_interval(), 1.0 / 1.2, "one Frequency pick pulses every 1 / 1.2 s", 0.0001)
-	_near(tower.current_heal_amount(), 6.0, "a Frequency pick leaves the amount alone")
-	var wall := _wall("WallFrequency", OWNER_PEER_ID, Vector2(60, 0))
-	wall.apply_damage(200.0)
-	var before := wall.health.current
-	tower.server_tick(0.8)
-	_near(wall.health.current, before, "no pulse at 0.8 s (< 0.833 s)")
-	tower.server_tick(0.05)
-	_near(wall.health.current, before + 6.0, "the faster pulse lands at 0.85 s")
-	tower.server_tick(4.2)
-	## 5.05 s total at 1.2 pulses / s = 6 pulses.
-	_near(wall.health.current, before + 36.0, "~5 s give 6 pulses with one Frequency pick")
-	_free([tower, wall])
-
-
-func _test_picks_sum_not_compound() -> void:
-	var def := ConstructionManager.HEAL_TOWER_DEF
-	_near(def.heal_amount_for_picks(3), 6.0 * 1.6, "three Amount picks sum to +60%")
-	_near(def.heal_interval_for_picks(5), 1.0 / 2.0, "five Frequency picks double the pulse rate", 0.0001)
-	var tower := _heal_tower("HealApply", OWNER_PEER_ID, Vector2.ZERO)
-	tower.apply_heal_pick(BuildingDef.HealPath.AMOUNT)
-	tower.apply_heal_pick(BuildingDef.HealPath.FREQUENCY)
-	tower.apply_heal_pick(BuildingDef.HealPath.FREQUENCY)
-	_near(tower.current_heal_amount(), 7.2, "apply_heal_pick adds one Amount pick")
-	_near(tower.current_heal_interval(), 1.0 / 1.4, "two Frequency picks: interval / 1.4", 0.0001)
-	tower.apply_heal_pick(BuildingDef.HealPath.size())
-	tower.apply_heal_pick(-1)
-	_check(tower.heal_picks == PackedInt32Array([1, 2]), "out-of-range heal picks are ignored")
-	var combat := _building(TOWER_SCENE, "HealPickOnTower", OWNER_PEER_ID, Vector2(400, 400))
-	combat.queue_heal_pick(BuildingDef.HealPath.AMOUNT)
-	_check(combat.pending_heal_pick() == -1 and combat.pending_tower_pick() == -1, "a combat tower never queues a heal pick")
-	_free([tower, combat])
-
-
-func _test_upgrade_requires_a_heal_pick() -> void:
+## WP-33 R-6: a plain host-checked upgrade (cost, ownership); no pick is sent or needed.
+func _test_upgrade_is_plain() -> void:
 	GameManager.prepare_game_test()
 	GameManager.grant_crystals(OWNER_PEER_ID, 1000.0)
 	var manager := get_tree().get_first_node_in_group("construction_manager") as ConstructionManager
@@ -317,28 +269,16 @@ func _test_upgrade_requires_a_heal_pick() -> void:
 	var cost := tower.next_upgrade_cost()
 	var before := GameManager.crystals_for(OWNER_PEER_ID)
 
-	manager._server_upgrade(OWNER_PEER_ID, "UpHeal", -1)
-	_near(GameManager.crystals_for(OWNER_PEER_ID), before, "a heal upgrade with no pick spends no Crystals")
-	_check(tower.state == Building.State.IDLE, "a heal upgrade with no pick does not start")
-	manager.request_upgrade("UpHeal")
-	_check(tower.state == Building.State.IDLE, "the single-argument request_upgrade is rejected for a heal tower")
-	manager._server_upgrade(OWNER_PEER_ID, "UpHeal", BuildingDef.HealPath.size())
-	_check(tower.state == Building.State.IDLE, "an out-of-range heal pick does not start an upgrade")
-	_near(GameManager.crystals_for(OWNER_PEER_ID), before, "rejected heal upgrades spend nothing")
-
-	manager._server_upgrade(OTHER_PEER_ID, "UpHeal", BuildingDef.HealPath.AMOUNT)
+	manager._server_upgrade(OTHER_PEER_ID, "UpHeal")
 	_check(tower.state == Building.State.IDLE, "another peer cannot upgrade someone else's heal tower")
-	_check(tower.pending_heal_pick() == -1, "another peer cannot queue a heal pick")
+	_near(GameManager.crystals_for(OWNER_PEER_ID), before, "another peer's upgrade spends nothing")
 
-	manager.request_upgrade("UpHeal", BuildingDef.HealPath.FREQUENCY)
-	_near(GameManager.crystals_for(OWNER_PEER_ID), before - cost, "a valid heal pick upgrade spends the cost")
-	_check(tower.state == Building.State.UPGRADING, "a valid heal pick upgrade starts building")
-	_check(tower.pending_heal_pick() == BuildingDef.HealPath.FREQUENCY, "the chosen heal path is queued")
-	_check(tower.heal_pick_count(BuildingDef.HealPath.FREQUENCY) == 0, "a queued heal pick is not counted mid-upgrade")
+	manager.request_upgrade("UpHeal")
+	_near(GameManager.crystals_for(OWNER_PEER_ID), before - cost, "the heal upgrade spends the cost")
+	_check(tower.state == Building.State.UPGRADING, "the heal upgrade starts building")
 	tower._complete_construction()
 	_check(tower.level == 2, "the heal upgrade completes to level 2")
-	_check(tower.heal_picks == PackedInt32Array([0, 1]), "completion records exactly the chosen heal pick")
-	_check(tower.tower_picks == PackedInt32Array([0, 0, 0, 0]), "a heal pick never touches tower_picks")
+	_near(tower.current_heal_amount(), 6.0 * 1.2, "the finished level heals +20 %")
 	_free([tower])
 
 
@@ -387,34 +327,36 @@ func _test_heals_one_wall_per_pulse() -> void:
 	_free([tower, near, far])
 
 
-## heal_extra_target_levels (heal_tower.tres): 2 walls from Lv 10, 3 from Lv 18.
-func _test_extra_targets_unlock_by_level() -> void:
+## WP-33 R-4: one target per pulse at every level (the extra targets at Lv 10 / 18 are gone).
+func _test_always_one_target() -> void:
 	var def := ConstructionManager.HEAL_TOWER_DEF
-	_check(def.heal_extra_target_levels == PackedInt32Array([10, 18]),
-		"heal_tower.tres unlocks extra targets at levels 10 and 18")
-	_check(def.heal_target_count_for_level(9) == 1, "1 target below level 10")
-	_check(def.heal_target_count_for_level(10) == 2, "2 targets from level 10")
-	_check(def.heal_target_count_for_level(18) == 3, "3 targets from level 18")
-	_check(def.next_heal_target_level(1) == 10 and def.next_heal_target_level(10) == 18
-		and def.next_heal_target_level(18) == -1, "next unlock level is reported for the UI")
+	_check(not _has_property(def, "heal_extra_target_levels"), "heal_extra_target_levels is removed")
 	var tower := _heal_tower("HealMulti", OWNER_PEER_ID, Vector2.ZERO)
 	var walls: Array[Building] = []
 	for i in 3:
 		var wall := _wall("WallMulti%d" % i, OWNER_PEER_ID, Vector2(0, 50 + 50 * i))
 		wall.apply_damage(100.0)
 		walls.append(wall)
-	tower.level = 10
+	tower.level = def.max_level
+	_check(tower.heal_target_count() == 1, "a max-level Heal Tower still heals one structure per pulse")
 	var befores := walls.map(func(w: Building) -> float: return w.health.current)
 	tower.server_tick(tower.current_heal_interval())
 	var healed := 0
 	for i in 3:
 		if walls[i].health.current > befores[i] + 0.5:
 			healed += 1
-	_check(healed == 2, "a level 10 Heal Tower heals two walls per pulse (healed %d)" % healed)
-	_check(walls[2].health.current <= befores[2] + 0.01, "the farthest of the three waits")
-	_check(HealTargetsText.radius_and_targets(tower).ends_with("2 targets"), "the panels show the target count")
-	_check(HealTargetsText.tooltip(tower).contains("3 from Lv 18"), "the tooltip names the next unlock")
+	_check(healed == 1, "one pulse heals exactly one wall (healed %d)" % healed)
+	_check(walls[0].health.current > befores[0], "the nearest wall is the one healed")
+	_check(HealTargetsText.radius_and_targets(tower).ends_with("1 target"), "the panels show one target")
+	_check(HealTargetsText.tooltip(tower).contains("ONE"), "the tooltip says one structure per pulse")
 	_free([tower] + walls)
+
+
+func _has_property(object: Object, property: String) -> bool:
+	for entry in object.get_property_list():
+		if str(entry.get("name", "")) == property:
+			return true
+	return false
 
 
 ## The heal radius circle shows while the Heal Tower is selected, never on other structures.

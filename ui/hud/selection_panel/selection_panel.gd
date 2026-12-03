@@ -4,7 +4,10 @@ extends Control
 ## Fixed-size selection strip: portrait XP ring, combat stats, and health bar.
 ## Empty selection keeps the grey panel + empty ring (no portrait / stats).
 
-## Row-major order for the 2-column StatsGrid.
+## Preloaded: shared Tower specialization text (no global class cache dependency).
+const TowerSpecText := preload("res://src/research/tower_spec_text.gd")
+## Stat per row index; ROW_NODES names the StatsGrid row that shows it. Indices 0–5 are the
+## 2-column block (building views reuse them by index), index 6 is the extra column.
 const PANEL_STATS: Array[StatBlock.Stat] = [
 	StatBlock.Stat.MELEE_DAMAGE,
 	StatBlock.Stat.CRITICAL_CHANCE,
@@ -12,8 +15,19 @@ const PANEL_STATS: Array[StatBlock.Stat] = [
 	StatBlock.Stat.LIFESTEAL_CHANCE,
 	StatBlock.Stat.ATTACK_SPEED,
 	StatBlock.Stat.MOVEMENT_SPEED,
-	StatBlock.Stat.LUCK,
+	## Luck left with the random level-up cards (WP-32); regeneration grows per Hunter level.
+	StatBlock.Stat.HEALTH_REGENERATION,
 ]
+const ROW_NODES: PackedStringArray = [
+	"StatDamage", "StatCrit", "StatDefense", "StatLifesteal", "StatAttackSpeed", "StatMoveSpeed",
+	"StatRegen",
+]
+## Units: 3 columns, regeneration alone in the third (top row; spacers fill rows 2 and 3).
+## Buildings: the extra column folds away and the grid is 2 columns again, so their longer
+## values ("1200 / 1200", "0.83s (1.2/s)") keep the room they had.
+const EXTRA_COLUMN_NODES: PackedStringArray = ["StatRegen", "SpacerRow2", "SpacerRow3"]
+const UNIT_COLUMNS := 3
+const BUILDING_COLUMNS := 2
 
 const PANEL_SIZE := Vector2(640, 200)
 const LEVEL_BADGE_SIZE := 28.0
@@ -145,10 +159,10 @@ func _cache_stat_rows() -> void:
 	_stat_values.clear()
 	if _stats_grid == null:
 		return
-	for child in _stats_grid.get_children():
-		if child is not HBoxContainer:
+	for row_name in ROW_NODES:
+		var row := _stats_grid.get_node_or_null(row_name) as HBoxContainer
+		if row == null:
 			continue
-		var row := child as HBoxContainer
 		var icon := row.get_node_or_null("Icon") as TextureRect
 		var value := row.get_node_or_null("Value") as RichTextLabel
 		if icon == null or value == null:
@@ -189,8 +203,20 @@ func _show_empty() -> void:
 	_set_xp_chrome(0.0, 0, false, false)
 
 
+## Shows or folds the extra stat column (see EXTRA_COLUMN_NODES).
+func _set_extra_column(shown: bool) -> void:
+	if _stats_grid == null:
+		return
+	_stats_grid.columns = UNIT_COLUMNS if shown else BUILDING_COLUMNS
+	for node_name in EXTRA_COLUMN_NODES:
+		var node := _stats_grid.get_node_or_null(node_name) as Control
+		if node != null:
+			node.visible = shown
+
+
 func _show_unit(unit: Unit, _controllable: bool) -> void:
 	_right_col.visible = true
+	_set_extra_column(true)
 	_portrait.texture = unit.sprite.texture if unit.sprite else null
 	_portrait.tooltip_text = ""
 	## Building bind overwrites PANEL_STATS icons; restore before unit values.
@@ -215,6 +241,7 @@ func _show_building(building: Building) -> void:
 		_show_generic(building)
 		return
 	_right_col.visible = true
+	_set_extra_column(false)
 	_portrait.texture = BuildingIcons.icon_for_def(building.def, building.level)
 	_portrait.tooltip_text = "%s Lv %d" % [building.def.display_name, building.level]
 	_bind_building_stat_values(building)
@@ -251,6 +278,19 @@ func _bind_building_stat_values(building: Building) -> void:
 			_set_stat_row(2, StatBlock.Stat.DEFENSE, "Lv %d" % building.level, "Level")
 			_set_stat_row(4, StatBlock.Stat.ATTACK_SPEED, StatIcons.format_value(building.stats, StatBlock.Stat.ATTACK_SPEED), "")
 			_set_stat_row(5, StatBlock.Stat.ATTACK_RANGE, StatIcons.format_value(building.stats, StatBlock.Stat.ATTACK_RANGE), "")
+			## WP-27 U-5: the chosen specialization with its researched value ("Frost -20 % speed";
+			## none yet → "No spec"); the tooltip explains level, value and duration.
+			_set_stat_row(3, TowerSpecText.icon_stat(building), TowerSpecText.stat_line(building),
+				TowerSpecText.tooltip(building))
+		BuildingDef.Kind.RESEARCH_CENTER:
+			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
+			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
+			var research := ResearchCatalog.get_def(building.research_id)
+			var running := "Idle" if research == null else "%s %s s" % [
+				research.display_name, StatIcons.short_number(ceilf(building.research_left))
+			]
+			_set_stat_row(2, StatBlock.Stat.MAGIC_DAMAGE, running, "Running research")
+			_set_stat_row(4, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level (= research tier)")
 		BuildingDef.Kind.WALL:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
@@ -272,7 +312,7 @@ func _bind_building_stat_values(building: Building) -> void:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
 			var interval := building.current_heal_interval()
-			_set_stat_row(1, StatBlock.Stat.HEALTH_REGENERATION, "%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()), "Heal per pulse (each target)")
+			_set_stat_row(1, StatBlock.Stat.HEALTH_REGENERATION, "%s HP / pulse" % StatIcons.short_number(building.current_heal_amount()), "Heal per pulse (one target, +15 % per level)")
 			_set_stat_row(2, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level")
 			_set_stat_row(3, StatBlock.Stat.ATTACK_SPEED, _heal_interval_text(interval), "Heal interval (pulses per second)")
 			_set_stat_row(5, StatBlock.Stat.ATTACK_RANGE, HealTargetsText.radius_and_targets(building), HealTargetsText.tooltip(building))
@@ -296,7 +336,8 @@ func _set_stat_row(index: int, stat: StatBlock.Stat, text: String, tooltip_overr
 func _wall_shield_text(building: Building) -> String:
 	if building.max_shield > 0.0:
 		return "%.0f / %.0f" % [building.shield.current, building.max_shield]
-	return "Lv %d+" % building.def.shield_unlock_level
+	## Wall shields come from the "wall_shield" research (WP-27); none before it.
+	return "Research"
 
 
 func _bind_building_health(building: Building) -> void:

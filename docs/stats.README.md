@@ -88,7 +88,7 @@ The initial character stat system supports the following stats.
 | Stat | Category | Example Base Value | Description |
 | --- | --- | ---: | --- |
 | `max_health` | Resource | 100 | Maximum amount of health |
-| `health_regeneration` | Resource | 2.0 | Health restored per second (Hunter: only after `RoleConfig.regen_delay_after_damage` with no HP loss) |
+| `health_regeneration` | Resource | 2.0 | Health restored per second (Hunter: only after `RoleConfig.regen_delay_after_damage` with no HP loss; ×`RoleConfig.sanctuary_regen_multiplier` in the shop sanctuary, see below) |
 | `defense` | Survivability | 20 | Reduces incoming damage with diminishing returns: `damage = raw * K / (K + defense)`, `K = 100` (§2.3) |
 | `movement_speed` | Movement | 5.0 | Character movement speed |
 | `melee_damage` | Damage | 10 | Damage dealt by melee attacks |
@@ -100,13 +100,16 @@ The initial character stat system supports the following stats.
 | `lifesteal_amount` | Lifesteal | 5 | Health restored when lifesteal is triggered |
 | `attack_speed` | Attack | 1.25 | Attacks per second; the attack interval is `1 / attack_speed` |
 | `attack_range` | Attack | 0 | Reach of an attack in pixels; read by Towers. Units ignore it and use `RoleConfig.attack_range` |
-| `luck` | Progression | 0.10 for the Hunter | Improves the rarity odds of Hunter level-up rewards; clamped to `0.0`–`1.0` |
+| `luck` | Progression | 0 | Unused since WP-32 (the random level-up cards are gone); kept because the enum is append-only |
+| `structure_damage` | Attack | 0 | Extra melee damage against structures as a fraction (`0.2` = +20 %); only the Hunter's melee on a Building reads it (Siege Hammer, WP-32 H-16). Shown as a percentage |
 
 All supported stats use the standard stat calculation unless explicitly documented otherwise.
 
 `StatBlock.Stat` is **append-only**: its ordinals are serialized in `.tres` files, so a new stat goes at the end of the enum, never in between.
 
-Towers use the same system: each Tower owns a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres`, and its upgrade picks are ordinary `StatModifier`s (`construction.README.md` §5). Only `RANGED_DAMAGE`, `ATTACK_SPEED`, `ATTACK_RANGE`, and the two crit stats affect a Tower; structure HP is not taken from `max_health` but from `BuildingDef.hp_for_level()`.
+Towers use the same system: each Tower owns a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres`, and its upgrade picks are ordinary `StatModifier`s (`construction.README.md` §5). Only `RANGED_DAMAGE`, `ATTACK_SPEED`, `ATTACK_RANGE`, and the two crit stats affect a Tower; structure HP is not taken from `max_health` but from `BuildingDef.hp_for_level()`. Since WP-33 the per-level damage is one PERCENT `RANGED_DAMAGE` modifier, and the Warden specialization (WP-27) adds a PERCENT `ATTACK_RANGE` modifier.
+
+Tower status effects on the Hunter (WP-27, `research.README.md`) are ordinary modifiers too: Frost adds PERCENT −x on `MOVEMENT_SPEED` and `ATTACK_SPEED`, Wound PERCENT −x on `HEALTH_REGENERATION` and `LIFESTEAL_CHANCE` (`source = "tower_status"`). Because percentages apply after flat bonuses, Wound also shrinks flat lifesteal from Frenzy or Bloodthirst. Every peer rebuilds them from the replicated timers, so the selection panel shows the slowed values.
 
 Units currently read their real reach from `RoleConfig.attack_range` and report `attack_range = 0` through their sheet.
 
@@ -115,11 +118,19 @@ Units currently read their real reach from `RoleConfig.attack_range` and report 
 Units carry host-owned `level` and `xp` (replicated). Curve math lives in `XpProgress` (`src/progression/xp_progress.gd`):
 
 ```text
-xp_to_next(level) = 100 * 1.35^(level - 1)
+xp_to_next(level) = 200 * 1.2^(level - 1)        # balance/progression/xp_curve.tres, max level 18
+xp per damage     = 1.0 against Runners, 0.15 against structures
 ```
 
-- **Hunter:** gains **1 XP per point of applied melee damage** (units and buildings). Filling the portrait XP ring levels up; overflow XP carries into the next level.
-- **Starting Hunter balance (CP-22 / follow-up):** `22.5` melee damage at `1.25` attacks/sec (`0.8s` interval), down from `25` at `1.333` attacks/sec. This reduces opening sustained damage by about `16%`. For survivability, Hunter regeneration is `3.0` HP/s after **`regen_delay_after_damage = 3.0` seconds** without taking damage (`balance/units/hunter.tres`) — same idea as wall shield recharge, in real seconds (not ticks). Movement is unchanged. The level-1 Tower deals `12` ranged damage at `1` attack/sec; its upgrades grant 10% damage/speed/range increments and smaller flat crit bonuses.
+> **WP-32 (current, docs/progression_rework.README.md §3):** levels grant fixed growth (+22 Health, +1.8 melee damage, +0.25 regeneration per level, `RoleConfig.*_per_level`) and **one skill point** each for the four skill slots Q / W / E / R (`HunterSkills`). The random reward cards, rarity and Luck described below (WP-14 / WP-22) are **removed**; the level-up popup now shows one compact card per skill slot. The Item Shop has six items with three levels each (`economy.README.md` §4.1). The bullets below are kept as history where they say otherwise.
+
+- **Hunter:** gains XP for the melee damage he applies (rates above). Filling the portrait XP ring levels up; overflow XP carries into the next level; at the max level the ring stays full.
+- **Hunter recovery (WP-39, 2026-12-02, current):**
+  - Base regeneration **6.0** HP/s, **+0.5** per level (doubled from 3.0 / +0.25). Lv 1 goes from 0 to 160 HP in ~27 s.
+  - **Sanctuary:** within `ItemShop.SANCTUARY_RADIUS` (300 px) of the Item Shop centre the final regeneration is multiplied by `RoleConfig.sanctuary_regen_multiplier` (**Hunter 10**, Runner 1 = no bonus). Lv 1: 60 HP/s, full in ~3 s. The multiplier acts on the final value, so it scales with level and items.
+  - The bonus uses the normal out-of-combat gate: nothing heals within `regen_delay_after_damage` (3 s) of a hit, inside or outside the zone. HP only, no effect on cooldowns.
+  - Host-authoritative in `Unit._regen` / `Unit.sanctuary_regen_factor`. Test: `tests/shop/item_shop_test` (`_test_sanctuary_regen`).
+- **Starting Hunter balance (CP-22 / follow-up, superseded by WP-39 for regen):** `22.5` melee damage at `1.25` attacks/sec (`0.8s` interval), down from `25` at `1.333` attacks/sec. This reduces opening sustained damage by about `16%`. For survivability, Hunter regeneration is `3.0` HP/s after **`regen_delay_after_damage = 3.0` seconds** without taking damage (`balance/units/hunter.tres`) — same idea as wall shield recharge, in real seconds (not ticks). Movement is unchanged. The level-1 Tower deals `12` ranged damage at `1` attack/sec; its upgrades grant 10% damage/speed/range increments and smaller flat crit bonuses.
 - **Hunter rewards:** each gained level queues three different stat choices. The host rolls each choice's stat, rarity, and bonus; the Hunter chooses one in the bottom-right HUD panel. Overflow levels remain queued and show one offer at a time.
 - **Reward cards (WP-22):** the three choices are `StatUpgradeCard`s (`ui/hud/widgets/stat_upgrade_card.{tscn,gd}`, 200×260; the level-up popup uses the card's `compact` mode at 172×146): a large stat icon, the stat name, a big `+X` bonus, the rarity's `(min – max)` range, and an optional footer. Rarity is shown **only** by the border / background colour (Legendary also glows), never as text. The Item Shop buy cards use the same widget with a cost + `Lv N` footer. **Level-up popup placement:** `HunterUpgradePanel` is 548×200 (18 pt title, 14 pt luck hint) — the same height as the Selection Panel — and sits directly right of it in the bottom band (`hud.gd` `_layout_chrome`); the Selection Panel (portrait + level ring, stats, Seek slot) is centred on the screen. Only if the screen is too narrow for both side by side does the popup stack above the band, right-aligned. Bonus text for both comes from one helper, `StatIcons.format_bonus(stat, value, is_percent)` (`format_amount` / `format_range` for the card lines).
 - **Rarity:** Basic (blue), Advanced (green), Rare (violet), and Legendary (gold) scale the base stat ranges by `1.0×`, `1.5×`, `2.25×`, and `3.5×`. Luck shifts the default rarity weights from `60/27/10/3` toward `43/27/20/10` at maximum Luck.

@@ -47,9 +47,11 @@ A compact clock tile (`ui/hud/match_timer/`) sits **directly above** the minimap
 
 The minimap draws a light outline of the current camera viewport so the player can see where they are looking relative to the map.
 
-### 2.2.1. Hunter Seek arrows
+Since 2026-12-02 the outline is drawn at **60 %** of the real view (`VIEW_RECT_SCALE` in `minimap_dots.gd`), centred on the camera. At full size it covered about half of the small Volcano map and hid the dots under it. Clicking the minimap still centres the camera on the clicked point. Test: `tests/vision/vision_test` (`_test_minimap_camera_frame`).
 
-While the Hunter's **Seek** skill is active (10 s), **only the casting Hunter** sees blue direction arrows on their minimap (from the Hunter toward every other living player unit). Runners and other peers never receive or draw those arrows. Positions are host-pushed to the caster only for that window and intentionally bypass fog; they do not draw unit dots through fog and leave no last-known unit ghosts. See `controls.README.md` §1.5, `SeekPresentation`, and `src/skills/seek_skill.gd`.
+### 2.2.1. Hunter Seek reveal
+
+Since WP-43 (2026-12-02) Seek no longer draws direction arrows. While Seek is aimed, **LMB on the minimap** casts it at that spot (RMB cancels). While the reveal runs, **only the casting Hunter** sees a blue ring around the revealed area on the minimap (`_draw_seek_reveal`). Runners inside it appear as normal dots, because the reveal is a vision source on the caster's machine (`VisionSystem`). See `controls.README.md` §1.5, `SeekPresentation`, `SeekOverlay` and `src/skills/seek_skill.gd`.
 
 ### 2.3. Minimap clicks
 

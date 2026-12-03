@@ -8,13 +8,16 @@ const WALL_SCENE := preload("res://src/buildings/wall.tscn")
 const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
 const MINE_SCENE := preload("res://src/buildings/crystal_mine.tscn")
 const HEAL_TOWER_SCENE := preload("res://src/buildings/heal_tower.tscn")
+const RESEARCH_CENTER_SCENE := preload("res://src/buildings/research_center.tscn")
 
 const WALL_DEF: BuildingDef = preload("res://balance/buildings/wall.tres")
 const TOWER_DEF: BuildingDef = preload("res://balance/buildings/tower.tres")
 const MINE_DEF: BuildingDef = preload("res://balance/buildings/crystal_mine.tres")
 const HEAL_TOWER_DEF: BuildingDef = preload("res://balance/buildings/heal_tower.tres")
+const RESEARCH_CENTER_DEF: BuildingDef = preload("res://balance/buildings/research_center.tres")
 
-const CELL_SIZE := 48.0
+## 64 px since the 2026-12-02 rescale (was 48): a ramp gate takes 2–3 Walls.
+const CELL_SIZE := 64.0
 
 var grid := BuildGrid.new(
 	CELL_SIZE,
@@ -31,6 +34,8 @@ var _next_building_id := 1
 
 func _ready() -> void:
 	add_to_group("construction_manager")
+	## WP-39: nothing is built in the Item Shop sanctuary (host check, ghost and raster alike).
+	validator.no_build_zones = func() -> Array[Rect2]: return ItemShop.sanctuary_zones(get_tree())
 	building_spawner.spawn_function = _spawn_building
 
 
@@ -44,6 +49,8 @@ static func scene_for(building_key: String) -> PackedScene:
 			return MINE_SCENE
 		"heal_tower":
 			return HEAL_TOWER_SCENE
+		"research_center":
+			return RESEARCH_CENTER_SCENE
 	return null
 
 
@@ -57,6 +64,8 @@ static func def_for(building_key: String) -> BuildingDef:
 			return MINE_DEF
 		"heal_tower":
 			return HEAL_TOWER_DEF
+		"research_center":
+			return RESEARCH_CENTER_DEF
 	return null
 
 
@@ -75,10 +84,17 @@ func can_place_preview(building_key: String, anchor_cell: Vector2i) -> bool:
 	if def == null:
 		return false
 	var peer_id := _local_peer_id()
-	if building_key == "crystal_mine" and (owns_crystal_mine(peer_id) or _has_queued(peer_id, "crystal_mine")):
+	if is_capped(peer_id, building_key, true):
 		return false
 	var space := get_viewport().world_2d.direct_space_state
 	return validator.can_place(anchor_cell, def.footprint, space, _builder_exclude(peer_id))
+
+
+## Build raster (local presentation): can a 1×1 footprint go on `cell` right now? Same rules as
+## placement (map bounds, terrain, structures, units) except the builder's own body and caps.
+func cell_buildable(cell: Vector2i) -> bool:
+	var space := get_viewport().world_2d.direct_space_state
+	return validator.can_place(cell, Vector2i.ONE, space, _builder_exclude(_local_peer_id()))
 
 
 ## The builder's unit, or null when the peer has none (headless sandboxes without a match).
@@ -96,17 +112,42 @@ func footprint_rect(building_key: String, anchor_cell: Vector2i) -> Rect2:
 ## One Crystal Mine per Runner. Counts any owned mine that is still in the tree
 ## (including under construction / upgrading).
 func owns_crystal_mine(peer_id: int) -> bool:
+	return owned_of_kind(peer_id, BuildingDef.Kind.CRYSTAL_MINE) != null
+
+
+## One Research Center per player (WP-27 F-1), same counting rule as the Crystal Mine.
+func owns_research_center(peer_id: int) -> bool:
+	return owned_of_kind(peer_id, BuildingDef.Kind.RESEARCH_CENTER) != null
+
+
+## The player's Research Center (or null).
+func research_center_for(peer_id: int) -> Building:
+	return owned_of_kind(peer_id, BuildingDef.Kind.RESEARCH_CENTER)
+
+
+## First owned structure of `kind` still in the tree (not queued for deletion), or null.
+func owned_of_kind(peer_id: int, kind: BuildingDef.Kind) -> Building:
 	var tree := get_tree()
 	if tree == null:
-		return false
+		return null
 	for node in tree.get_nodes_in_group("buildings"):
 		if not node is Building:
 			continue
 		var building := node as Building
-		if building.owner_peer_id != peer_id or building.def == null:
+		if building.owner_peer_id != peer_id or building.def == null or building.is_queued_for_deletion():
 			continue
-		if building.def.kind == BuildingDef.Kind.CRYSTAL_MINE:
-			return true
+		if building.def.kind == kind:
+			return building
+	return null
+
+
+## One-per-player structures: the Crystal Mine and the Research Center. `include_queued` also
+## counts a site the builder has queued but not placed yet.
+func is_capped(peer_id: int, building_key: String, include_queued: bool) -> bool:
+	if building_key == "crystal_mine":
+		return owns_crystal_mine(peer_id) or (include_queued and _has_queued(peer_id, "crystal_mine"))
+	if building_key == "research_center":
+		return owns_research_center(peer_id) or (include_queued and _has_queued(peer_id, "research_center"))
 	return false
 
 
@@ -140,8 +181,8 @@ func _server_request_build(peer_id: int, building_key: String, anchor_cell: Vect
 	if unit == null:
 		place_now(peer_id, building_key, anchor_cell)
 		return
-	if building_key == "crystal_mine" and (owns_crystal_mine(peer_id) or _has_queued(peer_id, "crystal_mine")):
-		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a Crystal Mine" % peer_id)
+	if is_capped(peer_id, building_key, true):
+		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a %s" % [peer_id, def.display_name])
 		return
 	if GameManager.crystals_for(peer_id) < def.cost_for_level(1):
 		return
@@ -159,8 +200,8 @@ func place_now(peer_id: int, building_key: String, anchor_cell: Vector2i) -> Pla
 	var def := def_for(building_key)
 	if def == null or not grid.contains_footprint(anchor_cell, def.footprint):
 		return PlaceResult.REJECTED
-	if building_key == "crystal_mine" and owns_crystal_mine(peer_id):
-		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a Crystal Mine" % peer_id)
+	if is_capped(peer_id, building_key, false):
+		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a %s" % [peer_id, def.display_name])
 		return PlaceResult.REJECTED
 	var space := get_viewport().world_2d.direct_space_state
 	if not validator.can_place(anchor_cell, def.footprint, space):
@@ -211,47 +252,120 @@ func _can_build(peer_id: int) -> bool:
 	return HudMode.is_active_runner(peer_id)
 
 
-## `pick` is a BuildingDef.TowerPath index for a Tower and a BuildingDef.HealPath index for a
-## Heal Tower; both kinds require one. Wall and Crystal Mine ignore it, so their callers keep
-## using the single-argument form.
-func request_upgrade(building_name: String, pick := -1) -> void:
+## Plain upgrade for every kind (WP-33 R-6: the Tower / Heal Tower stat picks are gone — a
+## level raises HP and, for those two, damage / heal by 15 %).
+func request_upgrade(building_name: String) -> void:
 	if _is_net_server():
-		_server_upgrade(_local_peer_id(), building_name, pick)
+		_server_upgrade(_local_peer_id(), building_name)
 	else:
-		_rpc_request_upgrade.rpc_id(1, building_name, pick)
+		_rpc_request_upgrade.rpc_id(1, building_name)
 
 
 @rpc("any_peer", "reliable")
-func _rpc_request_upgrade(building_name: String, pick: int) -> void:
+func _rpc_request_upgrade(building_name: String) -> void:
 	if not multiplayer.is_server():
 		return
-	_server_upgrade(GameManager.sender_id(multiplayer), building_name, pick)
+	_server_upgrade(GameManager.sender_id(multiplayer), building_name)
 
 
-func _server_upgrade(peer_id: int, building_name: String, pick := -1) -> void:
+func _server_upgrade(peer_id: int, building_name: String) -> void:
 	if not multiplayer.is_server() or not _can_build(peer_id):
 		return
 	var building := buildings_root.get_node_or_null(building_name) as Building
 	if building == null or building.owner_peer_id != peer_id or not building.can_upgrade():
 		return
-	var needs_pick := building.upgrade_requires_pick()
-	if needs_pick and not building.is_valid_upgrade_pick(pick):
-		## Every Tower / Heal Tower level grants a stat path. Reject before spending anything.
-		GameLog.info(
-			"CONSTRUCTION",
-			"peer %d sent upgrade for %s without a valid pick (%d)" % [peer_id, building_name, pick]
-		)
-		return
 	var cost := building.next_upgrade_cost()
 	if not GameManager.try_spend_crystals(peer_id, cost):
 		return
-	## Queue the pick only once the Crystals are actually gone — never half-apply. It takes
-	## effect when the upgrade completes, together with the new level.
-	if needs_pick:
-		building.queue_upgrade_pick(pick)
 	var next_level := building.level + 1
 	building.begin_upgrade()
 	GameLog.info("CONSTRUCTION", "peer %d upgraded %s to level %d" % [peer_id, building_name, next_level])
+
+
+## Tower specialization (WP-27 U-5): once per Tower, free, never switched; needs the matching
+## research (Building.can_specialize). `spec` is a BuildingDef.TowerSpec value.
+func request_specialize(building_name: String, spec: int) -> void:
+	if _is_net_server():
+		_server_specialize(_local_peer_id(), building_name, spec)
+	else:
+		_rpc_request_specialize.rpc_id(1, building_name, spec)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_specialize(building_name: String, spec: int) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_specialize(GameManager.sender_id(multiplayer), building_name, spec)
+
+
+## Host. Returns true when the Tower took the specialization.
+func _server_specialize(peer_id: int, building_name: String, spec: int) -> bool:
+	if not multiplayer.is_server() or not _can_build(peer_id):
+		return false
+	var tower := buildings_root.get_node_or_null(building_name) as Building
+	if tower == null or tower.owner_peer_id != peer_id:
+		return false
+	if not Building.can_specialize(tower, spec, GameManager.research_levels(peer_id)):
+		return false
+	tower.tower_spec = spec
+	GameLog.info("CONSTRUCTION", "peer %d specialized %s as %s" % [
+		peer_id, building_name, BuildingDef.TowerSpec.keys()[spec]
+	])
+	return true
+
+
+## Research (WP-27 F-4 / F-5): start the next level of `research_id` in the own Research Center
+## `center_name`. The host checks owner, tier, requirement, max level, busy and Crystals
+## (ResearchLab.start_status / server_start).
+func request_start_research(center_name: String, research_id: String) -> void:
+	if _is_net_server():
+		_server_start_research(_local_peer_id(), center_name, research_id)
+	else:
+		_rpc_request_start_research.rpc_id(1, center_name, research_id)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_start_research(center_name: String, research_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_start_research(GameManager.sender_id(multiplayer), center_name, research_id)
+
+
+## Host. Returns true when the research started.
+func _server_start_research(peer_id: int, center_name: String, research_id: String) -> bool:
+	var lab := _own_lab(peer_id, center_name)
+	return lab != null and lab.server_start(research_id)
+
+
+## The owner cancels the running research of `center_name` (refunds research_cancel_refund).
+func request_cancel_research(center_name: String) -> void:
+	if _is_net_server():
+		_server_cancel_research(_local_peer_id(), center_name)
+	else:
+		_rpc_request_cancel_research.rpc_id(1, center_name)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_cancel_research(center_name: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_cancel_research(GameManager.sender_id(multiplayer), center_name)
+
+
+## Host. Returns the refund (0 when nothing ran or the request was invalid).
+func _server_cancel_research(peer_id: int, center_name: String) -> float:
+	var lab := _own_lab(peer_id, center_name)
+	return lab.server_cancel() if lab != null else 0.0
+
+
+## Host. The ResearchLab of `peer_id`'s own Research Center named `center_name`, else null.
+func _own_lab(peer_id: int, center_name: String) -> ResearchLab:
+	if not multiplayer.is_server() or not _can_build(peer_id):
+		return null
+	var center := buildings_root.get_node_or_null(center_name) as Building
+	if center == null or center.owner_peer_id != peer_id or not center.is_research_center():
+		return null
+	return center.research_lab()
 
 
 ## Heal Tower focus (RMB on an own Wall while the Heal Tower is selected). `wall_name` ""
@@ -312,7 +426,8 @@ func _server_destroy(peer_id: int, building_name: String) -> void:
 		return
 	GameLog.info("CONSTRUCTION", "peer %d destroyed %s" % [peer_id, building_name])
 	## Selection clears via Building._exit_tree → SelectionManager.notify_entity_removed.
-	building.queue_free()
+	## A Hunter who hit it within the deny window still gets his bounty (WP-32 H-22).
+	building.server_demolish()
 
 
 func _is_net_server() -> bool:

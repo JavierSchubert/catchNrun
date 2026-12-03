@@ -1,6 +1,8 @@
 class_name StatUpgradeCard
 extends Button
-## Shared stat upgrade card (WP-22): Hunter level-up rewards and Item Shop buy cards.
+## Shared upgrade card (WP-22): Item Shop buy cards, Hunter skill ranks (WP-32) and, later,
+## research (WP-27). A card shows either a stat (set_stat) or a generic entry (set_entry: icon,
+## name, big line, small line) — same layout and look for both.
 ##
 ## Layout top -> bottom: large stat icon · stat name · big "+X" bonus · "(X – Y)" range ·
 ## footer (cost and/or level). Rarity (or any accent) is shown only through the border /
@@ -61,6 +63,11 @@ var _affordable := true
 var _level := -1
 var _placeholder := ""
 var _custom_tooltip := ""
+## Generic entry (set_entry); used instead of the stat lines while _entry_title is set.
+var _entry_icon: Texture2D
+var _entry_title := ""
+var _entry_headline := ""
+var _entry_detail := ""
 
 
 func _ready() -> void:
@@ -84,6 +91,22 @@ func set_stat(stat: int, value: float, is_percent: bool) -> void:
 	_value = value
 	_is_percent = is_percent
 	_placeholder = ""
+	_apply()
+
+
+## Generic card: `icon`, `title` (name line), `headline` (big line), `detail` (small line under
+## it, may be ""). Replaces a stat set with set_stat() until clear_entry().
+func set_entry(p_icon: Texture2D, title: String, headline: String, detail: String = "") -> void:
+	_entry_icon = p_icon
+	_entry_title = title
+	_entry_headline = headline
+	_entry_detail = detail
+	_placeholder = ""
+	_apply()
+
+
+func clear_entry() -> void:
+	_entry_title = ""
 	_apply()
 
 
@@ -159,10 +182,17 @@ func refresh() -> void:
 func _apply() -> void:
 	if not is_node_ready():
 		return
-	var showing_stat := _placeholder.is_empty() and _stat >= 0
-	_icon.visible = showing_stat
-	_range_label.visible = showing_stat and _has_range
-	if showing_stat:
+	var showing_entry := _placeholder.is_empty() and not _entry_title.is_empty()
+	var showing_stat := _placeholder.is_empty() and not showing_entry and _stat >= 0
+	_icon.visible = showing_stat or showing_entry
+	_range_label.visible = (showing_stat and _has_range) or (showing_entry and not _entry_detail.is_empty())
+	if showing_entry:
+		_icon.texture = _entry_icon
+		_name_label.text = _entry_title
+		_bonus_label.text = _entry_headline
+		_range_label.text = _entry_detail
+		tooltip_text = _custom_tooltip if not _custom_tooltip.is_empty() else _entry_title
+	elif showing_stat:
 		_icon.texture = StatIcons.icon_large(_stat)
 		_name_label.text = StatIcons.display_name(_stat as StatBlock.Stat)
 		_bonus_label.text = StatIcons.format_amount(_stat, _value, _is_percent)
@@ -176,7 +206,7 @@ func _apply() -> void:
 		_bonus_label.text = ""
 		_range_label.text = ""
 		tooltip_text = ""
-	_apply_footer(showing_stat)
+	_apply_footer(showing_stat or showing_entry)
 	_apply_style()
 
 

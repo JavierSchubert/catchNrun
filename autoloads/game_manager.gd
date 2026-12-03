@@ -15,6 +15,11 @@ signal auto_host_failed(error_code: Error)
 signal test_bot_request_completed(success: bool, message: String)
 ## Sandbox only: the locally played character changed (see local_peer_id()).
 signal sandbox_character_changed(peer_id: int)
+## Host-only: a player finished a research level (WP-27). Clients see it in `players`.
+signal research_changed(peer_id: int, research_id: String, level: int)
+## Emitted on the machine of the Hunter `peer_id` who just got a structure bounty (H-22);
+## the resource bar shows `amount` once next to the balance.
+signal bounty_paid(peer_id: int, amount: float)
 
 enum Phase { LOBBY, ROLE_SELECTION, RUNNER_PREPARATION, HUNTER_ACTIVE, ENDED }
 
@@ -29,7 +34,7 @@ const PLAYERS_SYNC_INTERVAL := 0.25
 const SANDBOX_RUNNER_ID := 1
 const SANDBOX_HUNTER_ID := TEST_PLAYER_ID
 ## Test budget for both sandbox characters, so every build / upgrade can be tried.
-const SANDBOX_CRYSTALS := 100000.0
+const SANDBOX_CRYSTALS := 1000000.0
 
 var resolved_hunter_id := -1
 ## True while the start-menu sandbox is running. Cleared by _reset_state().
@@ -39,11 +44,18 @@ var sandbox_active_peer := SANDBOX_RUNNER_ID
 var _next_test_player_id := TEST_PLAYER_ID
 var session_host_id := 0
 var test_bots_enabled := false
+## Test switches of the sandbox Test panel (game/sandbox/sandbox_panel.gd), read on the host.
+## Session-wide on purpose (a sandbox restart keeps them); off by default.
+##   debug_no_skill_cooldowns: Hunter skills are ready again right after a cast.
+##   debug_instant_build: construction and upgrades finish on the next tick.
+var debug_no_skill_cooldowns := false
+var debug_instant_build := false
 
 var config: MatchConfig
 var economy_config: EconomyConfig
 var phase := Phase.LOBBY
-## peer id -> {name, preferred_role, role, sprite_index, alive}. Role is assigned when the match starts.
+## peer id -> {name, preferred_role, role, sprite_index, alive, crystals, research}. Role is
+## assigned when the match starts; research is {research id -> level} (WP-27).
 var players: Dictionary = {}
 var time_left := 0.0
 ## Seconds since preparation / match start (ticks locally on every peer).
@@ -272,11 +284,62 @@ func set_sandbox_active(peer_id: int) -> void:
 	if not sandbox_mode or not players.has(peer_id) or peer_id == sandbox_active_peer:
 		return
 	sandbox_active_peer = peer_id
-	## Drop Seek arrows if the player leaves the casting Hunter.
+	## Drop the Seek reveal / aiming if the player leaves the casting Hunter.
+	SeekPresentation.cancel_aiming()
 	if SeekPresentation.active and SeekPresentation.caster_peer_id != peer_id:
 		SeekPresentation.end_active()
 	GameLog.info("SANDBOX", "now playing %s" % role_label(int(players[peer_id].get("role", ANY_ROLE))))
 	sandbox_character_changed.emit(peer_id)
+
+
+## --- Hunter skill loadout (WP-32, docs/progression_rework.README.md §3) -----------------
+## Three basic skills on Q / W / E and one ultimate on R, picked during the Runner preparation
+## (HunterLoadoutPanel). Stored in the roster entry ("skills") so it exists before the Hunter
+## spawns; the Hunter unit copies it in _ready.
+
+## Pool skill ids in slots Q / W / E / R for `peer_id` (the default loadout when unset).
+func hunter_loadout(peer_id: int) -> PackedInt32Array:
+	var entry: Dictionary = players.get(peer_id, {})
+	return HunterSkills.sanitize_loadout(entry.get("skills", null))
+
+
+## A Hunter may change the loadout during the Runner preparation; the sandbox Hunter any time.
+func can_change_loadout(peer_id: int) -> bool:
+	if not players.has(peer_id):
+		return false
+	if int(players[peer_id].get("role", ANY_ROLE)) != RoleConfig.Role.HUNTER:
+		return false
+	return phase == Phase.RUNNER_PREPARATION or sandbox_mode
+
+
+## Local player picks `loadout` (host checks it).
+func request_hunter_loadout(loadout: PackedInt32Array) -> void:
+	if not multiplayer.is_server():
+		_request_hunter_loadout.rpc_id(1, loadout)
+		return
+	_apply_hunter_loadout(local_peer_id(), loadout)
+
+
+@rpc("any_peer", "reliable")
+func _request_hunter_loadout(loadout: PackedInt32Array) -> void:
+	if not multiplayer.is_server():
+		return
+	_apply_hunter_loadout(sender_id(multiplayer), loadout)
+
+
+## Host-only. False (nothing changes) for an invalid loadout or outside the allowed window.
+func _apply_hunter_loadout(peer_id: int, loadout: PackedInt32Array) -> bool:
+	if not HunterSkills.is_valid_loadout(loadout) or not can_change_loadout(peer_id):
+		return false
+	var entry: Dictionary = players[peer_id]
+	entry["skills"] = PackedInt32Array(loadout)
+	players[peer_id] = entry
+	## Sandbox: the Hunter is already on the map and takes the new skills right away.
+	for node in get_tree().get_nodes_in_group("units"):
+		if node.has_method("server_apply_loadout") and int(node.get("peer_id")) == peer_id:
+			node.call("server_apply_loadout", loadout)
+	_flush_players()
+	return true
 
 
 func note_unit_spawned(role: int) -> void:
@@ -899,6 +962,8 @@ func _new_player(player_name: String, preferred_role: int) -> Dictionary:
 		"sprite_index": 0,
 		"alive": true,
 		"crystals": _starting_crystals(),
+		"skills": HunterSkills.default_loadout(),
+		"research": {},
 	}
 
 
@@ -914,8 +979,21 @@ func _normalize_players(raw_players: Dictionary) -> Dictionary:
 			"sprite_index": clampi(int(entry.get("sprite_index", 0)), 0, SPRITE_COUNT - 1),
 			"alive": bool(entry.get("alive", true)),
 			"crystals": float(entry.get("crystals", _starting_crystals())),
+			"skills": HunterSkills.sanitize_loadout(entry.get("skills", null)),
+			"research": _normalize_research(entry.get("research", {})),
 		}
 	return normalized
+
+
+## Research levels arrive as a Dictionary over RPC; keep only string ids and int levels.
+static func _normalize_research(raw: Variant) -> Dictionary:
+	var result := {}
+	if raw is Dictionary:
+		for key in (raw as Dictionary).keys():
+			var level := int((raw as Dictionary)[key])
+			if level > 0:
+				result[str(key)] = level
+	return result
 
 
 func _starting_crystals() -> float:
@@ -956,15 +1034,99 @@ func grant_crystals(peer_id: int, amount: float) -> void:
 	_mark_players_dirty()
 
 
+## --- Research (WP-27, docs/research.README.md) -------------------------------------
+
+## Research level `peer_id` has reached in `research_id` (0 = not researched).
+func research_level(peer_id: int, research_id: String) -> int:
+	if not players.has(peer_id):
+		return 0
+	return ResearchCatalog.level_in(players[peer_id], research_id)
+
+
+## Every research level of `peer_id` ({id -> level}); a copy, safe to keep.
+func research_levels(peer_id: int) -> Dictionary:
+	if not players.has(peer_id):
+		return {}
+	var research: Variant = players[peer_id].get("research", {})
+	return (research as Dictionary).duplicate() if research is Dictionary else {}
+
+
+## Host-only. Records a finished research level and replicates it at once. Research belongs to
+## the player, not to the Research Center, so it survives the center's destruction.
+func set_research_level(peer_id: int, research_id: String, level: int) -> void:
+	if not multiplayer.is_server() or not players.has(peer_id):
+		return
+	var entry: Dictionary = players[peer_id]
+	var research: Dictionary = (entry.get("research", {}) as Dictionary).duplicate()
+	research[research_id] = maxi(level, 0)
+	entry["research"] = research
+	players[peer_id] = entry
+	_flush_players()
+	research_changed.emit(peer_id, research_id, level)
+
+
 ## Host-only. Turns damage the Hunter actually applied into Crystal income. The
 ## damage -> Crystal rate lives here, not at the combat call site (docs/economy.README.md §3.1).
-func award_damage_crystals(peer_id: int, applied_damage: float) -> void:
-	if not multiplayer.is_server() or applied_damage <= 0.0:
-		return
+## Returns the Crystals granted (0 when nothing was paid), for the Hunter's income popup.
+func award_damage_crystals(peer_id: int, applied_damage: float) -> float:
+	if not multiplayer.is_server() or applied_damage <= 0.0 or not players.has(peer_id):
+		return 0.0
 	var rate := economy_config.hunter_crystals_per_damage if economy_config != null else 0.0
 	if rate <= 0.0:
-		return
-	grant_crystals(peer_id, applied_damage * rate)
+		return 0.0
+	var amount := applied_damage * rate
+	grant_crystals(peer_id, amount)
+	return amount
+
+
+## Host-only. Structure bounty (WP-32 H-22, docs/economy.README.md §3.2): the Hunter `peer_id`
+## destroyed (or forced the owner to demolish) a structure the owner had put `invested`
+## Crystals into; he gets structure_bounty_for(invested). The payout is announced once to
+## that Hunter's machine (bounty_paid -> resource bar pop). Returns the Crystals paid.
+func award_structure_bounty(peer_id: int, invested: float, structure_name := "") -> float:
+	if not multiplayer.is_server() or invested <= 0.0 or not players.has(peer_id):
+		return 0.0
+	var amount := structure_bounty_for(invested)
+	if amount <= 0.0:
+		return 0.0
+	grant_crystals(peer_id, amount)
+	## Spent / earned big sums replicate at once, like try_spend_crystals.
+	_flush_players()
+	GameLog.info("ECONOMY", "peer %d bounty %d for %s (invested %d)" % [
+		peer_id, int(amount), structure_name, int(invested)
+	])
+	match bounty_route(peer_id):
+		"local":
+			bounty_paid.emit(peer_id, amount)
+		"rpc":
+			_rpc_bounty_paid.rpc_id(peer_id, amount)
+	return amount
+
+
+## Bounty for destroying a structure with `invested` Crystals in it:
+## round(hunter_structure_bounty_base + hunter_structure_bounty_share x invested), 0 for nothing.
+func structure_bounty_for(invested: float) -> float:
+	if invested <= 0.0 or economy_config == null:
+		return 0.0
+	return roundf(
+		economy_config.hunter_structure_bounty_base
+		+ invested * economy_config.hunter_structure_bounty_share
+	)
+
+
+## Where a bounty announcement for `peer_id` goes: "local" (this machine plays that Hunter:
+## host, offline, sandbox), "rpc" (a connected remote peer), "none" (e.g. a disconnected peer).
+func bounty_route(peer_id: int) -> String:
+	if peer_id == local_peer_id():
+		return "local"
+	if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().has(peer_id):
+		return "rpc"
+	return "none"
+
+
+@rpc("authority", "reliable")
+func _rpc_bounty_paid(amount: float) -> void:
+	bounty_paid.emit(local_peer_id(), amount)
 
 
 # --- Roster replication throttle ------------------------------------------------------

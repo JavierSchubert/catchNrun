@@ -30,7 +30,7 @@ offset_bottom = 90.0
 theme_override_font_sizes/font_size = 14
 text = "Tower combat test
 The dummy Hunter patrols in and out of the Tower's range. Watch a projectile leave the
-Tower and land before the HP drops. Use the buttons to apply one upgrade pick at a time."
+Tower and land before the HP drops. Upgrade raises the Tower one level (+15 % damage)."
 
 [node name="StatsLabel" type="Label" parent="HUD"]
 unique_name_in_owner = true
@@ -48,29 +48,11 @@ offset_right = 236.0
 offset_bottom = 560.0
 theme_override_constants/separation = 6
 
-[node name="PickDamageButton" type="Button" parent="HUD/Picks"]
+[node name="UpgradeButton" type="Button" parent="HUD/Picks"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 30)
 layout_mode = 2
-text = "Pick: Damage"
-
-[node name="PickSpeedButton" type="Button" parent="HUD/Picks"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 30)
-layout_mode = 2
-text = "Pick: Attack Speed"
-
-[node name="PickCritButton" type="Button" parent="HUD/Picks"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 30)
-layout_mode = 2
-text = "Pick: Crit"
-
-[node name="PickRangeButton" type="Button" parent="HUD/Picks"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 30)
-layout_mode = 2
-text = "Pick: Range"
+text = "Upgrade (+15 % damage)"
 
 [node name="HealButton" type="Button" parent="HUD/Picks"]
 unique_name_in_owner = true

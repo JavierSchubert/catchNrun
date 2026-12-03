@@ -133,6 +133,8 @@ Items **do not** block building unless a specific item is explicitly configured 
 
 `world` is the shared membership / ground context. It does not by itself mean “blocked”. Map borders and non-buildable volumes are authored as `obstacle` (or another blocker layer), not merely as `world`.
 
+On the Volcano map (WP-38, `docs/volcano_map.README.md`) every cliff rim, cliff band, ramp rail, gate post, lava pool and the map border is a `StaticBody2D` on `obstacle`: units cannot walk there and footprints overlapping them are rejected. Each ramp has a generated gate of 2 Walls (`VolcanoMap.gate_cells`, 64 px cells): built, it stops the Hunter (body radius 40); Runners (22) still get out through the end gap or the door cell `VolcanoMap.gate_door` left free (`docs/volcano_map.README.md` §4).
+
 ## 6. Runtime Responsibilities
 
 ```text

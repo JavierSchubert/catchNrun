@@ -5,6 +5,9 @@ extends RefCounted
 
 var grid: BuildGrid
 var blocker_mask := PhysicsLayers.BUILD_BLOCKERS
+## No-build circles (WP-39 sanctuary): returns Array[Rect2] as Rect2(centre, Vector2(r, r)).
+## Unset = no zones.
+var no_build_zones: Callable
 
 
 func _init(p_grid: BuildGrid = null) -> void:
@@ -16,9 +19,23 @@ func can_place(anchor_cell: Vector2i, footprint: Vector2i, space: PhysicsDirectS
 		return false
 	if not grid.contains_footprint(anchor_cell, footprint):
 		return false
+	if _overlaps_no_build_zone(grid.footprint_world_rect(anchor_cell, footprint)):
+		return false
 	if space == null:
 		return true
 	return not _overlaps_blockers(anchor_cell, footprint, space, exclude)
+
+
+## A footprint is rejected when any part of it lies inside a no-build circle.
+func _overlaps_no_build_zone(rect: Rect2) -> bool:
+	if not no_build_zones.is_valid():
+		return false
+	for zone in no_build_zones.call():
+		var centre: Vector2 = zone.position
+		var closest := centre.clamp(rect.position, rect.end)
+		if closest.distance_to(centre) < zone.size.x:
+			return true
+	return false
 
 
 func _overlaps_blockers(
