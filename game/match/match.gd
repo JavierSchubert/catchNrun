@@ -19,6 +19,8 @@ var _spawned: Dictionary = {}
 
 func _ready() -> void:
 	_spawn_item_shop()
+	## After the shop: its sanctuary is a no-build zone the dummy placement has to respect.
+	_spawn_training_dummies()
 	spawner.spawn_function = _spawn_unit
 	GameManager.all_players_loaded.connect(_spawn_pending)
 	GameManager.phase_changed.connect(_on_phase_changed)
@@ -45,6 +47,20 @@ func _spawn_item_shop() -> void:
 		shop.global_position = spot
 	shop.name = "ItemShop"
 	add_child(shop)
+
+
+## Sandbox only: the "Hunter training ground" scenario puts a ring of training dummies around
+## the Hunter spawn (SandboxDummyField). Every other scenario, and every real match, places none.
+func _spawn_training_dummies() -> void:
+	if not GameManager.sandbox_mode:
+		return
+	var count := SandboxScenarios.dummy_count(GameManager.sandbox_scenario)
+	if count <= 0:
+		return
+	var construction := get_node_or_null("ConstructionManager") as ConstructionManager
+	var root := get_node_or_null("BuildingsRoot") as Node2D
+	var centre := map.hunter_spawn_position() if map != null else PlateauMap.hunter_spawn_position()
+	SandboxDummyField.populate(root, construction, centre, count)
 
 
 func _on_phase_changed(_phase: GameManager.Phase) -> void:

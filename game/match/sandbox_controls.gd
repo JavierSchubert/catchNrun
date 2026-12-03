@@ -16,6 +16,7 @@ const PANEL_WIDTH := SandboxLayout.COLUMN_WIDTH
 var _runner_button: Button
 var _hunter_button: Button
 var _hint: Label
+var _scenario_label: Label
 
 
 func _ready() -> void:
@@ -34,6 +35,12 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
 	box.add_child(title)
 
+	_scenario_label = Label.new()
+	_scenario_label.add_theme_font_size_override("font_size", 12)
+	_scenario_label.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35, 0.8))
+	_scenario_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_scenario_label)
+
 	var characters := HBoxContainer.new()
 	characters.add_theme_constant_override("separation", 6)
 	box.add_child(characters)
@@ -45,6 +52,9 @@ func _ready() -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
 	box.add_child(actions)
+	var scenario := _add_button(actions, "Scenario", false)
+	scenario.tooltip_text = "Switch to another sandbox scenario (restarts the sandbox)."
+	scenario.pressed.connect(_open_scenario_picker)
 	var restart := _add_button(actions, "Restart", false)
 	restart.tooltip_text = "Fresh sandbox: both characters respawn, buildings are removed."
 	restart.pressed.connect(func() -> void:
@@ -81,12 +91,22 @@ func _dock() -> void:
 	SandboxLayout.place(self, layout, SandboxLayout.Slot.CONTROLS)
 
 
+## Opens the scenario cards; picking one restarts the sandbox into it.
+func _open_scenario_picker() -> void:
+	SoundManager.play_ui()
+	var picker := SandboxScenarioPicker.open_over(self, GameManager.sandbox_scenario)
+	picker.scenario_chosen.connect(func(scenario_id: String) -> void:
+		GameManager.restart_sandbox(scenario_id)
+	)
+
+
 func _process(_delta: float) -> void:
 	var active := GameManager.local_peer_id()
 	_runner_button.set_pressed_no_signal(active == GameManager.SANDBOX_RUNNER_ID)
 	_hunter_button.set_pressed_no_signal(active == GameManager.SANDBOX_HUNTER_ID)
 	_runner_button.disabled = not _is_character_alive(GameManager.SANDBOX_RUNNER_ID)
 	_hunter_button.disabled = not _is_character_alive(GameManager.SANDBOX_HUNTER_ID)
+	_scenario_label.text = SandboxScenarios.title_of(GameManager.sandbox_scenario)
 	if active == GameManager.SANDBOX_HUNTER_ID:
 		_hint.text = "Hunter: RMB an enemy or structure to attack, A + LMB attack-move."
 	else:

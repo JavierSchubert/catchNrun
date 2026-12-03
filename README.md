@@ -89,6 +89,7 @@ docs/
 ├── gameplay.README.md
 ├── minimap.README.md
 ├── project_architecture.README.md
+├── sandbox.README.md
 ├── selection_panel.README.md
 ├── stats.README.md
 └── ui_audio.README.md
@@ -107,6 +108,7 @@ Each document owns a specific part of the game design and implementation.
 | `gameplay.README.md` | High-level game rules, session screens, role selection, teams, match flow, objectives, Runner preparation phase, and win/loss behavior |
 | `minimap.README.md` | Minimap presentation, team knowledge, visible entities, and last-known information |
 | `project_architecture.README.md` | Repository structure, technical architecture, Godot conventions, multiplayer, testing, and deployment |
+| `sandbox.README.md` | Sandbox scenarios, training dummies, and the live balance editor (F2) |
 | `selection_panel.README.md` | Selected-entity information and contextual actions shown in the bottom HUD |
 | `stats.README.md` | Character stats, modifiers, constraints, stat calculation, critical hits, and lifesteal |
 | `ui_audio.README.md` | Settings dock, audio buses / playlist, lobby presentation, sandbox chrome layout |
@@ -152,8 +154,11 @@ Stat calculation
 Fog-of-war minimap presentation
 -> minimap.README.md
 
-Settings dock, music playlist, lobby UX, sandbox chrome
+Settings dock, music playlist, lobby UX, sandbox chrome layout
 -> ui_audio.README.md
+
+Sandbox scenarios, training dummies, live balance editing
+-> sandbox.README.md
 
 Camera edge scroll / overscroll padding / UI hover / minimap click
 -> controls.README.md §2
@@ -195,6 +200,8 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
 | Match map | `game/maps/volcano_map/volcano_map.tscn` (Volcano map, 6144×4096, plateaus + ramps + gates; `docs/volcano_map.README.md`) |
 | Sandbox | All god-mode chrome in one column flush left (x 16), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slots Controls / Stack / Stats / Tests, loaded by `sandbox_layout.gd`); headless default **on** |
+| Sandbox scenarios | Lobby **Sandbox** opens a scenario picker: Free play / Hunter training ground / Early game (`docs/sandbox.README.md`) |
+| Balance editor | `F2` in the sandbox: edit every `balance/*.tres` value live, reset per field, optionally save back |
 | Match HUD status | Top-center (not offset for the sandbox) |
 
 ### Camera (`MatchCamera`)

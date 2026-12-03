@@ -17,6 +17,8 @@ var bot_lifetime := 0.0 ## --bot-lifetime=SECONDS: the bot leaves after this lon
 var report_path := "" ## --report=PATH: write a JSON report of what this process observed.
 var open_scene := "" ## --scene=lobby|selection|game|sandbox. Opens that screen directly.
 var test_role := "runner" ## --test-role=runner|hunter. Role used by --scene=game.
+## --sandbox-scenario=ID: the SandboxScenarios id --scene=sandbox opens with. Empty = default.
+var sandbox_scenario := ""
 
 
 func _ready() -> void:
@@ -33,6 +35,12 @@ func _ready() -> void:
 	report_path = str(options.get("report", ""))
 	open_scene = str(options.get("scene", ""))
 	test_role = str(options.get("test-role", "runner"))
+	sandbox_scenario = str(options.get("sandbox-scenario", ""))
+	if not sandbox_scenario.is_empty() and not SandboxScenarios.has(sandbox_scenario):
+		push_error("Unknown --sandbox-scenario '%s' (use %s)." % [
+			sandbox_scenario, ", ".join(SandboxScenarios.ids())
+		])
+		sandbox_scenario = ""
 	if not bot_role.is_empty() and bot_role not in ["runner", "hunter"]:
 		push_error("Unknown --bot role '%s' (use runner or hunter)." % bot_role)
 		bot_role = ""

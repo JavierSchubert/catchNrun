@@ -44,6 +44,12 @@ var _sandbox_stat_mods: Array[StatModifier] = []
 var _stats_readout: Label
 var _no_cooldowns_check: CheckBox
 var _instant_build_check: CheckBox
+## Live balance editor overlay (F2). Built once, hidden until opened.
+var _balance_editor: SandboxBalanceEditor
+## Training-dummy section of the Test panel ("Hunter training ground" scenario).
+var _dummy_readout: Label
+var _dummy_hp_spin: SpinBox
+var _dummy_invincible_check: CheckBox
 
 
 func _ready() -> void:
@@ -87,6 +93,9 @@ func _ready() -> void:
 		_build_tests_panel()
 	_build_stats_panel()
 	_build_status_panel(stack)
+	## On top of the chrome column, so the overlay covers the panels it can change.
+	_balance_editor = SandboxBalanceEditor.new()
+	root.add_child(_balance_editor)
 	_log_listener = _on_game_log_line
 	GameLog.add_listener(_log_listener)
 	GameManager.test_bot_request_completed.connect(_on_test_bot_request_completed)
@@ -104,17 +113,35 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _collapsibles.is_empty() or not event is InputEventKey:
+	## _ready() bails out without building anything when the sandbox is off (bots, headless,
+	## release builds), so no sandbox hotkey may swallow input in those runs.
+	if _root == null or not LaunchOptions.sandbox_enabled:
+		return
+	if not event is InputEventKey:
 		return
 	var key := event as InputEventKey
-	if not key.pressed or key.echo or key.physical_keycode != KEY_G:
+	if not key.pressed or key.echo:
 		return
-	if _root != null and not _root.visible:
+	if not _root.visible:
+		return
+	## F2 is free of gameplay bindings (Q/W/E/R, 1–4, A, C, F, G, H, T, Space) on purpose.
+	if key.physical_keycode == KEY_F2:
+		_toggle_balance_editor()
+		get_viewport().set_input_as_handled()
+		return
+	if _collapsibles.is_empty() or key.physical_keycode != KEY_G:
 		return
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return
 	_toggle_all_collapsed()
 	get_viewport().set_input_as_handled()
+
+
+func _toggle_balance_editor() -> void:
+	if _balance_editor == null or _status == null:
+		return
+	_balance_editor.toggle()
+	_status.text = "Balance editor %s (F2)." % ("open" if _balance_editor.visible else "closed")
 
 
 func _build_action_bar(stack: Control) -> void:
@@ -279,6 +306,22 @@ func _build_stats_panel() -> void:
 	_instant_build_check = _add_check(box, "Instant build", _on_instant_build_toggled)
 	_instant_build_check.tooltip_text = "Construction and upgrades finish at once."
 
+	## Live balance (F2): every number under balance/ while the game runs.
+	var balance_label := _section_label(box, "Balance")
+	var balance_row := HBoxContainer.new()
+	balance_row.add_theme_constant_override("separation", 6)
+	box.add_child(balance_row)
+	var edit_values := _add_text_button(balance_row, "Edit values (F2)", _toggle_balance_editor)
+	edit_values.tooltip_text = \
+		"Change tower damage, upgrade costs, Hunter stats … and see it immediately."
+	var reset_values := _add_text_button(balance_row, "Reset", _reset_balance)
+	reset_values.tooltip_text = "Put every value edited this session back to its .tres."
+	var balance_buttons: Array[Control] = [edit_values, reset_values]
+	for button in balance_buttons:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var dummy_controls := _build_dummy_section(box)
+
 	var stats_label := _section_label(box, "Stats")
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -293,6 +336,8 @@ func _build_stats_panel() -> void:
 		switches_label,
 		_no_cooldowns_check,
 		_instant_build_check,
+		balance_label,
+		balance_row,
 		stats_label,
 		grid,
 		_add_text_button(grid, "Crit +25%", _sandbox_add_crit_chance),
@@ -305,7 +350,90 @@ func _build_stats_panel() -> void:
 	]
 	hidden.append_array(level_buttons)
 	hidden.append_array(skill_buttons)
+	hidden.append_array(balance_buttons)
+	hidden.append_array(dummy_controls)
 	_register_collapsible(panel, toggle, hidden)
+
+
+## Training-dummy dials of the "Hunter training ground" scenario (SandboxScenarios). The rows
+## exist in every scenario but say so when no dummy is on the map, so the panel layout does not
+## jump when you switch scenario. Returns the controls that fold away with the panel.
+func _build_dummy_section(box: Node) -> Array[Control]:
+	var label := _section_label(box, "Training dummies")
+
+	_dummy_readout = Label.new()
+	_dummy_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dummy_readout.add_theme_font_size_override("font_size", 12)
+	_dummy_readout.add_theme_color_override("font_color", Color(0.78, 0.86, 0.92))
+	box.add_child(_dummy_readout)
+
+	var hp_row := HBoxContainer.new()
+	hp_row.add_theme_constant_override("separation", 6)
+	box.add_child(hp_row)
+	var hp_label := Label.new()
+	hp_label.text = "HP"
+	hp_label.add_theme_font_size_override("font_size", 12)
+	hp_row.add_child(hp_label)
+	_dummy_hp_spin = SpinBox.new()
+	_dummy_hp_spin.min_value = 1.0
+	_dummy_hp_spin.max_value = 10000000.0
+	_dummy_hp_spin.step = 50.0
+	_dummy_hp_spin.value = TrainingDummy.max_health_setting
+	_dummy_hp_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dummy_hp_spin.value_changed.connect(_on_dummy_hp_changed)
+	hp_row.add_child(_dummy_hp_spin)
+
+	_dummy_invincible_check = _add_check(box, "Invincible", _on_dummy_invincible_toggled)
+	_dummy_invincible_check.tooltip_text = \
+		"The dummy never goes down, so a sustained-DPS run is never cut short."
+
+	var reset_row := HBoxContainer.new()
+	reset_row.add_theme_constant_override("separation", 6)
+	box.add_child(reset_row)
+	var reset_buttons: Array[Control] = [
+		_add_text_button(reset_row, "Reset dummies", _reset_dummies),
+		_add_text_button(reset_row, "Clear DPS", _clear_dummy_stats),
+	]
+	for button in reset_buttons:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var controls: Array[Control] = [
+		label, _dummy_readout, hp_row, hp_label, _dummy_hp_spin,
+		_dummy_invincible_check, reset_row,
+	]
+	controls.append_array(reset_buttons)
+	return controls
+
+
+func _on_dummy_hp_changed(value: float) -> void:
+	TrainingDummy.max_health_setting = maxf(value, 1.0)
+	for dummy in SandboxDummyField.all(get_tree()):
+		dummy.refresh_from_settings()
+	_status.text = "Sandbox: dummy HP %.0f." % TrainingDummy.max_health_setting
+
+
+func _on_dummy_invincible_toggled(on: bool) -> void:
+	TrainingDummy.invincible = on
+	_status.text = "Sandbox: dummies %s." % ("invincible" if on else "destructible")
+
+
+func _reset_dummies() -> void:
+	var dummies := SandboxDummyField.all(get_tree())
+	for dummy in dummies:
+		dummy.reset_now()
+	_status.text = "Sandbox: %d dummy/dummies reset." % dummies.size()
+
+
+func _clear_dummy_stats() -> void:
+	for dummy in SandboxDummyField.all(get_tree()):
+		dummy.reset_stats()
+	_status.text = "Sandbox: dummy damage counters cleared."
+
+
+## Puts every balance value edited in this session back to the one in its .tres.
+func _reset_balance() -> void:
+	var count := SandboxBalanceTuner.reset_all(get_tree())
+	_status.text = "Balance: %d field(s) back to the .tres values." % count
 
 
 func _section_label(parent: Node, text: String) -> Label:
@@ -921,6 +1049,23 @@ func _refresh() -> void:
 		_no_cooldowns_check.set_pressed_no_signal(GameManager.debug_no_skill_cooldowns)
 	if _instant_build_check != null:
 		_instant_build_check.set_pressed_no_signal(GameManager.debug_instant_build)
+	if _dummy_invincible_check != null:
+		_dummy_invincible_check.set_pressed_no_signal(TrainingDummy.invincible)
+	_refresh_dummy_readout()
+
+
+## Total damage and rolling DPS over every training dummy on the map (SandboxDummyField).
+func _refresh_dummy_readout() -> void:
+	if _dummy_readout == null:
+		return
+	var data := SandboxDummyField.readout(get_tree())
+	if int(data["count"]) == 0:
+		_dummy_readout.text = "No dummy here — pick the \"%s\" scenario." % \
+			SandboxScenarios.title_of(SandboxScenarios.HUNTER_DUMMY)
+		return
+	_dummy_readout.text = "%d dummies | %.0f damage | %.1f DPS (%.0f s window)" % [
+		int(data["count"]), float(data["total"]), float(data["dps"]), TrainingDummy.DPS_WINDOW
+	]
 
 
 func _should_show_web_panel(is_online: bool, is_dedicated_server: bool, is_host: bool) -> bool:

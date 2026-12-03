@@ -883,6 +883,33 @@ func _on_died() -> void:
 		queue_free()
 
 
+## Sandbox tool (SandboxBalanceTuner.apply_live). Re-seeds everything this structure baked in
+## from its BuildingDef when it was built: max HP, the wall shield and the tower stat sheet.
+## The damage already taken is kept as a share of max HP, so raising a Wall's HP in the balance
+## editor does not quietly heal a wall the Hunter is chewing through.
+func debug_refresh_from_def() -> void:
+	if def == null or health == null:
+		return
+	## A structure that already fell is left alone: health.setup() would revive it, and the
+	## take_damage below would kill it a second time — paying the Hunter his bounty twice.
+	if not health.is_alive():
+		return
+	var share := clampf(health.current / max_health, 0.0, 1.0) if max_health > 0.0 else 1.0
+	max_health = def.hp_for_level(maxi(level, 1))
+	health.setup(max_health)
+	if share < 1.0:
+		health.take_damage(max_health * (1.0 - share), max_health)
+	sync_current_health = health.current
+	max_shield = _shield_for_level(level)
+	shield.set_maximum(max_shield)
+	sync_current_shield = shield.current
+	if is_tower():
+		## set_base re-emits stats_changed, so an edited tower_base_stats reaches the
+		## attack controller even though the StatBlock object itself did not change.
+		stats.set_base(def.tower_base_stats)
+		_rebuild_tower_stats()
+
+
 ## Host-only. The owner demolishes this structure (ConstructionManager._server_destroy). If a
 ## Hunter hit it within the deny window, he still gets the bounty — demolishing never denies.
 ## Returns the bounty paid (0 when none).

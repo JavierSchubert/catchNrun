@@ -681,6 +681,34 @@ func debug_set_level(target_level: int) -> void:
 	GameLog.info("SANDBOX", "%s set to level %d" % [name_label.text if name_label else str(peer_id), level])
 
 
+## Sandbox tool (SandboxBalanceTuner.apply_live). Re-seeds what this unit took from its
+## RoleConfig when it spawned: the stat sheet's base block, the per-level growth and the attack
+## reach. Shop items, skills and research stay as they are — they are modifiers on top of the
+## base and never need rebuilding. Current health keeps its share of max health, so raising the
+## Hunter's HP in the balance editor does not heal him mid-fight.
+func debug_refresh_from_config() -> void:
+	if config == null:
+		return
+	var before_max := stats.final_value(StatBlock.Stat.MAX_HEALTH)
+	var share := clampf(health.current / before_max, 0.0, 1.0) if before_max > 0.0 else 1.0
+	stats.set_base(_base_stats())
+	## Force a rebuild even though `level` did not change: the per-level values may have.
+	_applied_growth_level = -1
+	_apply_level_growth()
+	attack.attack_range = config.attack_range
+	attack.acquisition_range = config.acquisition_range
+	_apply_derived_stats()
+	## A fallen character is left alone: health.setup() would revive it and the take_damage
+	## below would fire `died` a second time, eliminating the player twice.
+	if _health_initialized and health.is_alive() and _is_net_server():
+		var maximum := stats.final_value(StatBlock.Stat.MAX_HEALTH)
+		health.setup(maximum)
+		if share < 1.0:
+			health.take_damage(maximum * (1.0 - share), maximum)
+		sync_health = health.current
+		_applied_max_health = maximum
+
+
 ## Host-only sandbox tool ("No skill cooldowns" switch): every running cooldown ends now.
 func debug_clear_cooldowns() -> void:
 	if not _is_net_server():
