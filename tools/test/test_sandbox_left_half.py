@@ -150,6 +150,7 @@ def hud_rects(view: tuple[float, float], role: str) -> dict[str, Rect]:
     up_w, up_h = _vec(hud, "UPGRADE_SIZE")
     status_top = _num(hud, "STATUS_TOP")
     clearance = _num(hud, "RESOURCE_CLEARANCE")
+    status_left = _num(hud, "STATUS_LEFT")
     w, h = view
     runner, hunter = role == "runner", role == "hunter"
 
@@ -168,7 +169,7 @@ def hud_rects(view: tuple[float, float], role: str) -> dict[str, Rect]:
     ## Observers never get the winner line in practice; role states use all 4 lines.
     status_lines = 3 if role == "none" else 4
     rects: dict[str, Rect] = {
-        "Status": (clearance, status_top, w - right_clear, status_top + status_lines * STATUS_LINE_HEIGHT),
+        "Status": (status_left, status_top, w - right_clear, status_top + status_lines * STATUS_LINE_HEIGHT),
         "ResourceBar": (w * 0.5 - clearance * 0.5, 16.0, w * 0.5 + clearance * 0.5, 64.0),
         "Minimap": (margin, bottom - mini_h, margin + mini_w, bottom),
         "MatchTimer": (margin, bottom - mini_h - gap - timer_h, margin + timer_w, bottom - mini_h - gap),
@@ -240,10 +241,12 @@ def test_panels_use_layout_scene() -> None:
 def test_one_panel_fixed_size() -> None:
     """Tabs switch pages inside a fixed-size panel, so nothing can grow over the HUD."""
     panel = _read(PANEL)
-    body = panel[panel.index("func _set_collapsed") :]
+    body = panel[panel.index("func _apply_size") :]
     body = body[: body.index("\nfunc ")]
-    assert "COLLAPSED_HEIGHT if collapsed else EXPANDED_HEIGHT" in body
-    assert panel.count("PanelContainer.new()") == 1, "the god-mode chrome must be one panel"
+    assert "COLLAPSED_HEIGHT if _collapsed else EXPANDED_HEIGHT" in body
+    ## One outer panel; the Game tab's fold cards (_fold) live inside it.
+    assert panel.count("_panel = PanelContainer.new()") == 1, "the god-mode chrome must be one panel"
+    assert panel.count("PanelContainer.new()") == 2, "only the panel and the fold card helper"
 
 
 def test_scene_has_every_slot_in_left_column() -> None:

@@ -23,8 +23,8 @@ const GROUP := "sandbox_layout"
 ## Group of the god-mode panel's Sandbox tab page; SandboxControls dock into it.
 const SANDBOX_PAGE_GROUP := "god_mode_sandbox_page"
 
-## Panel width inside the column.
-const COLUMN_WIDTH := 260.0
+## Panel width inside the column (the All values tab widens it, see sandbox_panel.gd).
+const COLUMN_WIDTH := 460.0
 
 
 ## A fresh layout instance with the editor-only helpers stripped.

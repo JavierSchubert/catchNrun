@@ -108,7 +108,7 @@ Each document owns a specific part of the game design and implementation.
 | `gameplay.README.md` | High-level game rules, session screens, role selection, teams, match flow, objectives, Runner preparation phase, and win/loss behavior |
 | `minimap.README.md` | Minimap presentation, team knowledge, visible entities, and last-known information |
 | `project_architecture.README.md` | Repository structure, technical architecture, Godot conventions, multiplayer, testing, and deployment |
-| `sandbox.README.md` | Sandbox scenarios, training dummies, and the live balance editor (F2) |
+| `sandbox.README.md` | Sandbox scenarios, training dummies, and live balance editing (Inspect / All values, F2) |
 | `selection_panel.README.md` | Selected-entity information and contextual actions shown in the bottom HUD |
 | `stats.README.md` | Character stats, modifiers, constraints, stat calculation, critical hits, and lifesteal |
 | `ui_audio.README.md` | Settings dock, audio buses / playlist, lobby presentation, sandbox chrome layout |
@@ -199,9 +199,9 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel; audio overlay opens to the gear's left, top-aligned |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
 | Match map | `game/maps/volcano_map/volcano_map.tscn` (Volcano map, 6144×4096, plateaus + ramps + gates; `docs/volcano_map.README.md`) |
-| Sandbox | One tabbed god-mode panel flush left (x 16, tabs Sandbox / Test / Dummies / Session / Log, fixed size, `G` minimizes), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slot GodMode, loaded by `sandbox_layout.gd`); bot headless default **on** |
+| Sandbox | One god-mode panel flush left (x 16, 460 px wide, tabs Game / Inspect / All values / Log, fixed height, `G` minimizes), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slot GodMode, loaded by `sandbox_layout.gd`); bot headless default **on** |
 | Sandbox scenarios | Lobby **Sandbox** opens a scenario picker: Free play / Hunter training ground / Early game (`docs/sandbox.README.md`) |
-| Balance editor | `F2` in the sandbox: edit every `balance/*.tres` value live, reset per field, optionally save back |
+| Balance values | God-mode **Inspect** (the selected entity) and **All values** (`F2`, every `balance/*.tres`): each value once, in collapsible categories, live on everything on the map; reset per file / all, optionally save back |
 | Match HUD status | Top-center (not offset for the sandbox) |
 
 ### Camera (`MatchCamera`)

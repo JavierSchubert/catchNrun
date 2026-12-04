@@ -66,11 +66,13 @@ def test_selection_panel_binds_level_badge() -> None:
 
 
 def test_sandbox_level_controls() -> None:
-    ## WP-32: the sandbox Test panel sets the Hunter level directly (replaced "XP +50").
+    ## WP-32: the god-mode Inspect tab sets the selected Hunter's level directly (replaced
+    ## "XP +50"); the switches stay on the Game tab.
+    values = _read("ui/sandbox/inspect_view.gd")
+    assert "_sandbox_set_level" in values
+    assert "hunter.level - 1" in values and "hunter.level + 1" in values
+    assert "debug_set_level" in values
     sandbox = _read("game/sandbox/sandbox_panel.gd")
-    assert "_sandbox_set_level" in sandbox
-    assert "_sandbox_change_level" in sandbox
-    assert "debug_set_level" in sandbox
     assert "No skill cooldowns" in sandbox
     assert "Instant build" in sandbox
     unit = _read("src/units/unit/unit.gd")

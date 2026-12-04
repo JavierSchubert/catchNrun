@@ -204,7 +204,7 @@ func _test_sandbox_action_bar() -> void:
 	)
 	sandbox.set("_headless", CheckBox.new())
 	sandbox.set("_bin_edit", LineEdit.new())
-	sandbox.call("_build_session_page", root)
+	sandbox.call("_build_session_section", root)
 	var runner_button := _button_with_text(root, "+ Runner")
 	var hunter_button := _button_with_text(root, "+ Hunter")
 	_check(runner_button != null and runner_button.icon != null, "sandbox shows a Runner bot icon")
@@ -214,15 +214,16 @@ func _test_sandbox_action_bar() -> void:
 	sandbox.free()
 
 
-## One tabbed god-mode panel: it starts minimized, G expands / minimizes it, only the tabs
-## that apply are shown and no button label appears twice on a page.
+## One god-mode panel with three tabs (Game, Values, Log): it starts minimized, G expands /
+## minimizes it, the Game tab swaps sandbox and session tools, and no button label appears
+## twice on a page.
 func _test_sandbox_panels_minimize() -> void:
 	var host := Control.new()
 	add_child(host)
 	var sandbox := Node.new()
 	sandbox.set_script(load("res://game/sandbox/sandbox_panel.gd"))
 	add_child(sandbox)
-	for field in ["_state", "_peers", "_status", "_stats_readout"]:
+	for field in ["_state", "_peers", "_status"]:
 		sandbox.set(field, Label.new())
 	sandbox.set("_headless", CheckBox.new())
 	sandbox.set("_bin_edit", LineEdit.new())
@@ -238,16 +239,41 @@ func _test_sandbox_panels_minimize() -> void:
 	sandbox.call("_toggle_collapsed")
 	_check(not body.visible, "G minimizes it again")
 
-	var script: GDScript = sandbox.get_script()
-	var tab: Dictionary = script.get_script_constant_map()["Tab"]
-	var outside: Array = script.call("available_tabs", false, false)
-	var inside: Array = script.call("available_tabs", true, false)
-	var training: Array = script.call("available_tabs", true, true)
-	_check(outside == [tab["SESSION"], tab["LOG"]], "outside the sandbox: Session and Log only")
-	_check(inside == [tab["SANDBOX"], tab["TEST"], tab["LOG"]],
-		"in the sandbox: Sandbox, Test, Log — no multiplayer Session tools")
-	_check(training.has(tab["DUMMIES"]) and not inside.has(tab["DUMMIES"]),
-		"the Dummies tab only shows while dummies are on the map")
+	var tab_buttons: Dictionary = sandbox.get("_tab_buttons")
+	var titles: Array = []
+	for key in tab_buttons:
+		titles.append((tab_buttons[key] as Button).text)
+	_check(titles == ["Game", "Inspect", "All values", "Log"],
+		"four tabs: Game, Inspect, All values, Log (got %s)" % [titles])
+	_check(sandbox.get("_inspect") is SandboxInspectView, "the Inspect tab is the entity inspector")
+	_check(sandbox.get("_all_values") is SandboxAllValuesView, "the All values tab lists every file")
+
+	## Wider than the old 260 px column; All values widens it further, F2 toggles it.
+	sandbox.call("_toggle_collapsed")
+	_check(is_equal_approx(panel.custom_minimum_size.x, 460.0), "the panel is 460 px wide")
+	sandbox.call("_toggle_all_values")
+	_check(int(sandbox.get("_current_tab")) == 2, "F2 opens All values")
+	_check(is_equal_approx(panel.custom_minimum_size.x, 800.0), "All values widens the panel to 800 px")
+	sandbox.call("_toggle_all_values")
+	_check(int(sandbox.get("_current_tab")) != 2, "F2 again goes back")
+	_check(is_equal_approx(panel.custom_minimum_size.x, 460.0), "and the panel narrows again")
+	sandbox.call("_toggle_collapsed")
+
+	var sandbox_section := sandbox.get("_sandbox_section") as Control
+	## The fold card around the docked controls (header + body), see sandbox_panel._fold.
+	var sandbox_card := sandbox_section.get_parent().get_parent() as Control
+	var session_section := sandbox.get("_session_section") as Control
+	var was_sandbox := GameManager.sandbox_mode
+	GameManager.sandbox_mode = false
+	sandbox.call("_refresh_sections")
+	_check(session_section.visible and not sandbox_card.visible,
+		"outside the sandbox the Game tab shows the session tools")
+	GameManager.sandbox_mode = true
+	sandbox.call("_refresh_sections")
+	_check(sandbox_card.visible and not session_section.visible,
+		"in the sandbox the Game tab shows the sandbox controls, not the session tools")
+	_check(sandbox_section.is_in_group("god_mode_sandbox_page"), "SandboxControls dock into the Game tab")
+	GameManager.sandbox_mode = was_sandbox
 
 	## Deduplicated: inside one page, no two buttons share a label.
 	var pages: Dictionary = sandbox.get("_pages")

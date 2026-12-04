@@ -110,6 +110,10 @@ static func _is_editable(property: Dictionary) -> bool:
 		return false
 	if usage & PROPERTY_USAGE_EDITOR == 0:
 		return false
+	## An enum (BuildingDef.kind, RoleConfig.role, ...) is identity, not balance: editing the
+	## number would turn a Tower into a Wall.
+	if int(property["hint"]) == PROPERTY_HINT_ENUM:
+		return false
 	var type := int(property["type"])
 	return NUMERIC_TYPES.has(type) or TABLE_TYPES.has(type)
 
@@ -128,6 +132,19 @@ static func _nested_of(resource: Resource) -> Array[Dictionary]:
 				"resource": value as Resource,
 			})
 	return result
+
+
+## Search rule shared by the F2 editor and the god-mode Values tab: a sheet matches a
+## lower-case `filter` when its label, its group or any of its field names contains it.
+static func sheet_matches(sheet: Dictionary, filter: String) -> bool:
+	if filter.is_empty():
+		return true
+	if filter in str(sheet["label"]).to_lower() or filter in str(sheet["group"]).to_lower():
+		return true
+	for field in fields(sheet["resource"] as Resource):
+		if filter in str(field["name"]).to_lower():
+			return true
+	return false
 
 
 ## Group label for a balance file, from the directory it sits in.

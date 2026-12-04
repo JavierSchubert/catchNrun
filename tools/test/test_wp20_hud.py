@@ -106,7 +106,10 @@ def test_god_mode_panel_clear_of_gear() -> None:
 
 def test_collapse_keeps_left_edge() -> None:
     # The slotted panel folds through its min size only; its offsets are never touched.
-    body = _func_body(_read(SANDBOX_PANEL), "_set_collapsed")
+    panel = _read(SANDBOX_PANEL)
+    ## _set_collapsed and the tab switch size the panel through _apply_size.
+    body = _func_body(panel, "_set_collapsed") + _func_body(panel, "_apply_size")
+    assert "_apply_size()" in _func_body(panel, "_set_collapsed")
     assert "custom_minimum_size" in body
     assert "offset_" not in body
 

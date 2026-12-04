@@ -3,41 +3,51 @@ extends Node
 ## browser host. Hidden for bots, headless runs, release builds without --sandbox, and
 ## non-host browser clients.
 ##
-## ONE panel with tabs, so no two debug panels can overlap or offer the same button twice. It
-## sits in the single "GodMode" slot of game/sandbox/sandbox_layout.tscn (flush left, see
-## sandbox_layout.gd). Its size is fixed — COLLAPSED_HEIGHT minimized, EXPANDED_HEIGHT open —
-## so switching tabs never moves anything; a page that is too long scrolls inside the panel.
-## `G` minimizes / expands it, `F2` opens the balance editor.
+## ONE panel with four tabs, so no two debug panels can overlap or offer the same control
+## twice. It sits in the single "GodMode" slot of game/sandbox/sandbox_layout.tscn (flush left,
+## see sandbox_layout.gd). Its height is fixed — COLLAPSED_HEIGHT minimized, EXPANDED_HEIGHT
+## open — so switching tabs never moves anything vertically; a long page scrolls inside. It is
+## COLUMN_WIDTH wide, WIDE_WIDTH on the All values tab (file list + values side by side).
+## `G` minimizes / expands it, `F2` opens All values (again, or Esc: back to the last tab).
+## While the scenario picker is open the panel shrinks to its header, so they never overlap.
 ##
-## Tabs (only the ones that apply are shown, see available_tabs()):
-##   Sandbox  start-menu sandbox: play Runner / Hunter, scenario, restart, exit, start Crystals
-##            (the SandboxControls of the match HUD dock into this page)
-##   Test     active sandbox character: Hunter level / skills, switches, stat bumps, balance F2
-##   Dummies  training-dummy dials and DPS readout (only while dummies are on the map)
-##   Session  multiplayer test tools outside the sandbox: host, bots, continue, skip, reset,
-##            open a screen directly
-##   Log      match state, peers, game log
-## The status line under the tabs is shared: every button reports there.
+## Tabs:
+##   Game        what you play and how, in collapsible categories: in the sandbox the
+##               SandboxControls (scenario, Runner / Hunter, Restart, Exit, Start Crystals) dock
+##               in here; outside it the multiplayer test tools (host, continue, skip, reset,
+##               bots, open a screen directly). The session-wide switches are always there.
+##   Inspect     SandboxInspectView: what you selected — its actions (heal, destroy, Hunter
+##               level / skills, training dummies) and its balance values in collapsible
+##               categories, only the fields the game reads.
+##   All values  SandboxAllValuesView: every balance file, searchable, same categories.
+##   Log         match state, peers, game log.
+## The status line under the pages is shared: every control reports there.
 
 const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
 const RUNNER_ICON := preload("res://assets/sprites/units/Player_1.png")
 const HUNTER_ICON := preload("res://assets/sprites/units/Enemy_1.png")
+const INSPECT_ICON := "res://assets/sprites/ui/stats_button.png"
+const ALL_VALUES_ICON := "res://assets/sprites/ui/inventory_button.png"
+const LOG_ICON := "res://assets/sprites/ui/refresh.png"
 
 ## Height of the minimized panel: just its header row plus the panel margins.
 const COLLAPSED_HEIGHT := 48.0
 ## Height of the open panel. Fixed, so a tab switch never resizes it; pages scroll inside.
 ## Must keep the panel above the match timer (tools/test/test_sandbox_left_half.py).
 const EXPANDED_HEIGHT := 760.0
+## Width on the All values tab: file list (SandboxAllValuesView.LIST_WIDTH) + values.
+const WIDE_WIDTH := 800.0
 const ACCENT := Color(0.95, 0.82, 0.35)
 
-enum Tab { SANDBOX, TEST, DUMMIES, SESSION, LOG }
+enum Tab { GAME, INSPECT, ALL_VALUES, LOG }
 const TAB_TITLES := {
-	Tab.SANDBOX: "Sandbox",
-	Tab.TEST: "Test",
-	Tab.DUMMIES: "Dummies",
-	Tab.SESSION: "Session",
+	Tab.GAME: "Game",
+	Tab.INSPECT: "Inspect",
+	Tab.ALL_VALUES: "All values",
 	Tab.LOG: "Log",
 }
+## Game tab categories open on first show; the open state is kept for the session.
+static var _fold_open: Dictionary = {}
 
 var _status: Label
 var _state: Label
@@ -55,8 +65,18 @@ var _toggle_button: Button
 var _collapsed := true
 var _tab_buttons: Dictionary = {} ## Tab -> Button
 var _pages: Dictionary = {} ## Tab -> ScrollContainer
-var _current_tab: int = Tab.SESSION
+var _current_tab: int = Tab.GAME
 var _last_sandbox_mode := false
+## Game tab: the part shown in the sandbox (SandboxControls dock in) and the one outside it.
+var _sandbox_section: VBoxContainer
+var _session_section: VBoxContainer
+var _inspect: SandboxInspectView
+var _all_values: SandboxAllValuesView
+## The tab F2 / Esc returns to from All values.
+var _previous_tab: int = Tab.GAME
+## The panel minimized itself for the scenario picker; restore it when the picker closes.
+var _minimized_for_picker := false
+var _restore_after_picker := false
 var _runner_button: Button
 var _hunter_button: Button
 var _continue_button: Button
@@ -66,16 +86,8 @@ var _is_web_client := false
 var _runner_count := 0
 var _hunter_count := 0
 var _log_listener: Callable
-## Flat StatModifiers applied via the Test tab (cleared with Reset stats).
-var _sandbox_stat_mods: Array[StatModifier] = []
-var _stats_readout: Label
 var _no_cooldowns_check: CheckBox
 var _instant_build_check: CheckBox
-## Live balance editor overlay (F2). Built once, hidden until opened.
-var _balance_editor: SandboxBalanceEditor
-var _dummy_readout: Label
-var _dummy_hp_spin: SpinBox
-var _dummy_invincible_check: CheckBox
 
 
 func _ready() -> void:
@@ -89,7 +101,6 @@ func _ready() -> void:
 	_peers = Label.new()
 	_bin_edit = LineEdit.new()
 	_headless = CheckBox.new()
-	_stats_readout = Label.new()
 
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -108,9 +119,6 @@ func _ready() -> void:
 	root.add_child(_layout)
 
 	_build_panel()
-	## On top of the panel, so the overlay covers the values it can change.
-	_balance_editor = SandboxBalanceEditor.new()
-	root.add_child(_balance_editor)
 	_log_listener = _on_game_log_line
 	GameLog.add_listener(_log_listener)
 	GameManager.test_bot_request_completed.connect(_on_test_bot_request_completed)
@@ -141,7 +149,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	## F2 is free of gameplay bindings (Q/W/E/R, 1–4, A, C, F, G, H, T, Space) on purpose.
 	if key.physical_keycode == KEY_F2:
-		_toggle_balance_editor()
+		_toggle_all_values()
 		get_viewport().set_input_as_handled()
 		return
 	if _panel == null or key.physical_keycode != KEY_G:
@@ -150,23 +158,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	_toggle_collapsed()
 	get_viewport().set_input_as_handled()
-
-
-## The tabs that make sense right now, in display order. Pure, so tests can check it.
-## In the sandbox the multiplayer Session tools do nothing (and their Runner / Hunter / Reset
-## buttons would read like the sandbox's own), so Session is a non-sandbox tab and the
-## sandbox ones only exist in the sandbox.
-static func available_tabs(sandbox_mode: bool, has_dummies: bool) -> Array[int]:
-	var tabs: Array[int] = []
-	if sandbox_mode:
-		tabs.append(Tab.SANDBOX)
-		tabs.append(Tab.TEST)
-		if has_dummies:
-			tabs.append(Tab.DUMMIES)
-	else:
-		tabs.append(Tab.SESSION)
-	tabs.append(Tab.LOG)
-	return tabs
 
 
 # --- Panel shell -------------------------------------------------------------------------
@@ -211,19 +202,32 @@ func _build_panel() -> void:
 	column.add_child(body)
 	_body = body
 
-	## Tab buttons wrap inside the narrow column; one ButtonGroup = exactly one is pressed.
-	var tabs := HFlowContainer.new()
-	tabs.add_theme_constant_override("h_separation", 4)
-	tabs.add_theme_constant_override("v_separation", 4)
+	## The tabs share the width; one ButtonGroup = exactly one is pressed.
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
 	body.add_child(tabs)
 	var group := ButtonGroup.new()
+	var icons := {
+		Tab.GAME: RUNNER_ICON,
+		Tab.INSPECT: SandboxValueSection.small_icon(INSPECT_ICON),
+		Tab.ALL_VALUES: SandboxValueSection.small_icon(ALL_VALUES_ICON),
+		Tab.LOG: SandboxValueSection.small_icon(LOG_ICON),
+	}
 	for tab in TAB_TITLES:
 		var button := Button.new()
 		button.text = str(TAB_TITLES[tab])
+		button.icon = icons[tab]
+		button.expand_icon = true
+		button.add_theme_constant_override("icon_max_width", 18)
 		button.toggle_mode = true
 		button.button_group = group
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(0, 28)
+		button.custom_minimum_size = Vector2(0, 32)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		## The four tabs share the fixed width; a label is cut rather than widening the panel.
+		button.clip_text = true
+		if tab == Tab.ALL_VALUES:
+			button.tooltip_text = "Every balance value, searchable (F2)."
 		button.pressed.connect(func() -> void:
 			SoundManager.play_ui()
 			_select_tab(tab)
@@ -232,10 +236,9 @@ func _build_panel() -> void:
 		_tab_buttons[tab] = button
 
 	body.add_child(HSeparator.new())
-	_build_sandbox_page(_new_page(body, Tab.SANDBOX))
-	_build_test_page(_new_page(body, Tab.TEST))
-	_build_dummy_page(_new_page(body, Tab.DUMMIES))
-	_build_session_page(_new_page(body, Tab.SESSION))
+	_build_game_page(_new_page(body, Tab.GAME))
+	_build_inspect_page(_new_page(body, Tab.INSPECT))
+	_build_all_values_page(body)
 	_build_log_page(_new_page(body, Tab.LOG))
 
 	body.add_child(HSeparator.new())
@@ -244,14 +247,14 @@ func _build_panel() -> void:
 	_status.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
 	body.add_child(_status)
 
-	_select_tab(Tab.SESSION)
+	_select_tab(Tab.GAME)
 	_set_collapsed(true)
 
 
 ## A scrolling page for `tab`; returns the VBox its controls go into.
 func _new_page(body: Control, tab: int) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
-	scroll.name = "%sPage" % str(TAB_TITLES[tab])
+	scroll.name = "%sPage" % str(TAB_TITLES[tab]).replace(" ", "")
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -265,23 +268,35 @@ func _new_page(body: Control, tab: int) -> VBoxContainer:
 
 
 func _select_tab(tab: int) -> void:
+	if tab != _current_tab and _current_tab != Tab.ALL_VALUES:
+		_previous_tab = _current_tab
 	_current_tab = tab
 	for key in _pages:
 		(_pages[key] as Control).visible = key == tab
 	var button := _tab_buttons.get(tab) as Button
 	if button != null:
 		button.set_pressed_no_signal(true)
+	_apply_size()
+
+
+## Panel width for the current tab: the file list of All values needs the wide panel.
+func panel_width() -> float:
+	return WIDE_WIDTH if _current_tab == Tab.ALL_VALUES and not _collapsed else SandboxLayout.COLUMN_WIDTH
 
 
 func _set_collapsed(collapsed: bool) -> void:
 	_collapsed = collapsed
 	_body.visible = not collapsed
-	_panel.custom_minimum_size = Vector2(
-		SandboxLayout.COLUMN_WIDTH, COLLAPSED_HEIGHT if collapsed else EXPANDED_HEIGHT
-	)
-	_panel.reset_size()
+	_apply_size()
 	_toggle_button.text = "Expand" if collapsed else "Minimize"
 	_toggle_button.tooltip_text = "%s the god-mode panel (G)" % ("Expand" if collapsed else "Minimize")
+
+
+func _apply_size() -> void:
+	if _panel == null or _body == null:
+		return
+	_panel.custom_minimum_size = Vector2(panel_width(), COLLAPSED_HEIGHT if _collapsed else EXPANDED_HEIGHT)
+	_panel.reset_size()
 
 
 ## `G`: minimize / expand the god-mode panel.
@@ -289,111 +304,128 @@ func _toggle_collapsed() -> void:
 	_set_collapsed(not _collapsed)
 
 
-func _toggle_balance_editor() -> void:
-	if _balance_editor == null or _status == null:
+## `F2`: All values, on the file the Inspect tab shows; again (or Esc) back to the last tab.
+func _toggle_all_values() -> void:
+	if _panel == null:
 		return
-	_balance_editor.toggle()
-	_status.text = "Balance editor %s (F2)." % ("open" if _balance_editor.visible else "closed")
+	if _current_tab == Tab.ALL_VALUES and not _collapsed:
+		_select_tab(_previous_tab)
+		_status.text = "All values closed (F2)."
+		return
+	if _inspect != null and not _inspect.current_path().is_empty():
+		_all_values.open_file(_inspect.current_path())
+	_select_tab(Tab.ALL_VALUES)
+	_set_collapsed(false)
+	_status.text = "All values (F2 or Esc: back)."
+
+
+## _input, not _unhandled_input: the search field has focus on All values and would swallow Esc.
+func _input(event: InputEvent) -> void:
+	if _panel == null or _collapsed or _current_tab != Tab.ALL_VALUES:
+		return
+	if not event is InputEventKey:
+		return
+	var key := event as InputEventKey
+	if key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE:
+		_select_tab(_previous_tab)
+		get_viewport().set_input_as_handled()
 
 
 # --- Pages -------------------------------------------------------------------------------
 
-## The match HUD's SandboxControls (Runner / Hunter, Scenario, Restart, Exit, Start Crystals)
-## dock into this page through the group, so they are part of the panel instead of a second one.
-func _build_sandbox_page(page: VBoxContainer) -> void:
-	page.add_to_group(SandboxLayout.SANDBOX_PAGE_GROUP)
+## Game tab, in collapsible categories. The sandbox category is where the match HUD's
+## SandboxControls dock (group), so the sandbox has one panel; the session categories hold the
+## multiplayer tools, which do nothing in the sandbox and would read like its own Runner /
+## Hunter / Restart buttons there.
+func _build_game_page(page: VBoxContainer) -> void:
+	_sandbox_section = _fold(page, "sandbox", "Sandbox", RUNNER_ICON)
+	_sandbox_section.add_to_group(SandboxLayout.SANDBOX_PAGE_GROUP)
 
+	_session_section = VBoxContainer.new()
+	_session_section.add_theme_constant_override("separation", 6)
+	page.add_child(_session_section)
+	_build_session_section(_session_section)
 
-## Test tab (WP-32): Hunter level and skills, the two test switches (no skill cooldowns,
-## instant build), the balance editor and flat stat bumps for the active sandbox character.
-func _build_test_page(page: VBoxContainer) -> void:
-	_stats_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stats_readout.add_theme_font_size_override("font_size", 12)
-	_stats_readout.add_theme_color_override("font_color", Color(0.78, 0.86, 0.92))
-	_stats_readout.text = "Select a unit in the match"
-	page.add_child(_stats_readout)
-
-	## Hunter level: − / + one level, or straight to Lv 1 / max. 0 XP into the new level.
-	_section_label(page, "Hunter")
-	var level_row := _row(page)
-	_add_text_button(level_row, "−", _sandbox_change_level.bind(-1))
-	_add_text_button(level_row, "+", _sandbox_change_level.bind(1))
-	_add_text_button(level_row, "Lv 1", _sandbox_set_level.bind(1))
-	_add_text_button(level_row, "Max", _sandbox_set_level.bind(XpProgress.max_level()))
-	var skills_row := _row(page)
-	_add_text_button(skills_row, "Choose skills", _sandbox_open_loadout)
-	_add_text_button(skills_row, "Reset skills", _sandbox_reset_skills)
-
-	_section_label(page, "Switches")
-	_no_cooldowns_check = _add_check(page, "No skill cooldowns", _on_no_cooldowns_toggled)
+	var switches := _fold(page, "switches", "Switches", SandboxValueSection.small_icon(SandboxValueSection.CLOCK_ICON))
+	_no_cooldowns_check = _add_check(switches, "No skill cooldowns", _on_no_cooldowns_toggled)
 	_no_cooldowns_check.tooltip_text = "Hunter skills are ready again right after a cast."
-	_instant_build_check = _add_check(page, "Instant build", _on_instant_build_toggled)
+	_instant_build_check = _add_check(switches, "Instant build", _on_instant_build_toggled)
 	_instant_build_check.tooltip_text = "Construction and upgrades finish at once."
 
-	## Live balance (F2): every number under balance/ while the game runs. Reset lives in the
-	## editor itself (Reset / Reset all), so it is not repeated here.
-	_section_label(page, "Balance")
-	var edit_values := _add_text_button(_row(page), "Edit values (F2)", _toggle_balance_editor)
-	edit_values.tooltip_text = \
-		"Change tower damage, upgrade costs, Hunter stats … and see it immediately."
 
-	_section_label(page, "Stats")
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	page.add_child(grid)
-	for button in [
-		_add_text_button(grid, "Crit +25%", _sandbox_add_crit_chance),
-		_add_text_button(grid, "Crit dmg +50%", _sandbox_add_crit_damage),
-		_add_text_button(grid, "Lifesteal +25%", _sandbox_add_lifesteal_chance),
-		_add_text_button(grid, "LS amount +10", _sandbox_add_lifesteal_amount),
-		_add_text_button(grid, "Damage +15", _sandbox_add_damage),
-		_add_text_button(grid, "Regen +5/s", _sandbox_add_regen),
-		_add_text_button(grid, "Reset stats", _sandbox_clear_stat_mods),
-	]:
-		(button as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func _build_inspect_page(page: VBoxContainer) -> void:
+	_inspect = SandboxInspectView.new()
+	_inspect.status.connect(func(text: String) -> void: _status.text = text)
+	page.add_child(_inspect)
 
 
-## Training-dummy dials of the "Hunter training ground" scenario (SandboxScenarios). The tab
-## only shows while dummies are on the map.
-func _build_dummy_page(page: VBoxContainer) -> void:
-	_dummy_readout = Label.new()
-	_dummy_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_dummy_readout.add_theme_font_size_override("font_size", 12)
-	_dummy_readout.add_theme_color_override("font_color", Color(0.78, 0.86, 0.92))
-	page.add_child(_dummy_readout)
+## Not a scrolling page: the file list and the values scroll on their own.
+func _build_all_values_page(body: Control) -> void:
+	_all_values = SandboxAllValuesView.new()
+	_all_values.name = "AllValuesPage"
+	_all_values.status.connect(func(text: String) -> void: _status.text = text)
+	body.add_child(_all_values)
+	_pages[Tab.ALL_VALUES] = _all_values
 
-	var hp_row := _row(page)
-	var hp_label := Label.new()
-	hp_label.text = "HP"
-	hp_label.add_theme_font_size_override("font_size", 12)
-	hp_row.add_child(hp_label)
-	_dummy_hp_spin = SpinBox.new()
-	_dummy_hp_spin.min_value = 1.0
-	_dummy_hp_spin.max_value = 10000000.0
-	_dummy_hp_spin.step = 50.0
-	_dummy_hp_spin.value = TrainingDummy.max_health_setting
-	_dummy_hp_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_dummy_hp_spin.value_changed.connect(_on_dummy_hp_changed)
-	hp_row.add_child(_dummy_hp_spin)
 
-	_dummy_invincible_check = _add_check(page, "Invincible", _on_dummy_invincible_toggled)
-	_dummy_invincible_check.tooltip_text = \
-		"The dummy never goes down, so a sustained-DPS run is never cut short."
+## A collapsible category of the Game tab ("▾ Switches"): returns the body its controls go
+## into. The wrapper (header + body) is the body's parent, so hiding a whole category means
+## hiding `body.get_parent()`.
+func _fold(parent: Node, id: String, title: String, icon: Texture2D) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.name = "%sFold" % title.replace(" ", "")
+	card.add_theme_stylebox_override("panel", _fold_style())
+	parent.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	card.add_child(column)
+	var header := Button.new()
+	header.flat = true
+	header.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	header.focus_mode = Control.FOCUS_NONE
+	header.icon = icon
+	header.expand_icon = true
+	header.add_theme_constant_override("icon_max_width", 18)
+	header.add_theme_font_size_override("font_size", 14)
+	header.add_theme_color_override("font_color", ACCENT)
+	column.add_child(header)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	column.add_child(body)
+	var open := bool(_fold_open.get(id, true))
+	var apply := func(is_open: bool) -> void:
+		body.visible = is_open
+		header.text = "%s  %s" % ["▾" if is_open else "▸", title]
+	apply.call(open)
+	header.pressed.connect(func() -> void:
+		SoundManager.play_ui()
+		var next := not bool(_fold_open.get(id, true))
+		_fold_open[id] = next
+		apply.call(next)
+	)
+	return body
 
-	var reset_row := _row(page)
-	_add_text_button(reset_row, "Reset dummies", _reset_dummies)
-	_add_text_button(reset_row, "Clear DPS", _clear_dummy_stats)
+
+func _fold_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.105, 0.12, 0.145, 1.0)
+	style.border_color = Color(0.2, 0.23, 0.27, 1.0)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 8
+	style.content_margin_top = 4
+	style.content_margin_right = 8
+	style.content_margin_bottom = 8
+	return style
 
 
 ## Multiplayer test tools (outside the sandbox): host, bots, match flow, open a screen directly.
-func _build_session_page(page: VBoxContainer) -> void:
-	_section_label(page, "Session")
+func _build_session_section(page: VBoxContainer) -> void:
+	var session := _fold(page, "session", "Session", SandboxValueSection.small_icon(LOG_ICON))
 	var actions := HFlowContainer.new()
 	actions.add_theme_constant_override("h_separation", 6)
 	actions.add_theme_constant_override("v_separation", 6)
-	page.add_child(actions)
+	session.add_child(actions)
 	if not _is_web_client:
 		_add_text_button(actions, "Host", _host)
 	_continue_button = _add_text_button(actions, "Continue", _continue_to_selection)
@@ -401,11 +433,11 @@ func _build_session_page(page: VBoxContainer) -> void:
 	_skip_button.tooltip_text = "Skip Runner preparation and spawn the Hunter."
 	_reset_button = _add_text_button(actions, "Reset match", _reset_match)
 
-	_section_label(page, "Bots")
+	var bots_fold := _fold(page, "bots", "Bots", HUNTER_ICON)
 	var bots := HFlowContainer.new()
 	bots.add_theme_constant_override("h_separation", 6)
 	bots.add_theme_constant_override("v_separation", 6)
-	page.add_child(bots)
+	bots_fold.add_child(bots)
 	_runner_button = _add_icon_button(bots, "+ Runner", RUNNER_ICON, _add_runner)
 	_runner_button.tooltip_text = "Start a Runner bot that joins the lobby."
 	_hunter_button = _add_icon_button(bots, "+ Hunter", HUNTER_ICON, _add_hunter)
@@ -416,14 +448,13 @@ func _build_session_page(page: VBoxContainer) -> void:
 		_headless.text = "Headless"
 		_headless.button_pressed = true
 		_headless.tooltip_text = "Launch bots without a window"
-		page.add_child(_headless)
+		bots_fold.add_child(_headless)
 		_bin_edit.placeholder_text = "Godot executable"
 		_bin_edit.text = OS.get_executable_path()
 		_bin_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		page.add_child(_bin_edit)
+		bots_fold.add_child(_bin_edit)
 
-		_section_label(page, "Open a screen directly")
-		var screens := _row(page)
+		var screens := _row(_fold(page, "screens", "Open a screen directly", SandboxValueSection.small_icon(INSPECT_ICON)))
 		_add_text_button(screens, "Lobby", _test_lobby)
 		_add_text_button(screens, "Roles", _test_selection)
 		_add_text_button(screens, "Game", _test_game)
@@ -448,6 +479,20 @@ func _build_log_page(page: VBoxContainer) -> void:
 	page.add_child(_log_view)
 
 
+func _on_no_cooldowns_toggled(on: bool) -> void:
+	GameManager.debug_no_skill_cooldowns = on
+	if on:
+		for node in get_tree().get_nodes_in_group("units"):
+			if node is Unit and (node as Unit).role() == RoleConfig.Role.HUNTER:
+				(node as Unit).debug_clear_cooldowns()
+	_status.text = "Switch: skill cooldowns %s." % ("off" if on else "on")
+
+
+func _on_instant_build_toggled(on: bool) -> void:
+	GameManager.debug_instant_build = on
+	_status.text = "Switch: instant build %s." % ("on" if on else "off")
+
+
 # --- Widgets -----------------------------------------------------------------------------
 
 func _row(parent: Node) -> HBoxContainer:
@@ -455,15 +500,6 @@ func _row(parent: Node) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 6)
 	parent.add_child(row)
 	return row
-
-
-func _section_label(parent: Node, text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 13)
-	label.add_theme_color_override("font_color", Color(ACCENT, 0.85))
-	parent.add_child(label)
-	return label
 
 
 func _add_check(parent: Node, text: String, callback: Callable) -> CheckBox:
@@ -527,199 +563,6 @@ func _panel_style(bg: Color) -> StyleBoxFlat:
 	style.content_margin_right = 10
 	style.content_margin_bottom = 8
 	return style
-
-
-# --- Training dummies --------------------------------------------------------------------
-
-func _on_dummy_hp_changed(value: float) -> void:
-	TrainingDummy.max_health_setting = maxf(value, 1.0)
-	for dummy in SandboxDummyField.all(get_tree()):
-		dummy.refresh_from_settings()
-	_status.text = "Sandbox: dummy HP %.0f." % TrainingDummy.max_health_setting
-
-
-func _on_dummy_invincible_toggled(on: bool) -> void:
-	TrainingDummy.invincible = on
-	_status.text = "Sandbox: dummies %s." % ("invincible" if on else "destructible")
-
-
-func _reset_dummies() -> void:
-	var dummies := SandboxDummyField.all(get_tree())
-	for dummy in dummies:
-		dummy.reset_now()
-	_status.text = "Sandbox: %d dummy/dummies reset." % dummies.size()
-
-
-func _clear_dummy_stats() -> void:
-	for dummy in SandboxDummyField.all(get_tree()):
-		dummy.reset_stats()
-	_status.text = "Sandbox: dummy damage counters cleared."
-
-
-# --- Test tab ----------------------------------------------------------------------------
-
-func _active_sandbox_unit() -> Unit:
-	if not GameManager.sandbox_mode:
-		return null
-	var peer := GameManager.local_peer_id()
-	for node in get_tree().get_nodes_in_group("units"):
-		if not node is Unit:
-			continue
-		var unit := node as Unit
-		if unit.peer_id == peer and unit.is_alive():
-			return unit
-	return null
-
-
-func _sandbox_add_flat(stat: StatBlock.Stat, value: float, label: String) -> void:
-	var unit := _active_sandbox_unit()
-	if unit == null:
-		_status.text = "No active sandbox unit to buff."
-		return
-	var modifier := StatModifier.new()
-	modifier.kind = StatModifier.Kind.FLAT
-	modifier.scope = StatModifier.Scope.ONE_STAT
-	modifier.stat = stat
-	modifier.value = value
-	unit.stats.add_modifier(modifier)
-	_sandbox_stat_mods.append(modifier)
-	_status.text = "Sandbox: %s on %s" % [label, unit.name_label.text if unit.name_label else str(unit.peer_id)]
-	_refresh_stats_readout()
-
-
-func _sandbox_add_crit_chance() -> void:
-	_sandbox_add_flat(StatBlock.Stat.CRITICAL_CHANCE, 0.25, "Crit chance +25%")
-
-
-func _sandbox_add_crit_damage() -> void:
-	_sandbox_add_flat(StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER, 0.5, "Crit damage +50%")
-
-
-func _sandbox_add_lifesteal_chance() -> void:
-	_sandbox_add_flat(StatBlock.Stat.LIFESTEAL_CHANCE, 0.25, "Lifesteal chance +25%")
-
-
-func _sandbox_add_lifesteal_amount() -> void:
-	_sandbox_add_flat(StatBlock.Stat.LIFESTEAL_AMOUNT, 10.0, "Lifesteal amount +10")
-
-
-func _sandbox_add_damage() -> void:
-	_sandbox_add_flat(StatBlock.Stat.MELEE_DAMAGE, 15.0, "Melee damage +15")
-
-
-func _sandbox_add_regen() -> void:
-	_sandbox_add_flat(StatBlock.Stat.HEALTH_REGENERATION, 5.0, "Regen +5/s")
-
-
-## The active sandbox character when it is the Hunter; else null with a status hint.
-func _active_hunter() -> Unit:
-	var unit := _active_sandbox_unit()
-	if unit == null or unit.role() != RoleConfig.Role.HUNTER:
-		_status.text = "Play the Hunter for this (Sandbox tab: Hunter)."
-		return null
-	return unit
-
-
-func _sandbox_change_level(step: int) -> void:
-	var hunter := _active_hunter()
-	if hunter != null:
-		_sandbox_set_level(hunter.level + step)
-
-
-func _sandbox_set_level(target_level: int) -> void:
-	var hunter := _active_hunter()
-	if hunter == null:
-		return
-	hunter.debug_set_level(target_level)
-	_status.text = "Sandbox: Hunter Lv %d, %d skill point(s) to spend (keys 1–4)." % [
-		hunter.level, hunter.unspent_skill_points()
-	]
-	_refresh_stats_readout()
-
-
-func _sandbox_reset_skills() -> void:
-	var hunter := _active_hunter()
-	if hunter == null:
-		return
-	hunter.server_reset_skills()
-	_status.text = "Sandbox: skill ranks reset, %d point(s) to spend." % hunter.unspent_skill_points()
-	_refresh_stats_readout()
-
-
-func _sandbox_open_loadout() -> void:
-	if _active_hunter() == null:
-		return
-	var picker := get_tree().get_first_node_in_group(HunterLoadoutPanel.GROUP)
-	if picker == null or not picker.has_method("open_panel"):
-		_status.text = "The skill picker lives in the match HUD — enter the match first."
-		return
-	picker.call("open_panel")
-
-
-func _on_no_cooldowns_toggled(on: bool) -> void:
-	GameManager.debug_no_skill_cooldowns = on
-	if on:
-		for node in get_tree().get_nodes_in_group("units"):
-			if node is Unit and (node as Unit).role() == RoleConfig.Role.HUNTER:
-				(node as Unit).debug_clear_cooldowns()
-	_status.text = "Sandbox: skill cooldowns %s." % ("off" if on else "on")
-
-
-func _on_instant_build_toggled(on: bool) -> void:
-	GameManager.debug_instant_build = on
-	_status.text = "Sandbox: instant build %s." % ("on" if on else "off")
-
-
-func _sandbox_clear_stat_mods() -> void:
-	var unit := _active_sandbox_unit()
-	if unit != null:
-		for modifier in _sandbox_stat_mods:
-			if modifier != null:
-				unit.stats.remove_modifier(modifier)
-	## Also strip mods that may have been left on the other sandbox character.
-	for node in get_tree().get_nodes_in_group("units"):
-		if not node is Unit:
-			continue
-		var other := node as Unit
-		if not GameManager.is_sandbox_character(other.peer_id):
-			continue
-		for modifier in _sandbox_stat_mods:
-			if modifier != null:
-				other.stats.remove_modifier(modifier)
-	_sandbox_stat_mods.clear()
-	_status.text = "Sandbox stat modifiers cleared."
-	_refresh_stats_readout()
-
-
-func _refresh_stats_readout() -> void:
-	if _stats_readout == null:
-		return
-	var unit := _active_sandbox_unit()
-	if unit == null or unit.stats == null:
-		_stats_readout.text = "No active unit — enter the match and select Runner/Hunter"
-		return
-	var sheet := unit.stats
-	var skills := ""
-	if unit.role() == RoleConfig.Role.HUNTER:
-		var parts: PackedStringArray = []
-		for slot in HunterSkills.SLOT_COUNT:
-			var skill := unit.skill_def(slot)
-			parts.append("%s %s %d" % [
-				HunterSkills.CAST_LABELS[slot], skill.display_name if skill else "?", unit.skill_rank(slot)
-			])
-		skills = "\n%s | %d pt" % [" · ".join(parts), unit.unspent_skill_points()]
-	_stats_readout.text = "Lv %d | XP %.0f / %.0f\nDMG %.0f | Crit %.0f%% ×%.1f\nLS %.0f%% +%.0f | Regen %.1f%s" % [
-		unit.level,
-		unit.xp,
-		XpProgress.xp_to_next(unit.level),
-		sheet.final_value(StatBlock.Stat.MELEE_DAMAGE),
-		sheet.final_value(StatBlock.Stat.CRITICAL_CHANCE) * 100.0,
-		sheet.final_value(StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER),
-		sheet.final_value(StatBlock.Stat.LIFESTEAL_CHANCE) * 100.0,
-		sheet.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT),
-		sheet.final_value(StatBlock.Stat.HEALTH_REGENERATION),
-		skills,
-	]
 
 
 # --- Session tab -------------------------------------------------------------------------
@@ -945,7 +788,7 @@ func _scroll_log_to_end() -> void:
 # --- Refresh -----------------------------------------------------------------------------
 
 func _refresh() -> void:
-	_refresh_tabs()
+	_refresh_sections()
 	if _is_web_client:
 		var is_host := _should_show_web_panel(
 			NetworkManager.is_online(),
@@ -969,47 +812,48 @@ func _refresh() -> void:
 		timer = " (%d:%02d)" % [seconds / 60, seconds % 60]
 	_state.text = "State: %s%s" % [GameManager.phase_label(), timer]
 	_peers.text = _peer_block()
-	_refresh_stats_readout()
 	## The switches live in GameManager (session-wide); mirror them without re-firing.
 	if _no_cooldowns_check != null:
 		_no_cooldowns_check.set_pressed_no_signal(GameManager.debug_no_skill_cooldowns)
 	if _instant_build_check != null:
 		_instant_build_check.set_pressed_no_signal(GameManager.debug_instant_build)
-	if _dummy_invincible_check != null:
-		_dummy_invincible_check.set_pressed_no_signal(TrainingDummy.invincible)
-	_refresh_dummy_readout()
+	if _inspect != null and not _collapsed and _current_tab == Tab.INSPECT:
+		_inspect.refresh()
+	if _all_values != null and not _collapsed and _current_tab == Tab.ALL_VALUES:
+		_all_values.refresh()
+	_follow_scenario_picker()
 
 
-## Shows only the tabs that apply. Entering the sandbox opens the panel on its Sandbox tab
-## (it carries the sandbox's own controls); leaving it goes back to Session.
-func _refresh_tabs() -> void:
+## Sandbox section in the sandbox, session section outside it. Entering the sandbox opens the
+## panel on the Game tab, where its controls are.
+func _refresh_sections() -> void:
 	if _panel == null:
 		return
 	var sandbox := GameManager.sandbox_mode
-	var tabs := available_tabs(sandbox, not SandboxDummyField.all(get_tree()).is_empty())
-	for tab in _tab_buttons:
-		(_tab_buttons[tab] as Control).visible = tabs.has(tab)
+	## The fold card (header + body) around the docked SandboxControls, see _fold().
+	_sandbox_section.get_parent().get_parent().visible = sandbox
+	_session_section.visible = not sandbox
 	if sandbox != _last_sandbox_mode:
 		_last_sandbox_mode = sandbox
-		_select_tab(Tab.SANDBOX if sandbox else Tab.SESSION)
 		if sandbox:
+			_select_tab(Tab.GAME)
 			_set_collapsed(false)
-	elif not tabs.has(_current_tab):
-		_select_tab(tabs[0])
 
 
-## Total damage and rolling DPS over every training dummy on the map (SandboxDummyField).
-func _refresh_dummy_readout() -> void:
-	if _dummy_readout == null:
+## While the scenario picker is open the panel shrinks to its header row, so the centred cards
+## never sit under it; it reopens when the picker closes (unless it was minimized before).
+func _follow_scenario_picker() -> void:
+	if _panel == null:
 		return
-	var data := SandboxDummyField.readout(get_tree())
-	if int(data["count"]) == 0:
-		_dummy_readout.text = "No dummy here — pick the \"%s\" scenario." % \
-			SandboxScenarios.title_of(SandboxScenarios.HUNTER_DUMMY)
-		return
-	_dummy_readout.text = "%d dummies | %.0f damage | %.1f DPS (%.0f s window)" % [
-		int(data["count"]), float(data["total"]), float(data["dps"]), TrainingDummy.DPS_WINDOW
-	]
+	var open := get_tree().get_first_node_in_group(SandboxScenarioPicker.GROUP) != null
+	if open and not _minimized_for_picker:
+		_minimized_for_picker = true
+		_restore_after_picker = not _collapsed
+		_set_collapsed(true)
+	elif not open and _minimized_for_picker:
+		_minimized_for_picker = false
+		if _restore_after_picker:
+			_set_collapsed(false)
 
 
 func _should_show_web_panel(is_online: bool, is_dedicated_server: bool, is_host: bool) -> bool:

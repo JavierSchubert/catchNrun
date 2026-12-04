@@ -13,7 +13,7 @@ mouse_filter = 2
 layout_mode = 0
 offset_left = 16.0
 offset_top = 12.0
-offset_right = 276.0
+offset_right = 476.0
 offset_bottom = 60.0
 mouse_filter = 2
 theme_override_constants/separation = 8
@@ -24,7 +24,7 @@ size_flags_horizontal = 0
 mouse_filter = 2
 
 [node name="EditorOutline" type="ReferenceRect" parent="LeftColumn/GodMode"]
-custom_minimum_size = Vector2(260, 48)
+custom_minimum_size = Vector2(460, 48)
 layout_mode = 2
 mouse_filter = 2
 border_color = Color(0.95, 0.82, 0.35, 1)
@@ -34,6 +34,6 @@ border_width = 2.0
 layout_mode = 0
 offset_left = 8.0
 offset_top = 4.0
-offset_right = 252.0
+offset_right = 452.0
 offset_bottom = 27.0
 text = "God mode (tabbed panel)"

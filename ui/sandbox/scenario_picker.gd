@@ -17,30 +17,47 @@ const ACCENT := Color(0.95, 0.82, 0.35)
 var _current_id := ""
 
 
-## Adds a picker over `host` (any Control / CanvasLayer) and returns it. The picker frees
-## itself once a card is pressed or it is cancelled.
+## While a picker is open it is in this group; the god-mode panel minimizes to its header row
+## then, so the cards never sit under (or on top of) the panel.
+const GROUP := "sandbox_scenario_picker"
+## Above the god-mode panel's layer (100): the picker always covers the whole screen.
+const LAYER := 120
+
+
+## Opens a picker on a full-screen layer of its own under `host` and returns it. The layer
+## matters: `host` may be a small Control (the sandbox controls inside the god-mode panel), and
+## a full-rect child of it would only fill that panel. The picker frees itself (and its layer)
+## once a card is pressed or it is cancelled.
 static func open_over(host: Node, current_id := "") -> SandboxScenarioPicker:
+	var layer := CanvasLayer.new()
+	layer.name = "SandboxScenarioPickerLayer"
+	layer.layer = LAYER
+	host.add_child(layer)
 	var picker := SandboxScenarioPicker.new()
 	picker._current_id = current_id
-	host.add_child(picker)
+	picker.tree_exiting.connect(layer.queue_free, CONNECT_ONE_SHOT)
+	layer.add_child(picker)
 	return picker
 
 
 func _ready() -> void:
 	name = "SandboxScenarioPicker"
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_to_group(GROUP)
+	## ...and_offsets: under a CanvasLayer the offsets must be reset too, or the picker keeps
+	## a zero size and sits top-left without its dim.
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.0, 0.0, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
 
 	## A CenterContainer sizes and centres the panel around the cards, so the picker needs no
 	## offset arithmetic and still fits when a scenario is added to SandboxScenarios.DEFS.
 	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(centre)
 

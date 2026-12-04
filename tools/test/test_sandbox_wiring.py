@@ -27,7 +27,11 @@ SANDBOX_CLASSES = {
     "SandboxBalanceCatalog": "src/sandbox/balance_catalog.gd",
     "SandboxBalanceTuner": "src/sandbox/balance_tuner.gd",
     "TrainingDummy": "src/sandbox/training_dummy.gd",
-    "SandboxBalanceEditor": "ui/sandbox/balance_editor.gd",
+    "SandboxBalanceLayout": "src/sandbox/balance_layout.gd",
+    "SandboxValueSection": "ui/sandbox/value_section.gd",
+    "SandboxValuesPane": "ui/sandbox/values_pane.gd",
+    "SandboxInspectView": "ui/sandbox/inspect_view.gd",
+    "SandboxAllValuesView": "ui/sandbox/all_values_view.gd",
     "SandboxScenarioPicker": "ui/sandbox/scenario_picker.gd",
 }
 # TrainingDummy extends Building, so a reference may resolve to a Building member.
@@ -38,6 +42,8 @@ NEW_SCENES = [
     "tests/sandbox/sandbox_scenario_test.tscn",
     "tests/sandbox/balance_tuner_test.tscn",
     "tests/sandbox/training_dummy_test.tscn",
+    "tests/sandbox/balance_layout_test.tscn",
+    "tests/sandbox/balance_live_test.tscn",
 ]
 
 # Methods this work added to existing classes; the sandbox is dead without them.

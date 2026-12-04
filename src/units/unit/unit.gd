@@ -689,7 +689,11 @@ func debug_set_level(target_level: int) -> void:
 func debug_refresh_from_config() -> void:
 	if config == null:
 		return
-	var before_max := stats.final_value(StatBlock.Stat.MAX_HEALTH)
+	## The share is taken against the max HP last applied, not the sheet: the StatBlock is the
+	## shared balance instance and already holds the edited value when this runs, so the sheet
+	## would make a full-health Runner look hurt (100 / 150) after a max-health edit.
+	var before_max := _applied_max_health if _applied_max_health > 0.0 \
+		else stats.final_value(StatBlock.Stat.MAX_HEALTH)
 	var share := clampf(health.current / before_max, 0.0, 1.0) if before_max > 0.0 else 1.0
 	stats.set_base(_base_stats())
 	## Force a rebuild even though `level` did not change: the per-level values may have.

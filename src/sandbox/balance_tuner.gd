@@ -21,6 +21,14 @@ extends RefCounted
 ##   { "<resource instance id>:<property>": {"resource": Resource, "property": String,
 ##     "value": Variant, "path": String} }
 static var _originals: Dictionary = {}
+## Bumped by every write, reset and save, so a view can tell that a value changed even when the
+## number of changed fields did not (a second edit of the same field).
+static var _revision := 0
+
+
+## See _revision.
+static func revision() -> int:
+	return _revision
 
 
 ## Current value of `property` on `resource`.
@@ -40,6 +48,7 @@ static func set_value(
 		return false
 	_remember(resource, property, path)
 	resource.set(property, value)
+	_revision += 1
 	apply_live(tree)
 	return true
 
@@ -65,6 +74,7 @@ static func set_table_entry(
 	var copy: Variant = table.duplicate()
 	copy[index] = value
 	resource.set(property, copy)
+	_revision += 1
 	apply_live(tree)
 	return true
 
@@ -77,6 +87,12 @@ static func is_changed(resource: Resource, property: String) -> bool:
 	return resource.get(property) != _originals[key]["value"]
 
 
+## The on-disk value of `property` once it has been written, else null (never edited).
+static func original_of(resource: Resource, property: String) -> Variant:
+	var key := _key(resource, property)
+	return _originals[key]["value"] if _originals.has(key) else null
+
+
 ## Puts `property` back to its on-disk value.
 static func reset(resource: Resource, property: String, tree: SceneTree = null) -> bool:
 	var key := _key(resource, property)
@@ -84,6 +100,7 @@ static func reset(resource: Resource, property: String, tree: SceneTree = null) 
 		return false
 	resource.set(property, _originals[key]["value"])
 	_originals.erase(key)
+	_revision += 1
 	apply_live(tree)
 	return true
 
@@ -99,6 +116,7 @@ static func reset_all(tree: SceneTree = null) -> int:
 		resource.set(str(entry["property"]), entry["value"])
 		count += 1
 	_originals.clear()
+	_revision += 1
 	apply_live(tree)
 	return count
 
@@ -156,6 +174,7 @@ static func save_to_disk() -> PackedStringArray:
 		GameLog.info("SANDBOX", "balance saved to %s" % path)
 	if not written.is_empty():
 		_originals.clear()
+		_revision += 1
 	return written
 
 
