@@ -28,7 +28,7 @@ SceneTransitionManager="*res://autoloads/scene_transition_manager.gd"
 SettingsManager="*res://autoloads/settings_manager.gd"
 SoundManager="*res://autoloads/sound_manager.gd"
 BotClient="*res://tests/bots/bot_client.gd"
-Sandbox="*res://game/sandbox/sandbox_panel.gd"
+Sandbox="*res://game/sandbox/sandbox_panel.tscn"
 
 [display]
 

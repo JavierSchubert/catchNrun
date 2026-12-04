@@ -217,7 +217,8 @@ static func unit_of(property: String) -> String:
 		return "/s"
 	if _has_any(p, ["seconds", "delay", "interval", "duration"]):
 		return "s"
-	if _has_any(p, ["radius", "range"]):
+	## "ranged_damage" is damage, not a distance.
+	if _has_any(p, ["radius", "range"]) and not "damage" in p:
 		return "px"
 	if _has_any(p, ["growth", "multiplier"]):
 		return "×"

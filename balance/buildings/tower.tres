@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="BuildingDef" format=3 uid="uid://dmw0ocyglvefp"]
+[gd_resource type="Resource" script_class="BuildingDef" format=3 uid="uid://cpbgw3x2bm5im"]
 
 [ext_resource type="Script" uid="uid://dlmlp08nohy53" path="res://src/buildings/building_def.gd" id="1_def"]
 [ext_resource type="Script" uid="uid://bdtlvfgxoutv" path="res://src/stats/stat_block.gd" id="2_stats"]
@@ -26,7 +26,7 @@ display_name = "Tower"
 footprint = Vector2i(2, 2)
 max_level = 12
 cost_per_level = PackedFloat64Array(240, 325, 435, 590, 795, 1100, 1450, 1950, 2650, 3550, 4850, 6500)
-hp_per_level = PackedFloat64Array(300, 345, 395, 455, 525, 605, 695, 800, 920, 1050, 1200, 1400)
+hp_per_level = PackedFloat64Array(50, 75, 395, 455, 525, 605, 695, 800, 920, 1050, 1200, 1400)
 base_cost = 240.0
 cost_growth = 1.35
 base_hp = 300.0

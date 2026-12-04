@@ -13,18 +13,17 @@ extends VBoxContainer
 
 signal status(text: String)
 
-const HINT_COLOR := Color(0.6, 0.66, 0.74)
-const TITLE_COLOR := Color(0.95, 0.96, 0.98)
-const SKULL_ICON := "res://assets/sprites/ui/skull.png"
-const LEVEL_ICON := "res://assets/sprites/ui/level_3.png"
-const RUNNER_ICON := "res://assets/sprites/units/Player_1.png"
-const HUNTER_ICON := "res://assets/sprites/units/Enemy_1.png"
+const HINT_COLOR := GodModeStyle.HINT
+const TITLE_COLOR := GodModeStyle.TEXT
+## The dark line icon on the coloured entity tile.
+const TILE_INK := Color("1b1f25")
 
 var _follow := true
 var _subject: Node = null
 var _subject_id := -1
 var _filter := ""
 
+var _tile: PanelContainer
 var _icon: TextureRect
 var _title: Label
 var _path_label: Label
@@ -40,18 +39,21 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
+	head.add_theme_constant_override("separation", 10)
 	add_child(head)
-	_icon = TextureRect.new()
-	_icon.custom_minimum_size = Vector2(36, 36)
-	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	head.add_child(_icon)
+	_tile = PanelContainer.new()
+	_tile.custom_minimum_size = Vector2(38, 38)
+	_tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_tile)
+	_icon = GodModeStyle.icon_rect(null, 20)
+	_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_tile.add_child(_icon)
 	var names := VBoxContainer.new()
 	names.add_theme_constant_override("separation", 0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(names)
 	_title = Label.new()
+	_title.add_theme_font_override("font", GodModeStyle.bold_font())
 	_title.add_theme_font_size_override("font_size", 16)
 	_title.add_theme_color_override("font_color", TITLE_COLOR)
 	_title.clip_text = true
@@ -80,6 +82,7 @@ func _ready() -> void:
 	_search = LineEdit.new()
 	_search.placeholder_text = "Filter fields…  (e.g. speed)"
 	_search.clear_button_enabled = true
+	_search.right_icon = GodModeStyle.icon("search", GodModeStyle.HINT, 14, 1.0)
 	_search.text_changed.connect(func(text: String) -> void:
 		_filter = text.strip_edges().to_lower()
 		_pane.show_file(_pane.current_path(), _filter)
@@ -138,7 +141,9 @@ func _show(node: Node) -> void:
 	_title.text = _subject_name(_subject) if _subject != null else "Nothing selected"
 	_path_label.text = path.trim_prefix("res://") if not path.is_empty() else \
 		("built in code — no balance file" if _subject is TrainingDummy else "click a structure or character")
-	_icon.texture = _subject_icon(_subject)
+	var look := _subject_look(_subject)
+	_icon.texture = GodModeStyle.icon(str(look[0]), TILE_INK, 20)
+	_tile.add_theme_stylebox_override("panel", GodModeStyle.box(look[1] as Color, Color(0, 0, 0, 0), 8, 9.0, 9.0))
 	_search.visible = not path.is_empty()
 	_pane.visible = not path.is_empty()
 	_pane.show_file(path, _filter)
@@ -164,21 +169,20 @@ func _rebuild_actions() -> void:
 		_dummy_actions()
 	elif node is Building:
 		var row := _flow(_actions_box)
-		_icon_button(row, "Heal", StatIcons.icon(StatBlock.Stat.MAX_HEALTH), _heal_building.bind(node))
-		_icon_button(row, "Destroy", SandboxValueSection.small_icon(SKULL_ICON), _destroy_building.bind(node))
+		_icon_button(row, "Heal", "plus", _heal_building.bind(node))
+		_icon_button(row, "Destroy", "trash", _destroy_building.bind(node))
 	elif node is Unit:
 		var unit := node as Unit
 		var row := _flow(_actions_box)
-		_icon_button(row, "Heal", StatIcons.icon(StatBlock.Stat.MAX_HEALTH), _heal_unit.bind(unit))
+		_icon_button(row, "Heal", "plus", _heal_unit.bind(unit))
 		if unit.role() == RoleConfig.Role.HUNTER:
 			_hunter_actions(row, unit)
 	_refresh_live_label()
 
 
 func _hunter_actions(row: Node, hunter: Unit) -> void:
-	var level_icon := SandboxValueSection.small_icon(LEVEL_ICON)
-	_icon_button(row, "Lv −", level_icon, func() -> void: _sandbox_set_level(hunter, hunter.level - 1))
-	_icon_button(row, "Lv +", level_icon, func() -> void: _sandbox_set_level(hunter, hunter.level + 1))
+	_button(row, "Lv −", func() -> void: _sandbox_set_level(hunter, hunter.level - 1))
+	_button(row, "Lv +", func() -> void: _sandbox_set_level(hunter, hunter.level + 1))
 	_button(row, "Lv 1", func() -> void: _sandbox_set_level(hunter, 1))
 	_button(row, "Max", func() -> void: _sandbox_set_level(hunter, XpProgress.max_level()))
 	_button(row, "Choose skills…", _sandbox_open_loadout)
@@ -189,12 +193,7 @@ func _dummy_actions() -> void:
 	var hp_row := HBoxContainer.new()
 	hp_row.add_theme_constant_override("separation", 6)
 	_actions_box.add_child(hp_row)
-	var hp_icon := TextureRect.new()
-	hp_icon.texture = StatIcons.icon(StatBlock.Stat.MAX_HEALTH)
-	hp_icon.custom_minimum_size = Vector2(18, 18)
-	hp_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hp_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	hp_row.add_child(hp_icon)
+	hp_row.add_child(GodModeStyle.icon_rect(GodModeStyle.icon("heart", GodModeStyle.FIELD_ICON, 14), 14))
 	var hp_label := Label.new()
 	hp_label.text = "Dummy HP"
 	hp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -287,16 +286,24 @@ func _subject_name(node: Node) -> String:
 	return str(node.name)
 
 
-func _subject_icon(node: Node) -> Texture2D:
+## [line icon, tile colour] for the header tile.
+func _subject_look(node: Node) -> Array:
+	if node is TrainingDummy:
+		return ["target", GodModeStyle.PINK]
 	if node is Unit:
-		var hunter := (node as Unit).role() == RoleConfig.Role.HUNTER
-		return SandboxValueSection.small_icon(HUNTER_ICON if hunter else RUNNER_ICON)
+		if (node as Unit).role() == RoleConfig.Role.HUNTER:
+			return ["sword", GodModeStyle.RED]
+		return ["body", GodModeStyle.MINT]
 	if node is Building:
-		var sprite := node.find_child("Sprite2D", true, false) as Sprite2D
-		if sprite != null and sprite.texture != null:
-			return sprite.texture
-		return StatIcons.icon(StatBlock.Stat.MAX_HEALTH)
-	return null
+		var file := path_for(node).get_file()
+		if "wall" in file:
+			return ["wall", GodModeStyle.SKY]
+		if "mine" in file:
+			return ["crystal", GodModeStyle.VIOLET]
+		if "research" in file:
+			return ["flask", GodModeStyle.LIME]
+		return ["tower", GodModeStyle.GOLD]
+	return ["crosshair", GodModeStyle.BUTTON_BORDER]
 
 
 func _heal_unit(unit: Unit) -> void:
@@ -373,9 +380,7 @@ func _button(parent: Node, text: String, callback: Callable) -> Button:
 	return button
 
 
-func _icon_button(parent: Node, text: String, icon: Texture2D, callback: Callable) -> Button:
+func _icon_button(parent: Node, text: String, icon_name: String, callback: Callable) -> Button:
 	var button := _button(parent, text, callback)
-	button.icon = icon
-	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width", 18)
+	button.icon = GodModeStyle.icon(icon_name, GodModeStyle.FIELD_ICON, 14)
 	return button

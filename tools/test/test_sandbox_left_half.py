@@ -244,9 +244,9 @@ def test_one_panel_fixed_size() -> None:
     body = panel[panel.index("func _apply_size") :]
     body = body[: body.index("\nfunc ")]
     assert "COLLAPSED_HEIGHT if _collapsed else EXPANDED_HEIGHT" in body
-    ## One outer panel; the Game tab's fold cards (_fold) live inside it.
+    ## One outer panel; the tab strip and the Game tab's fold cards (GodModeFold) live inside it.
     assert panel.count("_panel = PanelContainer.new()") == 1, "the god-mode chrome must be one panel"
-    assert panel.count("PanelContainer.new()") == 2, "only the panel and the fold card helper"
+    assert panel.count("PanelContainer.new()") == 2, "only the panel and the tab strip"
 
 
 def test_scene_has_every_slot_in_left_column() -> None:

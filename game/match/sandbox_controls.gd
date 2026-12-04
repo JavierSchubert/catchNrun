@@ -50,24 +50,24 @@ func _ready() -> void:
 	var characters := HBoxContainer.new()
 	characters.add_theme_constant_override("separation", 6)
 	box.add_child(characters)
-	_runner_button = _add_button(characters, "Runner", true)
-	_hunter_button = _add_button(characters, "Hunter", true)
+	_runner_button = _add_button(characters, "Runner", true, "body")
+	_hunter_button = _add_button(characters, "Hunter", true, "sword")
 	_runner_button.pressed.connect(_play.bind(GameManager.SANDBOX_RUNNER_ID))
 	_hunter_button.pressed.connect(_play.bind(GameManager.SANDBOX_HUNTER_ID))
 
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
 	box.add_child(actions)
-	var scenario := _add_button(actions, "Scenario", false)
+	var scenario := _add_button(actions, "Scenario", false, "grid")
 	scenario.tooltip_text = "Switch to another sandbox scenario (restarts the sandbox)."
 	scenario.pressed.connect(_open_scenario_picker)
-	var restart := _add_button(actions, "Restart", false)
+	var restart := _add_button(actions, "Restart", false, "restart")
 	restart.tooltip_text = "Fresh sandbox: both characters respawn, buildings are removed."
 	restart.pressed.connect(func() -> void:
 		SoundManager.play_ui()
 		GameManager.restart_sandbox()
 	)
-	var leave := _add_button(actions, "Exit", false)
+	var leave := _add_button(actions, "Exit", false, "exit")
 	leave.tooltip_text = "Back to the start menu."
 	leave.pressed.connect(func() -> void:
 		SoundManager.play_ui()
@@ -94,6 +94,9 @@ func _dock() -> void:
 		## Inside the tab the god-mode panel supplies frame and title: drop our own.
 		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		_title.visible = false
+		## The panel header's chip names the scenario; the hint reads as quiet help text.
+		_scenario_label.visible = false
+		_hint.add_theme_color_override("font_color", GodModeStyle.HINT)
 		custom_minimum_size = Vector2.ZERO
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		## The god-mode panel outlives the match scene: leave together with the HUD.
@@ -114,9 +117,11 @@ func _build_start_crystals(parent: Node) -> void:
 	_crystals_row = HBoxContainer.new()
 	_crystals_row.add_theme_constant_override("separation", 6)
 	parent.add_child(_crystals_row)
+	_crystals_row.add_child(GodModeStyle.icon_rect(GodModeStyle.icon("crystal", GodModeStyle.VIOLET, 14), 14))
 	var label := Label.new()
 	label.text = "Start Crystals"
-	label.add_theme_font_size_override("font_size", 12)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 13)
 	_crystals_row.add_child(label)
 	_crystals_spin = SpinBox.new()
 	_crystals_spin.min_value = 0.0
@@ -130,7 +135,7 @@ func _build_start_crystals(parent: Node) -> void:
 	buttons.add_theme_constant_override("separation", 6)
 	parent.add_child(buttons)
 	_crystals_buttons = buttons
-	var apply := _add_button(buttons, "Apply & Restart", false)
+	var apply := GodModeStyle.primary(_add_button(buttons, "Apply & Restart", false))
 	apply.tooltip_text = "Set the match starting Crystals to this value and restart the sandbox."
 	apply.pressed.connect(func() -> void:
 		SoundManager.play_ui()
@@ -219,9 +224,11 @@ func _unit_for(peer_id: int) -> Unit:
 	return null
 
 
-func _add_button(parent: Node, text: String, toggle: bool) -> Button:
+func _add_button(parent: Node, text: String, toggle: bool, icon_name := "") -> Button:
 	var button := Button.new()
 	button.text = text
+	if not icon_name.is_empty():
+		button.icon = GodModeStyle.icon(icon_name, GodModeStyle.FIELD_ICON, 15)
 	button.toggle_mode = toggle
 	button.custom_minimum_size = Vector2(0, 32)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL

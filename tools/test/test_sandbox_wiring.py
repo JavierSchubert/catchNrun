@@ -33,9 +33,15 @@ SANDBOX_CLASSES = {
     "SandboxInspectView": "ui/sandbox/inspect_view.gd",
     "SandboxAllValuesView": "ui/sandbox/all_values_view.gd",
     "SandboxScenarioPicker": "ui/sandbox/scenario_picker.gd",
+    "GodModeStyle": "ui/sandbox/god_mode_style.gd",
+    "GodModeFold": "ui/sandbox/god_mode_fold.gd",
 }
-# TrainingDummy extends Building, so a reference may resolve to a Building member.
-BASE_OF = {"TrainingDummy": "src/buildings/building.gd"}
+# A reference may resolve to a member of the base class (TrainingDummy extends Building,
+# SandboxValueSection extends GodModeFold).
+BASE_OF = {
+    "TrainingDummy": "src/buildings/building.gd",
+    "SandboxValueSection": "ui/sandbox/god_mode_fold.gd",
+}
 
 NEW_SCENES = [
     "src/sandbox/training_dummy.tscn",
@@ -181,9 +187,7 @@ def test_private_helper_calls_resolve() -> None:
         "_to_string",
     }
     # Helpers a sandbox class inherits rather than declares.
-    bases = {
-        "TrainingDummy": ["src/buildings/building.gd"],
-    }
+    bases = {name: [rel] for name, rel in BASE_OF.items()}
     seen = 0
     for class_name, rel in SANDBOX_CLASSES.items():
         text = read(rel)

@@ -10,9 +10,9 @@ extends VBoxContainer
 
 signal status(text: String)
 
-const HINT_COLOR := Color(0.6, 0.66, 0.74)
-const LIVE_COLOR := Color(0.5, 0.82, 0.55)
-const CHANGED_COLOR := Color(1.0, 0.72, 0.3)
+const HINT_COLOR := GodModeStyle.HINT
+const LIVE_COLOR := GodModeStyle.GREEN
+const CHANGED_COLOR := GodModeStyle.AMBER
 
 var _path := ""
 var _filter := ""
@@ -44,8 +44,12 @@ func _ready() -> void:
 	_hidden_button.flat = true
 	_hidden_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hidden_button.focus_mode = Control.FOCUS_NONE
+	_hidden_button.icon = GodModeStyle.icon("eye", GodModeStyle.HINT, 14, 1.0)
 	_hidden_button.add_theme_font_size_override("font_size", 12)
 	_hidden_button.add_theme_color_override("font_color", HINT_COLOR)
+	_hidden_button.add_theme_color_override("font_hover_color", GodModeStyle.TEXT)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		_hidden_button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_hidden_button.pressed.connect(func() -> void:
 		_show_hidden = not _show_hidden
 		_rebuild_hidden()
@@ -57,8 +61,13 @@ func _ready() -> void:
 
 	add_child(HSeparator.new())
 	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 6)
+	footer.add_theme_constant_override("separation", 8)
 	add_child(footer)
+	var dot := Label.new()
+	dot.text = "●"
+	dot.add_theme_font_size_override("font_size", 10)
+	dot.add_theme_color_override("font_color", LIVE_COLOR)
+	footer.add_child(dot)
 	_live_label = Label.new()
 	_live_label.add_theme_font_size_override("font_size", 12)
 	_live_label.add_theme_color_override("font_color", LIVE_COLOR)
@@ -71,7 +80,7 @@ func _ready() -> void:
 	footer.add_child(_changes_label)
 	var reset := _button(footer, "Reset", _reset_file)
 	reset.tooltip_text = "Put every value of this file back to the one in its .tres."
-	var save := _button(footer, "Save to .tres", _save)
+	var save := GodModeStyle.primary(_button(footer, "Save to .tres", _save))
 	save.tooltip_text = "Write every changed value into its balance file. Only works when res:// is a real folder."
 	_rebuild()
 
@@ -177,7 +186,7 @@ func _rebuild_hidden() -> void:
 	var hidden: Array = SandboxBalanceLayout.hidden_of(_path) if not _path.is_empty() else []
 	_hidden_button.visible = not hidden.is_empty()
 	_hidden_button.text = "%s %d field%s hidden — the game does not read them" % [
-		"▾" if _show_hidden else "▸", hidden.size(), "" if hidden.size() == 1 else "s"
+		"Hide" if _show_hidden else "Show", hidden.size(), "" if hidden.size() == 1 else "s"
 	]
 	_hidden_box.visible = _show_hidden
 	if not _show_hidden:

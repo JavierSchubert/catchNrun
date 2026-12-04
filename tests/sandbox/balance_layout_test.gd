@@ -122,15 +122,18 @@ func _test_path_for_entities() -> void:
 
 
 func _test_field_icons() -> void:
-	var crystal := SandboxValueSection.small_icon(SandboxValueSection.CRYSTAL_ICON)
-	_check(SandboxValueSection.field_icon("hunter_crystals_per_damage") == crystal,
+	_check(GodModeStyle.field_icon_name("hunter_crystals_per_damage") == "crystal",
 		"crystals_per_damage is economy (crystal icon), not damage")
-	_check(SandboxValueSection.field_icon("cost_per_level") == crystal, "a cost shows the crystal icon")
-	_check(SandboxValueSection.field_icon("hp_per_level") == StatIcons.icon(StatBlock.Stat.MAX_HEALTH),
-		"hp_per_level shows the health icon")
-	_check(SandboxValueSection.field_icon("health_regeneration") == StatIcons.icon(StatBlock.Stat.HEALTH_REGENERATION),
+	_check(GodModeStyle.field_icon_name("cost_per_level") == "crystal", "a cost shows the crystal icon")
+	_check(GodModeStyle.field_icon_name("hp_per_level") == "heart", "hp_per_level shows the health icon")
+	_check(GodModeStyle.field_icon_name("health_regeneration") == "plus",
 		"health_regeneration shows regen, not health")
-	_check(SandboxValueSection.field_icon("display_order") == null, "an unknown field has no icon")
+	_check(GodModeStyle.field_icon_name("shop_slots") == "", "\"shop\" is not hp; an unknown field has no icon")
+	## Every name the mapping and the categories use is a drawable icon.
+	for pair in GodModeStyle.FIELD_ICON_KEYS:
+		_check(GodModeStyle.icon(str(pair[1])) != null, "icon \"%s\" renders" % pair[1])
+	for look in GodModeStyle.CATEGORY_LOOK.values():
+		_check(GodModeStyle.icon(str(look[0])) != null, "category icon \"%s\" renders" % look[0])
 
 
 ## A value edited in one tab (or by the Start Crystals dial) shows up in the other.

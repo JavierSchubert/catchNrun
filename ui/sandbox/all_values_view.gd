@@ -13,8 +13,19 @@ extends HBoxContainer
 signal status(text: String)
 
 const LIST_WIDTH := 240.0
-const ACCENT := Color(0.95, 0.82, 0.35)
-const CHANGED_COLOR := Color(1.0, 0.72, 0.3)
+const ACCENT := GodModeStyle.HINT
+const CHANGED_COLOR := GodModeStyle.AMBER
+## File-list group (SandboxBalanceCatalog.group_of, lower case) -> line icon of its files.
+const GROUP_ICONS := {
+	"buildings": "tower",
+	"units": "users",
+	"skills": "zap",
+	"shop": "crystal",
+	"shop items": "crystal",
+	"research": "flask",
+	"progression": "trend",
+	"rules": "grid",
+}
 
 var _filter := ""
 var _path := ""
@@ -31,13 +42,17 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
+	var list_card := PanelContainer.new()
+	list_card.custom_minimum_size = Vector2(LIST_WIDTH, 0)
+	list_card.add_theme_stylebox_override("panel", GodModeStyle.box(GodModeStyle.CARD, GodModeStyle.CARD_BORDER, 8, 8.0, 8.0))
+	add_child(list_card)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(LIST_WIDTH, 0)
 	left.add_theme_constant_override("separation", 6)
-	add_child(left)
+	list_card.add_child(left)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Search files and fields…"
 	_search.clear_button_enabled = true
+	_search.right_icon = GodModeStyle.icon("search", GodModeStyle.HINT, 14, 1.0)
 	_search.text_changed.connect(func(text: String) -> void:
 		_filter = text.strip_edges().to_lower()
 		_rebuild_tree()
@@ -46,6 +61,8 @@ func _ready() -> void:
 	left.add_child(_search)
 	_tree = Tree.new()
 	_tree.hide_root = true
+	_tree.set_column_expand(0, true)
+	_tree.add_theme_constant_override("icon_max_width", 14)
 	_tree.allow_reselect = true
 	_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tree.item_selected.connect(func() -> void:
@@ -63,7 +80,8 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 6)
 	right.add_child(head)
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 16)
+	_title.add_theme_font_override("font", GodModeStyle.bold_font())
+	_title.add_theme_font_size_override("font_size", 15)
 	_title.clip_text = true
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
@@ -72,6 +90,7 @@ func _ready() -> void:
 	_reset_all_button.tooltip_text = "Put every edited value of every balance file back to its .tres."
 	_reset_all_button.focus_mode = Control.FOCUS_NONE
 	_reset_all_button.custom_minimum_size = Vector2(0, 30)
+	_reset_all_button.icon = GodModeStyle.icon("restart", GodModeStyle.FIELD_ICON, 14)
 	_reset_all_button.pressed.connect(func() -> void:
 		SoundManager.play_ui()
 		var count := SandboxBalanceTuner.reset_all(get_tree())
@@ -155,10 +174,11 @@ func _rebuild_tree() -> void:
 		var group := str(sheet["group"])
 		if not groups.has(group):
 			var group_item := _tree.create_item(root)
-			group_item.set_text(0, group)
+			group_item.set_text(0, group.to_upper())
 			group_item.set_custom_color(0, ACCENT)
+			group_item.set_custom_font_size(0, 11)
 			group_item.set_selectable(0, false)
-			group_item.collapsed = bool(collapsed.get(group, false)) and _filter.is_empty()
+			group_item.collapsed = bool(collapsed.get(group.to_upper(), false)) and _filter.is_empty()
 			groups[group] = group_item
 		var item := _tree.create_item(groups[group])
 		var label := SandboxBalanceCatalog.label_of(path)
@@ -166,6 +186,8 @@ func _rebuild_tree() -> void:
 		if changed.has(path):
 			item.set_custom_color(0, CHANGED_COLOR)
 		item.set_metadata(0, path)
+		item.set_icon(0, GodModeStyle.icon(str(GROUP_ICONS.get(group.to_lower(), "log")),
+			CHANGED_COLOR if changed.has(path) else GodModeStyle.FIELD_ICON, 14))
 		if path == _path:
 			item.select(0)
 

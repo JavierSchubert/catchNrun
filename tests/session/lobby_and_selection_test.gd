@@ -233,7 +233,8 @@ func _test_sandbox_panels_minimize() -> void:
 	var body := sandbox.get("_body") as Control
 	_check(panel != null and panel.get_parent() == host, "one god-mode panel is built")
 	_check(body != null and not body.visible, "the god-mode panel starts minimized")
-	_check(_button_with_text(panel, "Expand") != null, "the minimized panel offers Expand")
+	var toggle := sandbox.get("_toggle_button") as Button
+	_check(toggle != null and toggle.tooltip_text.begins_with("Expand"), "the minimized panel offers Expand (G)")
 	sandbox.call("_toggle_collapsed")
 	_check(body.visible, "G expands the panel")
 	sandbox.call("_toggle_collapsed")

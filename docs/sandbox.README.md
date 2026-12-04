@@ -199,9 +199,16 @@ says so ("Applies to the next read") instead of a live count.
 | Inspect tab: selected entity, its actions, dummy dials | `ui/sandbox/inspect_view.gd` |
 | All values tab: file list + search | `ui/sandbox/all_values_view.gd` |
 | One file's values: categories, hidden fields, footer | `ui/sandbox/values_pane.gd` |
-| One collapsible category, field icons | `ui/sandbox/value_section.gd` |
+| One collapsible category of values (number fields, amber = changed) | `ui/sandbox/value_section.gd` |
+| Look: palette, Theme, line icons (SVG paths, drawn at runtime), field → icon map | `ui/sandbox/god_mode_style.gd` |
+| Collapsible card (chevron, coloured icon, title, badge, summary) | `ui/sandbox/god_mode_fold.gd` |
 | Game tab sandbox part (Runner / Hunter, Scenario, Restart, Exit, Start Crystals) | `game/match/sandbox_controls.gd` |
 | Panel placement | `game/sandbox/sandbox_layout.tscn` |
+| The panel as a scene (the `Sandbox` autoload in `project.godot`) | `game/sandbox/sandbox_panel.tscn` |
+| Backup: the panel before the restyle (commit 228f8bf), classes suffixed `Prototype` | `game/sandbox/prototype/` |
+
+To use the backup, point the autoload at it: `Sandbox="*res://game/sandbox/prototype/sandbox_panel_prototype.tscn"`
+(and back to `sandbox_panel.tscn` for the current one). Both are never active at once.
 
 The god-mode panel is one fixed-height panel with four tabs; layout and dedup rules:
 `ui_audio.README.md` §6.
