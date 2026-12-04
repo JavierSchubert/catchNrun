@@ -205,6 +205,9 @@ says so ("Applies to the next read") instead of a live count.
 | Game tab sandbox part (Runner / Hunter, Scenario, Restart, Exit, Start Crystals) | `game/match/sandbox_controls.gd` |
 | Panel placement | `game/sandbox/sandbox_layout.tscn` |
 | The panel as a scene (the `Sandbox` autoload in `project.godot`) | `game/sandbox/sandbox_panel.tscn` |
+| Panel layout to open in the editor: header, tabs, Game cards and buttons, Log, status (wired by `sandbox_panel.gd`; Inspect / All values are built in code) | `game/sandbox/god_mode_panel.tscn` |
+| Theme of the panel, with type variations (`GodModeTab`, `GodModeCard`, …), editable in the Inspector | `ui/sandbox/god_mode_theme.tres` |
+| Line icons: the SVG files (white strokes; scenes tint them with modulate, `GodModeStyle.icon()` recolours them) and `render_icons.py` with their path data, which writes them. Imported as `DPITexture`, which keeps the SVG source for exported builds | `assets/sprites/icons/god_mode/` |
 | Backup: the panel before the restyle (commit 228f8bf), classes suffixed `Prototype` | `game/sandbox/prototype/` |
 
 To use the backup, point the autoload at it: `Sandbox="*res://game/sandbox/prototype/sandbox_panel_prototype.tscn"`

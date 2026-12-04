@@ -202,9 +202,9 @@ func _test_sandbox_action_bar() -> void:
 		not sandbox.call("_should_show_web_panel", true, false, true),
 		"browser sandbox requires a dedicated server"
 	)
-	sandbox.set("_headless", CheckBox.new())
-	sandbox.set("_bin_edit", LineEdit.new())
-	sandbox.call("_build_session_section", root)
+	## The session tools come from the panel scene (god_mode_panel.tscn), wired by _build_panel.
+	sandbox.set("_layout", root)
+	sandbox.call("_build_panel")
 	var runner_button := _button_with_text(root, "+ Runner")
 	var hunter_button := _button_with_text(root, "+ Hunter")
 	_check(runner_button != null and runner_button.icon != null, "sandbox shows a Runner bot icon")

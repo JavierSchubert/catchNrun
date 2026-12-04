@@ -3,8 +3,13 @@ extends PanelContainer
 ## A collapsible card of the god-mode panel (GodModeStyle look):
 ##   [›] [icon] Title   (2 changed)            5 values
 ## The whole header row is one flat Button; the body below it shows while the card is open.
-## Used by the Game tab categories (sandbox_panel._fold) and every balance category
-## (SandboxValueSection).
+## Used by the Game tab categories (laid out in game/sandbox/god_mode_panel.tscn) and every
+## balance category (SandboxValueSection, built in code).
+##
+## Built in code, or adopted from a scene: a card that already has the children
+##   Column / Header / Row / {Chevron, Icon, Title, Badge, Spacer, Summary}
+##   Column / Body
+## keeps them and only gets the behaviour (see adopt()).
 
 signal toggled(open: bool)
 
@@ -31,7 +36,36 @@ func configure(fold_title: String, fold_icon: String, fold_accent: Color, open :
 
 
 func _ready() -> void:
-	_build()
+	if has_node("Column/Header"):
+		adopt(is_open)
+	else:
+		_build()
+
+
+## A card laid out in a scene: take its nodes, wire the header, show it `open` or closed.
+func adopt(open: bool) -> GodModeFold:
+	if header == null:
+		_column = get_node("Column") as VBoxContainer
+		header = get_node("Column/Header") as Button
+		body = get_node("Column/Body") as VBoxContainer
+		_chevron = get_node("Column/Header/Row/Chevron") as TextureRect
+		badge = get_node_or_null("Column/Header/Row/Badge") as Label
+		summary = get_node_or_null("Column/Header/Row/Summary") as Label
+		var title_label := get_node_or_null("Column/Header/Row/Title") as Label
+		title = title_label.text if title_label != null else str(name)
+		header.tooltip_text = title
+		header.pressed.connect(_on_header_pressed)
+		## The scene's icon files become the same icons a code-built card draws.
+		GodModeStyle.use_runtime_icons(self)
+	is_open = open
+	_apply_open()
+	return self
+
+
+func _on_header_pressed() -> void:
+	SoundManager.play_ui()
+	set_open(not is_open)
+	toggled.emit(is_open)
 
 
 ## Built on configure() (so a caller can fill `body` right away) or, without it, on _ready.
@@ -51,11 +85,7 @@ func _build() -> void:
 	header.tooltip_text = title
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		header.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	header.pressed.connect(func() -> void:
-		SoundManager.play_ui()
-		set_open(not is_open)
-		toggled.emit(is_open)
-	)
+	header.pressed.connect(_on_header_pressed)
 	_column.add_child(header)
 
 	var row := HBoxContainer.new()

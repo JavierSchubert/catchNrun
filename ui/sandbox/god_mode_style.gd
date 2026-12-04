@@ -3,9 +3,9 @@ extends RefCounted
 ## The look of the god-mode panel (docs/ui_audio.README.md §6): one palette, one Theme for
 ## everything inside the panel, and the line icons.
 ##
-## Icons are drawn from SVG path data at runtime (Image.load_svg_from_string) in the colour
-## they are used in — no image files, so an icon is one line here and every icon shares the
-## same stroke weight. Cached per (name, colour, size).
+## Icons are the SVG files in ICON_DIR: scenes show them as they are, icon() recolours one and
+## rasterises it (Image.load_svg_from_string) at the size it is used — crisp at every size,
+## every icon the same stroke weight. Cached per (name, colour, size).
 
 # --- Palette -------------------------------------------------------------------------------
 
@@ -43,43 +43,11 @@ const LIME := Color("9fe870")
 
 # --- Icons ---------------------------------------------------------------------------------
 
-## 24×24 stroke paths (round caps / joins, stroke 2).
-const ICONS := {
-	"sword": "M14.5 17.5 3 6V3h3l11.5 11.5 M13 19l6-6 M16 16l4 4 M19 21l2-2",
-	"heart": "M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z",
-	"shield": "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
-	"crystal": "M6 3h12l4 6-10 12L2 9z M2 9h20 M12 21 8 9l4-6 4 6-4 12",
-	"clock": "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2",
-	"zap": "M13 2 3 14h9l-1 8 10-12h-9l1-8z",
-	"speed": "M4 12h13 M13 6l6 6-6 6 M4 7h5 M4 17h5",
-	"target": "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
-	"star": "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z",
-	"plus": "M12 5v14 M5 12h14",
-	"minus": "M5 12h14",
-	"trend": "M22 7 13.5 15.5 8.5 10.5 2 17 M16 7h6v6",
-	"eye": "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
-	"drop": "M12 2.7l5.7 5.6a8 8 0 1 1-11.3 0z",
-	"body": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0",
-	"tower": "M5 21h14 M7 21V9h10v12 M6 9V4h3v2h2V4h2v2h2V4h3v5 M10 21v-4h4v4",
-	"wall": "M3 5h18v14H3z M3 12h18 M9 5v7 M15 12v7",
-	"flask": "M9 3h6 M10 3v6L4 20h16L14 9V3",
-	"users": "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21a7 7 0 0 1 14 0 M17 4a4 4 0 0 1 0 7 M22 21a7 7 0 0 0-4-6.3",
-	"bot": "M12 8V4H8 M4 8h16v12H4z M2 14h2 M20 14h2 M15 13v2 M9 13v2",
-	"monitor": "M3 4h18v12H3z M8 20h8 M12 16v4",
-	"pad": "M6 12h4 M8 10v4 M15 13h.01 M18 11h.01 M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.2 2.1L9 15h6l1.8 2.1A3 3 0 0 0 22 15l-.7-6.4A4 4 0 0 0 17.3 5z",
-	"crosshair": "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M22 12h-4 M6 12H2 M12 6V2 M12 22v-4",
-	"list": "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01",
-	"log": "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8",
-	"toggle": "M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6z M16 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
-	"restart": "M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5",
-	"exit": "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9",
-	"trash": "M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6",
-	"level": "M7 11l5-5 5 5 M7 17l5-5 5 5",
-	"search": "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35",
-	"chevron_right": "M9 18l6-6-6-6",
-	"chevron_down": "M6 9l6 6 6-6",
-	"grid": "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z",
-}
+## The line icons are the SVG files in ICON_DIR (white 2 px strokes on a 24×24 grid; their path
+## data and the script that renders them: ICON_DIR/render_icons.py). icon() recolours one.
+const ICON_DIR := "res://assets/sprites/icons/god_mode"
+## The stroke every icon file is drawn with; icon() replaces it with the colour asked for.
+const ICON_STROKE := "stroke=\"#ffffff\""
 
 ## Field-name keyword -> icon. First match wins, so specific keys come before general ones
 ## ("crystals_per_damage" is economy, not damage; "hp_regen" is regen, not hp).
@@ -135,6 +103,7 @@ const CATEGORY_LOOK := {
 }
 
 static var _icon_cache: Dictionary = {}
+static var _svg_cache: Dictionary = {}
 static var _theme: Theme = null
 static var _bold: FontVariation = null
 
@@ -142,23 +111,68 @@ static var _bold: FontVariation = null
 ## Line icon `name` in `color`, `px` pixels. TextureRects (icon_rect) get it rasterised at
 ## 2× for a crisp downscale; Buttons, LineEdits and Trees draw an icon at its own size, so
 ## they take `oversample` 1 — or cap it, as the theme does for Button (icon_max_width).
+## Null when ICON_DIR has no `name`.svg.
 static func icon(name: String, color := TEXT, px := 16, oversample := 2.0) -> Texture2D:
-	if not ICONS.has(name):
-		return null
 	var key := "%s|%s|%d|%.1f" % [name, color.to_html(), px, oversample]
 	if _icon_cache.has(key):
 		return _icon_cache[key] as Texture2D
-	var svg := (
-		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" "
-		+ "fill=\"none\" stroke=\"#%s\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"
-		+ "<path d=\"%s\"/></svg>"
-	) % [color.to_html(false), str(ICONS[name])]
+	var source := icon_svg(name)
+	if source.is_empty():
+		return null
+	var svg := source.replace(ICON_STROKE, "stroke=\"#%s\"" % color.to_html(false))
 	var image := Image.new()
 	if image.load_svg_from_string(svg, px * oversample / 24.0) != OK:
 		return null
 	var texture := ImageTexture.create_from_image(image)
 	_icon_cache[key] = texture
 	return texture
+
+
+## Swaps the icon files a scene shows (DPITextures from ICON_DIR, tinted with modulate) for
+## icon() textures in the same colour, so a panel laid out in a scene draws its icons exactly
+## like one built in code: TextureRects at their minimum size (2× oversampled), Buttons at
+## 15 px (tint: the node's icon_normal_color override, else white).
+static func use_runtime_icons(root: Node) -> void:
+	for node in root.find_children("*", "TextureRect", true, false):
+		var rect := node as TextureRect
+		var name := _icon_file_name(rect.texture)
+		if name.is_empty():
+			continue
+		var tint := rect.modulate * rect.self_modulate
+		rect.texture = icon(name, tint, int(rect.custom_minimum_size.x))
+		rect.modulate = Color.WHITE
+		rect.self_modulate = Color.WHITE
+	for node in root.find_children("*", "Button", true, false):
+		var button := node as Button
+		var name := _icon_file_name(button.icon)
+		if name.is_empty():
+			continue
+		var tint := Color.WHITE
+		if button.has_theme_color_override("icon_normal_color"):
+			tint = button.get_theme_color("icon_normal_color")
+			button.remove_theme_color_override("icon_normal_color")
+			button.remove_theme_color_override("icon_hover_color")
+		button.icon = icon(name, tint, 15)
+
+
+## "sword" for res://.../god_mode/sword.svg; "" for any other texture.
+static func _icon_file_name(texture: Texture2D) -> String:
+	if texture == null or not texture.resource_path.begins_with(ICON_DIR + "/"):
+		return ""
+	return texture.resource_path.get_file().get_basename()
+
+
+## The SVG text of icon `name` ("" when there is none), read once. The files are imported as
+## DPITexture (importer "svg"), which keeps the SVG source — so this works in exported builds
+## too, where the raw .svg file is not shipped.
+static func icon_svg(name: String) -> String:
+	if _svg_cache.has(name):
+		return str(_svg_cache[name])
+	var path := "%s/%s.svg" % [ICON_DIR, name]
+	var texture := load(path) as DPITexture if ResourceLoader.exists(path) else null
+	var text := texture.get_source() if texture != null else ""
+	_svg_cache[name] = text
+	return text
 
 
 ## Icon name for a balance field, from its name (FIELD_ICON_KEYS). "" when nothing fits.
@@ -233,11 +247,12 @@ static func row_line_box() -> StyleBoxFlat:
 	return style
 
 
-## The default font, emboldened (titles, category headers, tabs).
+## The default font, emboldened (titles, category headers, tabs). No base_font: a
+## FontVariation without one uses the theme's default font, and it saves into a .tres
+## without embedding a whole font.
 static func bold_font() -> Font:
 	if _bold == null:
 		_bold = FontVariation.new()
-		_bold.base_font = ThemeDB.fallback_font
 		_bold.variation_embolden = 0.6
 	return _bold
 
@@ -305,10 +320,31 @@ static func icon_rect(texture: Texture2D, px := 16) -> TextureRect:
 
 # --- Theme ---------------------------------------------------------------------------------
 
+## The theme file the panel scene (game/sandbox/god_mode_panel.tscn) and the game use. Edit it
+## in the Godot Inspector; build_theme() regenerates it from this file's palette.
+const THEME_PATH := "res://ui/sandbox/god_mode_theme.tres"
+
+
 ## Theme for everything inside the god-mode panel: buttons, fields, check boxes, lists.
+## The saved THEME_PATH when there is one, else built from code.
 static func theme() -> Theme:
 	if _theme != null:
 		return _theme
+	if ResourceLoader.exists(THEME_PATH):
+		_theme = load(THEME_PATH) as Theme
+	if _theme == null:
+		_theme = build_theme()
+	return _theme
+
+
+## Builds the theme from the palette. Run save_theme() to write it to THEME_PATH (this
+## overwrites edits made in the Inspector).
+##
+## Besides the defaults per control type it holds the type variations the panel scene uses
+## (theme_type_variation): GodModePanel, GodModeCard, GodModeTabStrip, GodModeTab,
+## GodModePrimary, GodModeToggle, GodModeFoldHeader, GodModeTitle, GodModeFoldTitle,
+## GodModeChip, GodModeBadge, GodModeHint.
+static func build_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 13
 	t.set_color("font_color", "Label", TEXT)
@@ -383,8 +419,79 @@ static func theme() -> Theme:
 
 	t.set_stylebox("panel", "TooltipPanel", box(Color("0f1114"), BORDER, 6, 8.0, 5.0))
 	t.set_color("font_color", "TooltipLabel", TEXT)
-	_theme = t
+
+	# --- Type variations for the scene ---
+	_variation(t, "GodModePanel", "PanelContainer")
+	t.set_stylebox("panel", "GodModePanel", panel_box())
+	_variation(t, "GodModeCard", "PanelContainer")
+	var card := card_box()
+	card.content_margin_bottom = 10.0
+	t.set_stylebox("panel", "GodModeCard", card)
+	_variation(t, "GodModeTabStrip", "PanelContainer")
+	t.set_stylebox("panel", "GodModeTabStrip", box(Color("101215"), CARD_BORDER, 9, 3.0, 3.0))
+
+	_variation(t, "GodModeTab", "Button")
+	var tab_on := box(TAB_ON, PRIMARY_BORDER, 7, 6.0, 6.0)
+	t.set_stylebox("normal", "GodModeTab", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 7, 6.0, 6.0))
+	t.set_stylebox("hover", "GodModeTab", box(Color(1, 1, 1, 0.04), Color(0, 0, 0, 0), 7, 6.0, 6.0))
+	t.set_stylebox("pressed", "GodModeTab", tab_on)
+	t.set_stylebox("hover_pressed", "GodModeTab", tab_on)
+	t.set_stylebox("focus", "GodModeTab", StyleBoxEmpty.new())
+	t.set_color("font_color", "GodModeTab", MUTED)
+	t.set_color("font_hover_color", "GodModeTab", TEXT)
+	t.set_color("font_pressed_color", "GodModeTab", TAB_ON_TEXT)
+	t.set_color("font_hover_pressed_color", "GodModeTab", TAB_ON_TEXT)
+	t.set_color("icon_normal_color", "GodModeTab", MUTED)
+	t.set_color("icon_hover_color", "GodModeTab", TEXT)
+	t.set_color("icon_pressed_color", "GodModeTab", TAB_ON_TEXT)
+	t.set_color("icon_hover_pressed_color", "GodModeTab", TAB_ON_TEXT)
+	t.set_font("font", "GodModeTab", bold_font())
+	t.set_font_size("font_size", "GodModeTab", 13)
+
+	_variation(t, "GodModePrimary", "Button")
+	t.set_stylebox("normal", "GodModePrimary", box(PRIMARY, PRIMARY_BORDER, 6, 10.0, 5.0))
+	t.set_stylebox("hover", "GodModePrimary", box(PRIMARY_HOVER, PRIMARY_BORDER, 6, 10.0, 5.0))
+	t.set_stylebox("pressed", "GodModePrimary", box(PRIMARY_HOVER, FOCUS, 6, 10.0, 5.0))
+	t.set_color("font_color", "GodModePrimary", TAB_ON_TEXT)
+	t.set_color("font_hover_color", "GodModePrimary", Color.WHITE)
+
+	_variation(t, "GodModeToggle", "Button")
+	t.set_font_size("font_size", "GodModeToggle", 12)
+	t.set_color("font_color", "GodModeToggle", HINT)
+	t.set_color("icon_normal_color", "GodModeToggle", HINT)
+	t.set_constant("icon_max_width", "GodModeToggle", 12)
+
+	_variation(t, "GodModeFoldHeader", "Button")
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		t.set_stylebox(state, "GodModeFoldHeader", StyleBoxEmpty.new())
+
+	_variation(t, "GodModeTitle", "Label")
+	t.set_font("font", "GodModeTitle", bold_font())
+	t.set_font_size("font_size", "GodModeTitle", 14)
+	_variation(t, "GodModeFoldTitle", "Label")
+	t.set_font("font", "GodModeFoldTitle", bold_font())
+	t.set_font_size("font_size", "GodModeFoldTitle", 13)
+	_variation(t, "GodModeChip", "Label")
+	t.set_font_size("font_size", "GodModeChip", 11)
+	t.set_color("font_color", "GodModeChip", MUTED)
+	t.set_stylebox("normal", "GodModeChip", pill_box(BUTTON))
+	_variation(t, "GodModeBadge", "Label")
+	t.set_font_size("font_size", "GodModeBadge", 11)
+	t.set_color("font_color", "GodModeBadge", AMBER)
+	t.set_stylebox("normal", "GodModeBadge", pill_box(AMBER_BG))
+	_variation(t, "GodModeHint", "Label")
+	t.set_font_size("font_size", "GodModeHint", 12)
+	t.set_color("font_color", "GodModeHint", HINT)
 	return t
+
+
+static func _variation(t: Theme, name: String, base: String) -> void:
+	t.set_type_variation(name, base)
+
+
+## Writes build_theme() to THEME_PATH (overwrites Inspector edits). Call from a tool script.
+static func save_theme() -> Error:
+	return ResourceSaver.save(build_theme(), THEME_PATH)
 
 
 ## A 24×24 SVG body drawn at `px` (1×: check boxes draw their icon at its own size).

@@ -1,6 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://04wkg0skawkd"]
 
-[ext_resource type="Script" path="res://game/sandbox/sandbox_panel.gd" id="1"]
+[ext_resource type="Script" uid="uid://c1f7hwlmn1p8u" path="res://game/sandbox/sandbox_panel.gd" id="1"]
 
-[node name="Sandbox" type="Node"]
+[node name="Sandbox" type="Node" unique_id=898539201]
 script = ExtResource("1")

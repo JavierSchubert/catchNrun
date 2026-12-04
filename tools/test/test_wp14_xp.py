@@ -72,7 +72,9 @@ def test_sandbox_level_controls() -> None:
     assert "_sandbox_set_level" in values
     assert "hunter.level - 1" in values and "hunter.level + 1" in values
     assert "debug_set_level" in values
-    sandbox = _read("game/sandbox/sandbox_panel.gd")
+    ## The switches are laid out in the panel scene, wired in the script.
+    sandbox = _read("game/sandbox/god_mode_panel.tscn") + _read("game/sandbox/sandbox_panel.gd")
+    assert "_on_no_cooldowns_toggled" in sandbox and "_on_instant_build_toggled" in sandbox
     assert "No skill cooldowns" in sandbox
     assert "Instant build" in sandbox
     unit = _read("src/units/unit/unit.gd")

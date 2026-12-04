@@ -22,8 +22,15 @@ extends Node
 ##   All values  SandboxAllValuesView: every balance file, searchable, same categories.
 ##   Log         match state, peers, game log.
 ## The status line under the pages is shared: every control reports there.
+##
+## Layout and look live in the scene game/sandbox/god_mode_panel.tscn (header, tabs, the Game
+## tab cards and buttons, Log, status) with the theme ui/sandbox/god_mode_theme.tres; this
+## script wires it. Inspect and All values are built in code: what they show comes from the
+## selection and the balance files.
 
 const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
+## The panel itself: open it in the editor to see the layout (see _build_panel).
+const PanelScene := preload("res://game/sandbox/god_mode_panel.tscn")
 
 ## Height of the minimized panel: just its header row plus the panel margins.
 const COLLAPSED_HEIGHT := 48.0
@@ -40,12 +47,12 @@ const TAB_TITLES := {
 	Tab.ALL_VALUES: "All values",
 	Tab.LOG: "Log",
 }
-## GodModeStyle line icons of the tabs.
-const TAB_ICONS := {
-	Tab.GAME: "pad",
-	Tab.INSPECT: "crosshair",
-	Tab.ALL_VALUES: "list",
-	Tab.LOG: "log",
+## The tab buttons in the panel scene (unique names).
+const TAB_NODES := {
+	Tab.GAME: "GameTab",
+	Tab.INSPECT: "InspectTab",
+	Tab.ALL_VALUES: "AllValuesTab",
+	Tab.LOG: "LogTab",
 }
 ## Game tab categories open on first show; the open state is kept for the session.
 static var _fold_open: Dictionary = {}
@@ -99,11 +106,6 @@ func _ready() -> void:
 		return
 
 	_is_web_client = OS.has_feature("web")
-	_status = Label.new()
-	_state = Label.new()
-	_peers = Label.new()
-	_bin_edit = LineEdit.new()
-	_headless = CheckBox.new()
 
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -165,116 +167,52 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- Panel shell -------------------------------------------------------------------------
 
+## The panel is the scene game/sandbox/god_mode_panel.tscn (open it in the editor to see and
+## edit the layout). Here it is only wired: tabs, fold cards, buttons, the code-built pages.
 func _build_panel() -> void:
-	_panel = PanelContainer.new()
+	_panel = PanelScene.instantiate() as PanelContainer
 	_panel.name = "GodModePanel"
 	_panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, COLLAPSED_HEIGHT)
-	_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", GodModeStyle.panel_box())
-	## Everything inside (buttons, fields, check boxes, lists) takes the god-mode look.
+	## The theme file when it exists, else the same theme built from code.
 	_panel.theme = GodModeStyle.theme()
+	## The scene shows the icon files; in the game they are drawn like every other god-mode icon.
+	GodModeStyle.use_runtime_icons(_panel)
 	SandboxLayout.place(_panel, _layout, SandboxLayout.Slot.GOD_MODE)
 
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	_panel.add_child(column)
-
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	column.add_child(header)
-	header.add_child(GodModeStyle.icon_rect(GodModeStyle.icon("star", GodModeStyle.AMBER, 16), 16))
-	var title := Label.new()
-	title.text = "GOD MODE"
-	title.add_theme_font_override("font", GodModeStyle.bold_font())
-	title.add_theme_font_size_override("font_size", 14)
-	title.add_theme_color_override("font_color", GodModeStyle.TEXT)
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	header.add_child(title)
-	_scenario_chip = GodModeStyle.chip("", GodModeStyle.MUTED, GodModeStyle.BUTTON)
+	_scenario_chip = _node("ScenarioChip") as Label
 	_scenario_chip.visible = false
-	header.add_child(_scenario_chip)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(spacer)
-	_toggle_button = Button.new()
-	_toggle_button.custom_minimum_size = Vector2(0, 26)
-	_toggle_button.add_theme_font_size_override("font_size", 12)
-	_toggle_button.add_theme_color_override("font_color", GodModeStyle.HINT)
-	## No focus, so Space / Enter never re-trigger it after a click.
-	_toggle_button.focus_mode = Control.FOCUS_NONE
+	_toggle_button = _node("ToggleButton") as Button
+	_toggle_button.add_theme_color_override("icon_normal_color", Color.WHITE)
 	_toggle_button.pressed.connect(func() -> void:
 		SoundManager.play_ui()
 		_toggle_collapsed()
 	)
-	header.add_child(_toggle_button)
+	_body = _node("Body") as Control
+	_status = _node("Status") as Label
 
-	var body := VBoxContainer.new()
-	body.name = "Body"
-	body.add_theme_constant_override("separation", 6)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(body)
-	_body = body
-
-	## The tabs share the width; one ButtonGroup = exactly one is pressed. A dark strip behind
-	## them, the selected one a blue pill.
-	var strip := PanelContainer.new()
-	strip.add_theme_stylebox_override("panel", GodModeStyle.box(Color("101215"), GodModeStyle.CARD_BORDER, 9, 3.0, 3.0))
-	body.add_child(strip)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 2)
-	strip.add_child(tabs)
-	var group := ButtonGroup.new()
-	for tab in TAB_TITLES:
-		var button := GodModeStyle.tab(Button.new())
-		button.text = str(TAB_TITLES[tab])
-		button.icon = GodModeStyle.icon(str(TAB_ICONS[tab]), Color.WHITE, 15)
-		button.toggle_mode = true
-		button.button_group = group
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(0, 30)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", 13)
-		## The four tabs share the fixed width; a label is cut rather than widening the panel.
-		button.clip_text = true
-		if tab == Tab.ALL_VALUES:
-			button.tooltip_text = "Every balance value, searchable (F2)."
+	for tab in TAB_NODES:
+		var button := _node(str(TAB_NODES[tab])) as Button
 		button.pressed.connect(func() -> void:
 			SoundManager.play_ui()
 			_select_tab(tab)
 		)
-		tabs.add_child(button)
 		_tab_buttons[tab] = button
+	_pages[Tab.GAME] = _node("GamePage")
+	_pages[Tab.INSPECT] = _node("InspectPage")
+	_pages[Tab.LOG] = _node("LogPage")
 
-	_build_game_page(_new_page(body, Tab.GAME))
-	_build_inspect_page(_new_page(body, Tab.INSPECT))
-	_build_all_values_page(body)
-	_build_log_page(_new_page(body, Tab.LOG))
-
-	body.add_child(HSeparator.new())
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.add_theme_font_size_override("font_size", 12)
-	_status.add_theme_color_override("font_color", GodModeStyle.MUTED)
-	body.add_child(_status)
+	_wire_game_page()
+	_build_inspect_page(_node("InspectPage").get_node("Box") as VBoxContainer)
+	_build_all_values_page(_body)
+	_wire_log_page()
 
 	_select_tab(Tab.GAME)
 	_set_collapsed(true)
 
 
-## A scrolling page for `tab`; returns the VBox its controls go into.
-func _new_page(body: Control, tab: int) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.name = "%sPage" % str(TAB_TITLES[tab]).replace(" ", "")
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	body.add_child(scroll)
-	_pages[tab] = scroll
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(box)
-	return box
+## A node of the panel scene by its unique name (%Name).
+func _node(unique_name: String) -> Node:
+	return _panel.get_node("%" + unique_name)
 
 
 func _select_tab(tab: int) -> void:
@@ -298,7 +236,8 @@ func _set_collapsed(collapsed: bool) -> void:
 	_collapsed = collapsed
 	_body.visible = not collapsed
 	_apply_size()
-	## "+ G" / "— G": the key is the label, the tooltip says what it does.
+	## "+ G" / "− G": the key is the label, the tooltip says what it does. The icon is drawn in
+	## its colour (the scene's tint for the editor preview is lifted in _build_panel).
 	_toggle_button.text = "G"
 	_toggle_button.icon = GodModeStyle.icon("plus" if collapsed else "minus", GodModeStyle.HINT, 12, 1.0)
 	_toggle_button.tooltip_text = "%s the god-mode panel (G)" % ("Expand" if collapsed else "Minimize")
@@ -345,24 +284,42 @@ func _input(event: InputEvent) -> void:
 
 # --- Pages -------------------------------------------------------------------------------
 
-## Game tab, in collapsible categories. The sandbox category is where the match HUD's
-## SandboxControls dock (group), so the sandbox has one panel; the session categories hold the
+## Game tab, in collapsible cards (laid out in the scene). The Sandbox card is where the match
+## HUD's SandboxControls dock (group), so the sandbox has one panel; the session cards hold the
 ## multiplayer tools, which do nothing in the sandbox and would read like its own Runner /
 ## Hunter / Restart buttons there.
-func _build_game_page(page: VBoxContainer) -> void:
-	_sandbox_section = _fold(page, "sandbox", "Sandbox", "pad", GodModeStyle.MINT)
+func _wire_game_page() -> void:
+	_sandbox_section = _fold("SandboxFold", "sandbox")
 	_sandbox_section.add_to_group(SandboxLayout.SANDBOX_PAGE_GROUP)
+	_session_section = _node("SessionSection") as VBoxContainer
 
-	_session_section = VBoxContainer.new()
-	_session_section.add_theme_constant_override("separation", 6)
-	page.add_child(_session_section)
-	_build_session_section(_session_section)
+	_fold("SessionFold", "session")
+	var host := _wire(_node("HostButton"), _host)
+	host.visible = not _is_web_client
+	_continue_button = _wire(_node("ContinueButton"), _continue_to_selection)
+	_skip_button = _wire(_node("SkipButton"), _skip_preparation)
+	_reset_button = _wire(_node("ResetMatchButton"), _reset_match)
 
-	var switches := _fold(page, "switches", "Switches", "toggle", GodModeStyle.SKY)
-	_no_cooldowns_check = _add_check(switches, "No skill cooldowns", _on_no_cooldowns_toggled)
-	_no_cooldowns_check.tooltip_text = "Hunter skills are ready again right after a cast."
-	_instant_build_check = _add_check(switches, "Instant build", _on_instant_build_toggled)
-	_instant_build_check.tooltip_text = "Construction and upgrades finish at once."
+	_fold("BotsFold", "bots")
+	_runner_button = _wire(_node("RunnerBotButton"), _add_runner)
+	_hunter_button = _wire(_node("HunterBotButton"), _add_hunter)
+	_wire(_node("QuickStartButton"), _quick_start)
+	_headless = _node("Headless") as CheckBox
+	_bin_edit = _node("BinEdit") as LineEdit
+	_bin_edit.text = OS.get_executable_path()
+	## Browser clients ask the server for bots: no local process, no screens to open alone.
+	_headless.visible = not _is_web_client
+	_bin_edit.visible = not _is_web_client
+
+	var screens := _fold("ScreensFold", "screens")
+	screens.get_parent().get_parent().visible = not _is_web_client
+	_wire(_node("LobbyButton"), _test_lobby)
+	_wire(_node("RolesButton"), _test_selection)
+	_wire(_node("GameSceneButton"), _test_game)
+
+	_fold("SwitchesFold", "switches")
+	_no_cooldowns_check = _wire_check(_node("NoCooldowns"), _on_no_cooldowns_toggled)
+	_instant_build_check = _wire_check(_node("InstantBuild"), _on_instant_build_toggled)
 
 
 func _build_inspect_page(page: VBoxContainer) -> void:
@@ -371,84 +328,32 @@ func _build_inspect_page(page: VBoxContainer) -> void:
 	page.add_child(_inspect)
 
 
-## Not a scrolling page: the file list and the values scroll on their own.
+## Not a scrolling page: the file list and the values scroll on their own. Built in code (the
+## list comes from the balance files) and put right after the Inspect page.
 func _build_all_values_page(body: Control) -> void:
 	_all_values = SandboxAllValuesView.new()
 	_all_values.name = "AllValuesPage"
 	_all_values.status.connect(func(text: String) -> void: _status.text = text)
 	body.add_child(_all_values)
+	body.move_child(_all_values, (_pages[Tab.INSPECT] as Node).get_index() + 1)
 	_pages[Tab.ALL_VALUES] = _all_values
 
 
-## A collapsible card of the Game tab (GodModeFold, "› [icon] Switches"): returns the body its
-## controls go into. The card is the body's grandparent (card → column → body), so hiding a
-## whole category means hiding `body.get_parent().get_parent()`.
-func _fold(parent: Node, id: String, title: String, icon_name: String, accent: Color) -> VBoxContainer:
-	var card := GodModeFold.new().configure(title, icon_name, accent, bool(_fold_open.get(id, true)))
-	card.name = "%sFold" % title.replace(" ", "")
+## A fold card of the scene (GodModeFold): opens it as last left, remembers clicks, returns
+## the body its controls are in. The card is the body's grandparent (card → column → body),
+## so hiding a whole category means hiding `body.get_parent().get_parent()`.
+func _fold(unique_name: String, id: String) -> VBoxContainer:
+	var card := _node(unique_name) as GodModeFold
+	card.adopt(bool(_fold_open.get(id, true)))
 	card.toggled.connect(func(open: bool) -> void: _fold_open[id] = open)
-	parent.add_child(card)
 	return card.body
 
 
-## Multiplayer test tools (outside the sandbox): host, bots, match flow, open a screen directly.
-func _build_session_section(page: VBoxContainer) -> void:
-	var session := _fold(page, "session", "Session", "monitor", GodModeStyle.SKY)
-	var actions := HFlowContainer.new()
-	actions.add_theme_constant_override("h_separation", 6)
-	actions.add_theme_constant_override("v_separation", 6)
-	session.add_child(actions)
-	if not _is_web_client:
-		_add_text_button(actions, "Host", _host)
-	_continue_button = _add_text_button(actions, "Continue", _continue_to_selection)
-	_skip_button = _add_text_button(actions, "Skip", _skip_preparation)
-	_skip_button.tooltip_text = "Skip Runner preparation and spawn the Hunter."
-	_reset_button = _add_text_button(actions, "Reset match", _reset_match)
-
-	var bots_fold := _fold(page, "bots", "Bots", "bot", GodModeStyle.VIOLET)
-	var bots := HFlowContainer.new()
-	bots.add_theme_constant_override("h_separation", 6)
-	bots.add_theme_constant_override("v_separation", 6)
-	bots_fold.add_child(bots)
-	_runner_button = _add_icon_button(bots, "Runner", "body", _add_runner)
-	_runner_button.tooltip_text = "Start a Runner bot that joins the lobby."
-	_hunter_button = _add_icon_button(bots, "Hunter", "sword", _add_hunter)
-	_hunter_button.tooltip_text = "Start a Hunter bot that joins the lobby."
-	var quick := _add_text_button(bots, "1H+2R", _quick_start)
-	quick.tooltip_text = "Host and start 1 Hunter and 2 Runner bots."
-	if not _is_web_client:
-		_headless.text = "Headless"
-		_headless.button_pressed = true
-		_headless.tooltip_text = "Launch bots without a window"
-		bots_fold.add_child(_headless)
-		_bin_edit.placeholder_text = "Godot executable"
-		_bin_edit.text = OS.get_executable_path()
-		_bin_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bots_fold.add_child(_bin_edit)
-
-		var screens := _row(_fold(page, "screens", "Open a screen directly", "grid", GodModeStyle.GOLD))
-		_add_text_button(screens, "Lobby", _test_lobby)
-		_add_text_button(screens, "Roles", _test_selection)
-		_add_text_button(screens, "Game", _test_game)
-
-
-func _build_log_page(page: VBoxContainer) -> void:
+func _wire_log_page() -> void:
 	_log_scroll = _pages[Tab.LOG] as ScrollContainer
-	_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_peers.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_state.add_theme_font_size_override("font_size", 12)
-	_peers.add_theme_font_size_override("font_size", 12)
-	page.add_child(_state)
-	page.add_child(_peers)
-	_log_view = RichTextLabel.new()
-	_log_view.bbcode_enabled = false
-	_log_view.fit_content = true
-	_log_view.scroll_active = false
-	_log_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_log_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_log_view.add_theme_font_size_override("normal_font_size", 12)
-	_log_view.add_theme_color_override("default_color", Color(0.78, 0.86, 0.92))
-	page.add_child(_log_view)
+	_state = _node("State") as Label
+	_peers = _node("Peers") as Label
+	_log_view = _node("LogView") as RichTextLabel
 
 
 func _on_no_cooldowns_toggled(on: bool) -> void:
@@ -467,60 +372,24 @@ func _on_instant_build_toggled(on: bool) -> void:
 
 # --- Widgets -----------------------------------------------------------------------------
 
-func _row(parent: Node) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	parent.add_child(row)
-	return row
+## A button of the scene: click sound, then `callback`.
+func _wire(node: Node, callback: Callable) -> Button:
+	var button := node as Button
+	button.pressed.connect(func() -> void:
+		SoundManager.play_ui()
+		callback.call()
+	)
+	return button
 
 
-func _add_check(parent: Node, text: String, callback: Callable) -> CheckBox:
-	var check := CheckBox.new()
-	check.text = text
-	check.focus_mode = Control.FOCUS_NONE
+## A check box of the scene ("No skill cooldowns", "Instant build"): click sound, then `callback`.
+func _wire_check(node: Node, callback: Callable) -> CheckBox:
+	var check := node as CheckBox
 	check.toggled.connect(func(on: bool) -> void:
 		SoundManager.play_ui()
 		callback.call(on)
 	)
-	parent.add_child(check)
 	return check
-
-
-## Buttons in a row share its width; in a flow container they keep their own.
-func _add_text_button(parent: Node, text: String, callback: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(0, 32)
-	button.focus_mode = Control.FOCUS_NONE
-	if parent is HBoxContainer or parent is GridContainer:
-		## Rows / grids share the fixed panel width: a long label is cut ("…") instead of
-		## widening the panel. Not in a flow container, where a clipped button would shrink
-		## to nothing instead of wrapping.
-		button.clip_text = true
-		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		button.tooltip_text = text
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.pressed.connect(func() -> void:
-		SoundManager.play_ui()
-		callback.call()
-	)
-	parent.add_child(button)
-	return button
-
-
-## "[+] Runner": a bot button with the plus and the role's line icon in its label.
-func _add_icon_button(parent: Node, label: String, icon_name: String, callback: Callable) -> Button:
-	var button := Button.new()
-	button.text = "+ " + label
-	button.icon = GodModeStyle.icon(icon_name, GodModeStyle.FIELD_ICON, 15)
-	button.custom_minimum_size = Vector2(108, 32)
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(func() -> void:
-		SoundManager.play_ui()
-		callback.call()
-	)
-	parent.add_child(button)
-	return button
 
 
 # --- Session tab -------------------------------------------------------------------------

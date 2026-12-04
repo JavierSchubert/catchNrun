@@ -1,0 +1,705 @@
+[gd_scene format=3 uid="uid://le1foky2tws5"]
+
+[ext_resource type="Theme" uid="uid://clrhbul07exsi" path="res://ui/sandbox/god_mode_theme.tres" id="1"]
+[ext_resource type="Script" uid="uid://d3ui7f3wucgo4" path="res://ui/sandbox/god_mode_fold.gd" id="2"]
+[ext_resource type="Texture2D" uid="uid://bydtw3dw0l6sg" path="res://assets/sprites/icons/god_mode/star.svg" id="3"]
+[ext_resource type="Texture2D" uid="uid://dgmgg3ayqm5dt" path="res://assets/sprites/icons/god_mode/minus.svg" id="4"]
+[ext_resource type="Texture2D" uid="uid://buc0h7t362x6j" path="res://assets/sprites/icons/god_mode/pad.svg" id="5"]
+[ext_resource type="Texture2D" uid="uid://bej5ob6cnlkgl" path="res://assets/sprites/icons/god_mode/crosshair.svg" id="6"]
+[ext_resource type="Texture2D" uid="uid://c80sc6rktmm4y" path="res://assets/sprites/icons/god_mode/list.svg" id="7"]
+[ext_resource type="Texture2D" uid="uid://bcsapnwjxev20" path="res://assets/sprites/icons/god_mode/log.svg" id="8"]
+[ext_resource type="Texture2D" uid="uid://cgwwn5bhy7nrk" path="res://assets/sprites/icons/god_mode/chevron_down.svg" id="9"]
+[ext_resource type="Texture2D" uid="uid://72jc1smqijps" path="res://assets/sprites/icons/god_mode/monitor.svg" id="10"]
+[ext_resource type="Texture2D" uid="uid://dddunc47osk7v" path="res://assets/sprites/icons/god_mode/bot.svg" id="11"]
+[ext_resource type="Texture2D" uid="uid://d0bw85ygu4afg" path="res://assets/sprites/icons/god_mode/body.svg" id="12"]
+[ext_resource type="Texture2D" uid="uid://cl6ppfojp4v28" path="res://assets/sprites/icons/god_mode/sword.svg" id="13"]
+[ext_resource type="Texture2D" uid="uid://dqx3pv1vmal0" path="res://assets/sprites/icons/god_mode/grid.svg" id="14"]
+[ext_resource type="Texture2D" uid="uid://bc3cn60g215ve" path="res://assets/sprites/icons/god_mode/toggle.svg" id="15"]
+
+[sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
+
+[node name="GodModePanel" type="PanelContainer" unique_id=880893559]
+custom_minimum_size = Vector2(460, 760)
+offset_right = 460.0
+offset_bottom = 760.0
+size_flags_horizontal = 0
+theme = ExtResource("1")
+theme_type_variation = &"GodModePanel"
+
+[node name="Column" type="VBoxContainer" parent="." unique_id=1867852252]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Column" unique_id=444738418]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Star" type="TextureRect" parent="Column/Header" unique_id=1718949463]
+self_modulate = Color(0.9412, 0.651, 0.2275, 1)
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Column/Header" unique_id=1684005403]
+layout_mode = 2
+theme_type_variation = &"GodModeTitle"
+text = "GOD MODE"
+vertical_alignment = 1
+
+[node name="ScenarioChip" type="Label" parent="Column/Header" unique_id=1372695492]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"GodModeChip"
+text = "Free play"
+vertical_alignment = 1
+
+[node name="Spacer" type="Control" parent="Column/Header" unique_id=1800698309]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ToggleButton" type="Button" parent="Column/Header" unique_id=1243549200]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+tooltip_text = "Minimize the god-mode panel (G)"
+focus_mode = 0
+theme_type_variation = &"GodModeToggle"
+text = "G"
+icon = ExtResource("4")
+
+[node name="Body" type="VBoxContainer" parent="Column" unique_id=566650710]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="TabStrip" type="PanelContainer" parent="Column/Body" unique_id=1018071010]
+layout_mode = 2
+theme_type_variation = &"GodModeTabStrip"
+
+[node name="Tabs" type="HBoxContainer" parent="Column/Body/TabStrip" unique_id=397726615]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="GameTab" type="Button" parent="Column/Body/TabStrip/Tabs" unique_id=627718922]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_type_variation = &"GodModeTab"
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "Game"
+icon = ExtResource("5")
+clip_text = true
+
+[node name="InspectTab" type="Button" parent="Column/Body/TabStrip/Tabs" unique_id=2078768561]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_type_variation = &"GodModeTab"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "Inspect"
+icon = ExtResource("6")
+clip_text = true
+
+[node name="AllValuesTab" type="Button" parent="Column/Body/TabStrip/Tabs" unique_id=873935029]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Every balance value, searchable (F2)."
+focus_mode = 0
+theme_type_variation = &"GodModeTab"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "All values"
+icon = ExtResource("7")
+clip_text = true
+
+[node name="LogTab" type="Button" parent="Column/Body/TabStrip/Tabs" unique_id=1806607220]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_type_variation = &"GodModeTab"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "Log"
+icon = ExtResource("8")
+clip_text = true
+
+[node name="GamePage" type="ScrollContainer" parent="Column/Body" unique_id=1289297941]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Box" type="VBoxContainer" parent="Column/Body/GamePage" unique_id=731834077]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="SandboxFold" type="PanelContainer" parent="Column/Body/GamePage/Box" unique_id=159317345]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"GodModeCard"
+script = ExtResource("2")
+
+[node name="Column" type="VBoxContainer" parent="Column/Body/GamePage/Box/SandboxFold" unique_id=866265471]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="Button" parent="Column/Body/GamePage/Box/SandboxFold/Column" unique_id=2146859157]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "Sandbox"
+focus_mode = 0
+theme_type_variation = &"GodModeFoldHeader"
+
+[node name="Row" type="HBoxContainer" parent="Column/Body/GamePage/Box/SandboxFold/Column/Header" unique_id=1732118391]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Chevron" type="TextureRect" parent="Column/Body/GamePage/Box/SandboxFold/Column/Header/Row" unique_id=1760414332]
+modulate = Color(0.5412, 0.5765, 0.6275, 1)
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("9")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Icon" type="TextureRect" parent="Column/Body/GamePage/Box/SandboxFold/Column/Header/Row" unique_id=1582056118]
+self_modulate = Color(0.4314, 0.8784, 0.7529, 1)
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Column/Body/GamePage/Box/SandboxFold/Column/Header/Row" unique_id=1348339584]
+layout_mode = 2
+theme_type_variation = &"GodModeFoldTitle"
+text = "Sandbox"
+vertical_alignment = 1
+
+[node name="Badge" type="Label" parent="Column/Body/GamePage/Box/SandboxFold/Column/Header/Row" unique_id=2097902390]
+visible = false
+layout_mode = 2
+theme_type_variation = &"GodModeBadge"
+
+[node name="Spacer" type="Control" parent="Column/Body/GamePage/Box/SandboxFold/Column/Header/Row" unique_id=722367778]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Summary" type="Label" parent="Column/Body/GamePage/Box/SandboxFold/Column/Header/Row" unique_id=751236408]
+layout_mode = 2
+theme_type_variation = &"GodModeHint"
+vertical_alignment = 1
+
+[node name="Body" type="VBoxContainer" parent="Column/Body/GamePage/Box/SandboxFold/Column" unique_id=1685056848]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SessionSection" type="VBoxContainer" parent="Column/Body/GamePage/Box" unique_id=1965331888]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SessionFold" type="PanelContainer" parent="Column/Body/GamePage/Box/SessionSection" unique_id=22489847]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"GodModeCard"
+script = ExtResource("2")
+
+[node name="Column" type="VBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/SessionFold" unique_id=73016698]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="Button" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column" unique_id=1496769214]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "Session"
+focus_mode = 0
+theme_type_variation = &"GodModeFoldHeader"
+
+[node name="Row" type="HBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Header" unique_id=1636273574]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Chevron" type="TextureRect" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Header/Row" unique_id=1335169893]
+modulate = Color(0.5412, 0.5765, 0.6275, 1)
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("9")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Icon" type="TextureRect" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Header/Row" unique_id=963506498]
+self_modulate = Color(0.549, 0.7686, 1, 1)
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("10")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Header/Row" unique_id=717647144]
+layout_mode = 2
+theme_type_variation = &"GodModeFoldTitle"
+text = "Session"
+vertical_alignment = 1
+
+[node name="Badge" type="Label" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Header/Row" unique_id=1704501121]
+visible = false
+layout_mode = 2
+theme_type_variation = &"GodModeBadge"
+
+[node name="Spacer" type="Control" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Header/Row" unique_id=1221995142]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Summary" type="Label" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Header/Row" unique_id=156834858]
+layout_mode = 2
+theme_type_variation = &"GodModeHint"
+vertical_alignment = 1
+
+[node name="Body" type="VBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column" unique_id=603181281]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Actions" type="HFlowContainer" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Body" unique_id=493825778]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="HostButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Body/Actions" unique_id=443152504]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+text = "Host"
+
+[node name="ContinueButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Body/Actions" unique_id=438624060]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+text = "Continue"
+
+[node name="SkipButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Body/Actions" unique_id=692406995]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+tooltip_text = "Skip Runner preparation and spawn the Hunter."
+focus_mode = 0
+text = "Skip"
+
+[node name="ResetMatchButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/SessionFold/Column/Body/Actions" unique_id=1996267177]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+text = "Reset match"
+
+[node name="BotsFold" type="PanelContainer" parent="Column/Body/GamePage/Box/SessionSection" unique_id=484488030]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"GodModeCard"
+script = ExtResource("2")
+
+[node name="Column" type="VBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/BotsFold" unique_id=1751057477]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="Button" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column" unique_id=400369851]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "Bots"
+focus_mode = 0
+theme_type_variation = &"GodModeFoldHeader"
+
+[node name="Row" type="HBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Header" unique_id=430723024]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Chevron" type="TextureRect" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Header/Row" unique_id=277082437]
+modulate = Color(0.5412, 0.5765, 0.6275, 1)
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("9")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Icon" type="TextureRect" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Header/Row" unique_id=2026963540]
+self_modulate = Color(0.7804, 0.6078, 1, 1)
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("11")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Header/Row" unique_id=1978730702]
+layout_mode = 2
+theme_type_variation = &"GodModeFoldTitle"
+text = "Bots"
+vertical_alignment = 1
+
+[node name="Badge" type="Label" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Header/Row" unique_id=987190489]
+visible = false
+layout_mode = 2
+theme_type_variation = &"GodModeBadge"
+
+[node name="Spacer" type="Control" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Header/Row" unique_id=1707754773]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Summary" type="Label" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Header/Row" unique_id=1363452292]
+layout_mode = 2
+theme_type_variation = &"GodModeHint"
+vertical_alignment = 1
+
+[node name="Body" type="VBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column" unique_id=1615245126]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Bots" type="HFlowContainer" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Body" unique_id=61572792]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="RunnerBotButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Body/Bots" unique_id=567109869]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 32)
+layout_mode = 2
+tooltip_text = "Start a Runner bot that joins the lobby."
+focus_mode = 0
+theme_override_colors/icon_normal_color = Color(0.6235, 0.6902, 0.7686, 1)
+theme_override_colors/icon_hover_color = Color(0.6235, 0.6902, 0.7686, 1)
+text = "+ Runner"
+icon = ExtResource("12")
+
+[node name="HunterBotButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Body/Bots" unique_id=455898435]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 32)
+layout_mode = 2
+tooltip_text = "Start a Hunter bot that joins the lobby."
+focus_mode = 0
+theme_override_colors/icon_normal_color = Color(0.6235, 0.6902, 0.7686, 1)
+theme_override_colors/icon_hover_color = Color(0.6235, 0.6902, 0.7686, 1)
+text = "+ Hunter"
+icon = ExtResource("13")
+
+[node name="QuickStartButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Body/Bots" unique_id=467147016]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+tooltip_text = "Host and start 1 Hunter and 2 Runner bots."
+focus_mode = 0
+text = "1H+2R"
+
+[node name="Headless" type="CheckBox" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Body" unique_id=2021171856]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Launch bots without a window"
+focus_mode = 0
+button_pressed = true
+text = "Headless"
+
+[node name="BinEdit" type="LineEdit" parent="Column/Body/GamePage/Box/SessionSection/BotsFold/Column/Body" unique_id=997841784]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Godot executable"
+
+[node name="ScreensFold" type="PanelContainer" parent="Column/Body/GamePage/Box/SessionSection" unique_id=1381531564]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"GodModeCard"
+script = ExtResource("2")
+
+[node name="Column" type="VBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold" unique_id=2053719369]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="Button" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column" unique_id=85357274]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "Open a screen directly"
+focus_mode = 0
+theme_type_variation = &"GodModeFoldHeader"
+
+[node name="Row" type="HBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Header" unique_id=705142442]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Chevron" type="TextureRect" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Header/Row" unique_id=1802645372]
+modulate = Color(0.5412, 0.5765, 0.6275, 1)
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("9")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Icon" type="TextureRect" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Header/Row" unique_id=829827095]
+self_modulate = Color(1, 0.8196, 0.4, 1)
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("14")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Header/Row" unique_id=1562765125]
+layout_mode = 2
+theme_type_variation = &"GodModeFoldTitle"
+text = "Open a screen directly"
+vertical_alignment = 1
+
+[node name="Badge" type="Label" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Header/Row" unique_id=1918846467]
+visible = false
+layout_mode = 2
+theme_type_variation = &"GodModeBadge"
+
+[node name="Spacer" type="Control" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Header/Row" unique_id=415233591]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Summary" type="Label" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Header/Row" unique_id=2137815521]
+layout_mode = 2
+theme_type_variation = &"GodModeHint"
+vertical_alignment = 1
+
+[node name="Body" type="VBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column" unique_id=858584240]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Row" type="HBoxContainer" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Body" unique_id=1428886441]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="LobbyButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Body/Row" unique_id=1133827110]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Lobby"
+focus_mode = 0
+text = "Lobby"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="RolesButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Body/Row" unique_id=1162832098]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Roles"
+focus_mode = 0
+text = "Roles"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="GameSceneButton" type="Button" parent="Column/Body/GamePage/Box/SessionSection/ScreensFold/Column/Body/Row" unique_id=77534411]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Game"
+focus_mode = 0
+text = "Game"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="SwitchesFold" type="PanelContainer" parent="Column/Body/GamePage/Box" unique_id=1394904167]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"GodModeCard"
+script = ExtResource("2")
+
+[node name="Column" type="VBoxContainer" parent="Column/Body/GamePage/Box/SwitchesFold" unique_id=919431316]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="Button" parent="Column/Body/GamePage/Box/SwitchesFold/Column" unique_id=1422837794]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "Switches"
+focus_mode = 0
+theme_type_variation = &"GodModeFoldHeader"
+
+[node name="Row" type="HBoxContainer" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Header" unique_id=1885220679]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Chevron" type="TextureRect" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Header/Row" unique_id=720132613]
+modulate = Color(0.5412, 0.5765, 0.6275, 1)
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("9")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Icon" type="TextureRect" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Header/Row" unique_id=353812022]
+self_modulate = Color(0.549, 0.7686, 1, 1)
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("15")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Header/Row" unique_id=1884182152]
+layout_mode = 2
+theme_type_variation = &"GodModeFoldTitle"
+text = "Switches"
+vertical_alignment = 1
+
+[node name="Badge" type="Label" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Header/Row" unique_id=999715236]
+visible = false
+layout_mode = 2
+theme_type_variation = &"GodModeBadge"
+
+[node name="Spacer" type="Control" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Header/Row" unique_id=744090906]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Summary" type="Label" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Header/Row" unique_id=1028514031]
+layout_mode = 2
+theme_type_variation = &"GodModeHint"
+vertical_alignment = 1
+
+[node name="Body" type="VBoxContainer" parent="Column/Body/GamePage/Box/SwitchesFold/Column" unique_id=669018690]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="NoCooldowns" type="CheckBox" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Body" unique_id=1606588745]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Hunter skills are ready again right after a cast."
+focus_mode = 0
+text = "No skill cooldowns"
+
+[node name="InstantBuild" type="CheckBox" parent="Column/Body/GamePage/Box/SwitchesFold/Column/Body" unique_id=1961341684]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Construction and upgrades finish at once."
+focus_mode = 0
+text = "Instant build"
+
+[node name="InspectPage" type="ScrollContainer" parent="Column/Body" unique_id=52505650]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Box" type="VBoxContainer" parent="Column/Body/InspectPage" unique_id=2017138490]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="LogPage" type="ScrollContainer" parent="Column/Body" unique_id=1384067547]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Box" type="VBoxContainer" parent="Column/Body/LogPage" unique_id=1239374957]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="State" type="Label" parent="Column/Body/LogPage/Box" unique_id=582385802]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "State: Lobby"
+autowrap_mode = 3
+
+[node name="Peers" type="Label" parent="Column/Body/LogPage/Box" unique_id=326766324]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Peers: offline"
+autowrap_mode = 3
+
+[node name="LogView" type="RichTextLabel" parent="Column/Body/LogPage/Box" unique_id=1730617315]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/default_color = Color(0.7804, 0.8588, 0.9216, 1)
+theme_override_font_sizes/normal_font_size = 12
+fit_content = true
+scroll_active = false
+
+[node name="Separator" type="HSeparator" parent="Column/Body" unique_id=1164682377]
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Column/Body" unique_id=279175529]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6039, 0.6392, 0.6824, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
