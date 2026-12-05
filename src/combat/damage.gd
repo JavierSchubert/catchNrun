@@ -60,6 +60,13 @@ static func defense_reduction(defense: float) -> float:
 	return defense / (k + defense)
 
 
+## Drops the cached defense constant so the next read picks up a changed combat.tres.
+## Called by the sandbox balance editor (SandboxBalanceTuner.apply_live); nothing else needs
+## it, because outside the sandbox balance/rules/combat.tres never changes while the game runs.
+static func invalidate_cache() -> void:
+	_defense_constant = -1.0
+
+
 static func defense_constant() -> float:
 	if _defense_constant > 0.0:
 		return _defense_constant

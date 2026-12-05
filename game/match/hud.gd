@@ -21,6 +21,10 @@ const UPGRADE_SIZE := Vector2(548.0, 200.0)
 const STATUS_TOP := 72.0
 const STATUS_HEIGHT := 56.0
 const RESOURCE_CLEARANCE := 280.0
+## Left edge of the status band: clears the 460 px god-mode column (x 16–476 + gap, see
+## game/sandbox/sandbox_layout.gd COLUMN_WIDTH). Fixed in every match, so the status line
+## never moves when the sandbox chrome appears.
+const STATUS_LEFT := 488.0
 
 @onready var _root: Control = %Root
 @onready var _status: Label = %Status
@@ -114,7 +118,7 @@ func _refresh() -> void:
 	if GameManager.sandbox_mode:
 		controls = "Click a character to play it | RMB command | F centers on it (hold to follow)"
 	if LaunchOptions.sandbox_enabled:
-		controls += " | G toggles the debug panels"
+		controls += " | G toggles the god-mode panel | F2 all values"
 	var lines := [
 		"%s%s" % [GameManager.phase_label(), timer],
 		_local_unit_text(),
@@ -263,7 +267,7 @@ func _layout_chrome(force: bool) -> void:
 func _layout_status(clear_building: bool, clear_upgrade: bool) -> void:
 	if _status == null:
 		return
-	var left := RESOURCE_CLEARANCE
+	var left := STATUS_LEFT
 	var right_clear := RESOURCE_CLEARANCE
 	if clear_building:
 		right_clear = maxf(right_clear, BUILDING_SIZE.x + MARGIN + GAP)

@@ -54,11 +54,18 @@ func _apply_name() -> void:
 	GameManager.local_player_name = player_name if not player_name.is_empty() else "Player"
 
 
-## Offline, one Runner + one Hunter in the match scene (GameManager.prepare_sandbox()).
+## Offline, one Runner + one Hunter in the match scene. The scenario picker decides how that
+## match starts (SandboxScenarios); the sandbox itself is always GameManager.prepare_sandbox().
 func _on_sandbox() -> void:
 	SoundManager.play_ui()
 	_apply_name()
-	GameManager.prepare_sandbox()
+	var picker := SandboxScenarioPicker.open_over(self)
+	picker.scenario_chosen.connect(_start_sandbox)
+
+
+func _start_sandbox(scenario_id: String) -> void:
+	_apply_name()
+	GameManager.prepare_sandbox(scenario_id)
 	SceneTransitionManager.transition("", SceneTransitionManager.GAME)
 
 

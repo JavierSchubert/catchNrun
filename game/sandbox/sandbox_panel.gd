@@ -1,23 +1,54 @@
 extends Node
-## Debug panel for local multiplayer and the dedicated-server browser host.
-## Hidden for bots, headless runs, and non-host browser clients.
+## God-mode panel for local multiplayer, the start-menu sandbox and the dedicated-server
+## browser host. Hidden for bots, headless runs, release builds without --sandbox, and
+## non-host browser clients.
 ##
-## Layout: the panels are added into the slots of game/sandbox/sandbox_layout.tscn (see
-## game/sandbox/sandbox_layout.gd), one column flush with the left screen edge by default:
-## SandboxControls (sandbox match only), the action bar with the game log under it, Stats,
-## Tests. Move the slots in that scene to rearrange them by hand. Every panel has a Minimize
-## button, and `G` (god mode) minimizes / expands all of them at once; a minimized panel pulls
-## the ones below it up.
+## ONE panel with four tabs, so no two debug panels can overlap or offer the same control
+## twice. It sits in the single "GodMode" slot of game/sandbox/sandbox_layout.tscn (flush left,
+## see sandbox_layout.gd). Its height is fixed — COLLAPSED_HEIGHT minimized, EXPANDED_HEIGHT
+## open — so switching tabs never moves anything vertically; a long page scrolls inside. It is
+## COLUMN_WIDTH wide, WIDE_WIDTH on the All values tab (file list + values side by side).
+## `G` minimizes / expands it, `F2` opens All values (again, or Esc: back to the last tab).
+## While the scenario picker is open the panel shrinks to its header, so they never overlap.
+##
+## Tabs:
+##   Game        what you play and how, in collapsible categories: in the sandbox the
+##               SandboxControls (scenario, Runner / Hunter, Restart, Exit, Start Crystals) dock
+##               in here; outside it the multiplayer test tools (host, continue, skip, reset,
+##               bots, open a screen directly). The session-wide switches are always there.
+##   Inspect     SandboxInspectView: what you selected — its actions (heal, destroy, Hunter
+##               level / skills, training dummies) and its balance values in collapsible
+##               categories, only the fields the game reads.
+##   All values  SandboxAllValuesView: every balance file, searchable, same categories.
+##   Log         match state, peers, game log.
+## The status line under the pages is shared: every control reports there.
 
 const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
-const RUNNER_ICON := preload("res://assets/sprites/units/Player_1.png")
-const HUNTER_ICON := preload("res://assets/sprites/units/Enemy_1.png")
 
-## Height of a minimized panel: just its header row plus the panel margins.
+## Height of the minimized panel: just its header row plus the panel margins.
 const COLLAPSED_HEIGHT := 48.0
-## Expanded size of the action bar / log panel inside the center-column stack.
-const ACTION_BAR_WIDTH := SandboxLayout.COLUMN_WIDTH
-const LOG_PANEL_SIZE := Vector2(SandboxLayout.COLUMN_WIDTH, 220.0)
+## Height of the open panel. Fixed, so a tab switch never resizes it; pages scroll inside.
+## Must keep the panel above the match timer (tools/test/test_sandbox_left_half.py).
+const EXPANDED_HEIGHT := 760.0
+## Width on the All values tab: file list (SandboxAllValuesView.LIST_WIDTH) + values.
+const WIDE_WIDTH := 800.0
+
+enum Tab { GAME, INSPECT, ALL_VALUES, LOG }
+const TAB_TITLES := {
+	Tab.GAME: "Game",
+	Tab.INSPECT: "Inspect",
+	Tab.ALL_VALUES: "All values",
+	Tab.LOG: "Log",
+}
+## GodModeStyle line icons of the tabs.
+const TAB_ICONS := {
+	Tab.GAME: "pad",
+	Tab.INSPECT: "crosshair",
+	Tab.ALL_VALUES: "list",
+	Tab.LOG: "log",
+}
+## Game tab categories open on first show; the open state is kept for the session.
+static var _fold_open: Dictionary = {}
 
 var _status: Label
 var _state: Label
@@ -28,6 +59,27 @@ var _bin_edit: LineEdit
 var _headless: CheckBox
 var _root: Control
 var _layout: Control
+var _panel: PanelContainer
+## Everything below the header; hidden while minimized.
+var _body: Control
+var _toggle_button: Button
+## Header chip with the sandbox scenario ("Free play"); hidden outside the sandbox.
+var _scenario_chip: Label
+var _collapsed := true
+var _tab_buttons: Dictionary = {} ## Tab -> Button
+var _pages: Dictionary = {} ## Tab -> ScrollContainer
+var _current_tab: int = Tab.GAME
+var _last_sandbox_mode := false
+## Game tab: the part shown in the sandbox (SandboxControls dock in) and the one outside it.
+var _sandbox_section: VBoxContainer
+var _session_section: VBoxContainer
+var _inspect: SandboxInspectView
+var _all_values: SandboxAllValuesView
+## The tab F2 / Esc returns to from All values.
+var _previous_tab: int = Tab.GAME
+## The panel minimized itself for the scenario picker; restore it when the picker closes.
+var _minimized_for_picker := false
+var _restore_after_picker := false
 var _runner_button: Button
 var _hunter_button: Button
 var _continue_button: Button
@@ -37,11 +89,6 @@ var _is_web_client := false
 var _runner_count := 0
 var _hunter_count := 0
 var _log_listener: Callable
-## One entry per minimizable panel: panel, button, hidden nodes, expanded offsets, state.
-var _collapsibles: Array[Dictionary] = []
-## Flat StatModifiers applied via the sandbox Stats panel (cleared with Reset stats).
-var _sandbox_stat_mods: Array[StatModifier] = []
-var _stats_readout: Label
 var _no_cooldowns_check: CheckBox
 var _instant_build_check: CheckBox
 
@@ -57,7 +104,6 @@ func _ready() -> void:
 	_peers = Label.new()
 	_bin_edit = LineEdit.new()
 	_headless = CheckBox.new()
-	_stats_readout = Label.new()
 
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -69,24 +115,13 @@ func _ready() -> void:
 	layer.add_child(root)
 	_root = root
 
-	## Hand-editable slot positions (game/sandbox/sandbox_layout.tscn). SandboxControls joins the
-	## same layout through the group, so the whole god-mode chrome shares one column.
+	## Hand-editable slot position (game/sandbox/sandbox_layout.tscn). The group lets the HUD
+	## dock (hud_dock.gd) keep clear of it.
 	_layout = SandboxLayout.instantiate()
 	_layout.add_to_group(SandboxLayout.GROUP)
 	root.add_child(_layout)
 
-	## Stack slot: the log lives right under the action bar and follows it when it folds.
-	var stack := VBoxContainer.new()
-	stack.name = "SandboxStack"
-	stack.add_theme_constant_override("separation", int(SandboxLayout.STACK_SEPARATION))
-	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	SandboxLayout.place(stack, _layout, SandboxLayout.Slot.STACK)
-
-	_build_action_bar(stack)
-	if not _is_web_client:
-		_build_tests_panel()
-	_build_stats_panel()
-	_build_status_panel(stack)
+	_build_panel()
 	_log_listener = _on_game_log_line
 	GameLog.add_listener(_log_listener)
 	GameManager.test_bot_request_completed.connect(_on_test_bot_request_completed)
@@ -104,217 +139,339 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _collapsibles.is_empty() or not event is InputEventKey:
+	## _ready() bails out without building anything when the sandbox is off (bots, headless,
+	## release builds), so no sandbox hotkey may swallow input in those runs.
+	if _root == null or not LaunchOptions.sandbox_enabled:
+		return
+	if not event is InputEventKey:
 		return
 	var key := event as InputEventKey
-	if not key.pressed or key.echo or key.physical_keycode != KEY_G:
+	if not key.pressed or key.echo:
 		return
-	if _root != null and not _root.visible:
+	if not _root.visible:
+		return
+	## F2 is free of gameplay bindings (Q/W/E/R, 1–4, A, C, F, G, H, T, Space) on purpose.
+	if key.physical_keycode == KEY_F2:
+		_toggle_all_values()
+		get_viewport().set_input_as_handled()
+		return
+	if _panel == null or key.physical_keycode != KEY_G:
 		return
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return
-	_toggle_all_collapsed()
+	_toggle_collapsed()
 	get_viewport().set_input_as_handled()
 
 
-func _build_action_bar(stack: Control) -> void:
-	var bar := PanelContainer.new()
-	bar.name = "SandboxActionBar"
-	bar.custom_minimum_size = Vector2(ACTION_BAR_WIDTH, 0.0)
-	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	bar.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.08, 0.1, 0.92)))
-	stack.add_child(bar)
+# --- Panel shell -------------------------------------------------------------------------
 
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	bar.add_child(col)
+func _build_panel() -> void:
+	_panel = PanelContainer.new()
+	_panel.name = "GodModePanel"
+	_panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, COLLAPSED_HEIGHT)
+	_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel.add_theme_stylebox_override("panel", GodModeStyle.panel_box())
+	## Everything inside (buttons, fields, check boxes, lists) takes the god-mode look.
+	_panel.theme = GodModeStyle.theme()
+	SandboxLayout.place(_panel, _layout, SandboxLayout.Slot.GOD_MODE)
 
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	col.add_child(top)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	_panel.add_child(column)
 
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	column.add_child(header)
+	header.add_child(GodModeStyle.icon_rect(GodModeStyle.icon("star", GodModeStyle.AMBER, 16), 16))
 	var title := Label.new()
-	title.text = "Sandbox"
-	title.add_theme_font_size_override("font_size", 16)
-	title.add_theme_color_override("font_color", Color(0.98, 0.9, 0.45))
+	title.text = "GOD MODE"
+	title.add_theme_font_override("font", GodModeStyle.bold_font())
+	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_color_override("font_color", GodModeStyle.TEXT)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
-	var toggle := _add_toggle_button(top)
+	header.add_child(title)
+	_scenario_chip = GodModeStyle.chip("", GodModeStyle.MUTED, GodModeStyle.BUTTON)
+	_scenario_chip.visible = false
+	header.add_child(_scenario_chip)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
+	_toggle_button = Button.new()
+	_toggle_button.custom_minimum_size = Vector2(0, 26)
+	_toggle_button.add_theme_font_size_override("font_size", 12)
+	_toggle_button.add_theme_color_override("font_color", GodModeStyle.HINT)
+	## No focus, so Space / Enter never re-trigger it after a click.
+	_toggle_button.focus_mode = Control.FOCUS_NONE
+	_toggle_button.pressed.connect(func() -> void:
+		SoundManager.play_ui()
+		_toggle_collapsed()
+	)
+	header.add_child(_toggle_button)
 
-	## The buttons wrap inside the narrow center column.
+	var body := VBoxContainer.new()
+	body.name = "Body"
+	body.add_theme_constant_override("separation", 6)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(body)
+	_body = body
+
+	## The tabs share the width; one ButtonGroup = exactly one is pressed. A dark strip behind
+	## them, the selected one a blue pill.
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override("panel", GodModeStyle.box(Color("101215"), GodModeStyle.CARD_BORDER, 9, 3.0, 3.0))
+	body.add_child(strip)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 2)
+	strip.add_child(tabs)
+	var group := ButtonGroup.new()
+	for tab in TAB_TITLES:
+		var button := GodModeStyle.tab(Button.new())
+		button.text = str(TAB_TITLES[tab])
+		button.icon = GodModeStyle.icon(str(TAB_ICONS[tab]), Color.WHITE, 15)
+		button.toggle_mode = true
+		button.button_group = group
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(0, 30)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 13)
+		## The four tabs share the fixed width; a label is cut rather than widening the panel.
+		button.clip_text = true
+		if tab == Tab.ALL_VALUES:
+			button.tooltip_text = "Every balance value, searchable (F2)."
+		button.pressed.connect(func() -> void:
+			SoundManager.play_ui()
+			_select_tab(tab)
+		)
+		tabs.add_child(button)
+		_tab_buttons[tab] = button
+
+	_build_game_page(_new_page(body, Tab.GAME))
+	_build_inspect_page(_new_page(body, Tab.INSPECT))
+	_build_all_values_page(body)
+	_build_log_page(_new_page(body, Tab.LOG))
+
+	body.add_child(HSeparator.new())
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.add_theme_font_size_override("font_size", 12)
+	_status.add_theme_color_override("font_color", GodModeStyle.MUTED)
+	body.add_child(_status)
+
+	_select_tab(Tab.GAME)
+	_set_collapsed(true)
+
+
+## A scrolling page for `tab`; returns the VBox its controls go into.
+func _new_page(body: Control, tab: int) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = "%sPage" % str(TAB_TITLES[tab]).replace(" ", "")
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	body.add_child(scroll)
+	_pages[tab] = scroll
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	return box
+
+
+func _select_tab(tab: int) -> void:
+	if tab != _current_tab and _current_tab != Tab.ALL_VALUES:
+		_previous_tab = _current_tab
+	_current_tab = tab
+	for key in _pages:
+		(_pages[key] as Control).visible = key == tab
+	var button := _tab_buttons.get(tab) as Button
+	if button != null:
+		button.set_pressed_no_signal(true)
+	_apply_size()
+
+
+## Panel width for the current tab: the file list of All values needs the wide panel.
+func panel_width() -> float:
+	return WIDE_WIDTH if _current_tab == Tab.ALL_VALUES and not _collapsed else SandboxLayout.COLUMN_WIDTH
+
+
+func _set_collapsed(collapsed: bool) -> void:
+	_collapsed = collapsed
+	_body.visible = not collapsed
+	_apply_size()
+	## "+ G" / "— G": the key is the label, the tooltip says what it does.
+	_toggle_button.text = "G"
+	_toggle_button.icon = GodModeStyle.icon("plus" if collapsed else "minus", GodModeStyle.HINT, 12, 1.0)
+	_toggle_button.tooltip_text = "%s the god-mode panel (G)" % ("Expand" if collapsed else "Minimize")
+
+
+func _apply_size() -> void:
+	if _panel == null or _body == null:
+		return
+	_panel.custom_minimum_size = Vector2(panel_width(), COLLAPSED_HEIGHT if _collapsed else EXPANDED_HEIGHT)
+	_panel.reset_size()
+
+
+## `G`: minimize / expand the god-mode panel.
+func _toggle_collapsed() -> void:
+	_set_collapsed(not _collapsed)
+
+
+## `F2`: All values, on the file the Inspect tab shows; again (or Esc) back to the last tab.
+func _toggle_all_values() -> void:
+	if _panel == null:
+		return
+	if _current_tab == Tab.ALL_VALUES and not _collapsed:
+		_select_tab(_previous_tab)
+		_status.text = "All values closed (F2)."
+		return
+	if _inspect != null and not _inspect.current_path().is_empty():
+		_all_values.open_file(_inspect.current_path())
+	_select_tab(Tab.ALL_VALUES)
+	_set_collapsed(false)
+	_status.text = "All values (F2 or Esc: back)."
+
+
+## _input, not _unhandled_input: the search field has focus on All values and would swallow Esc.
+func _input(event: InputEvent) -> void:
+	if _panel == null or _collapsed or _current_tab != Tab.ALL_VALUES:
+		return
+	if not event is InputEventKey:
+		return
+	var key := event as InputEventKey
+	if key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE:
+		_select_tab(_previous_tab)
+		get_viewport().set_input_as_handled()
+
+
+# --- Pages -------------------------------------------------------------------------------
+
+## Game tab, in collapsible categories. The sandbox category is where the match HUD's
+## SandboxControls dock (group), so the sandbox has one panel; the session categories hold the
+## multiplayer tools, which do nothing in the sandbox and would read like its own Runner /
+## Hunter / Restart buttons there.
+func _build_game_page(page: VBoxContainer) -> void:
+	_sandbox_section = _fold(page, "sandbox", "Sandbox", "pad", GodModeStyle.MINT)
+	_sandbox_section.add_to_group(SandboxLayout.SANDBOX_PAGE_GROUP)
+
+	_session_section = VBoxContainer.new()
+	_session_section.add_theme_constant_override("separation", 6)
+	page.add_child(_session_section)
+	_build_session_section(_session_section)
+
+	var switches := _fold(page, "switches", "Switches", "toggle", GodModeStyle.SKY)
+	_no_cooldowns_check = _add_check(switches, "No skill cooldowns", _on_no_cooldowns_toggled)
+	_no_cooldowns_check.tooltip_text = "Hunter skills are ready again right after a cast."
+	_instant_build_check = _add_check(switches, "Instant build", _on_instant_build_toggled)
+	_instant_build_check.tooltip_text = "Construction and upgrades finish at once."
+
+
+func _build_inspect_page(page: VBoxContainer) -> void:
+	_inspect = SandboxInspectView.new()
+	_inspect.status.connect(func(text: String) -> void: _status.text = text)
+	page.add_child(_inspect)
+
+
+## Not a scrolling page: the file list and the values scroll on their own.
+func _build_all_values_page(body: Control) -> void:
+	_all_values = SandboxAllValuesView.new()
+	_all_values.name = "AllValuesPage"
+	_all_values.status.connect(func(text: String) -> void: _status.text = text)
+	body.add_child(_all_values)
+	_pages[Tab.ALL_VALUES] = _all_values
+
+
+## A collapsible card of the Game tab (GodModeFold, "› [icon] Switches"): returns the body its
+## controls go into. The card is the body's grandparent (card → column → body), so hiding a
+## whole category means hiding `body.get_parent().get_parent()`.
+func _fold(parent: Node, id: String, title: String, icon_name: String, accent: Color) -> VBoxContainer:
+	var card := GodModeFold.new().configure(title, icon_name, accent, bool(_fold_open.get(id, true)))
+	card.name = "%sFold" % title.replace(" ", "")
+	card.toggled.connect(func(open: bool) -> void: _fold_open[id] = open)
+	parent.add_child(card)
+	return card.body
+
+
+## Multiplayer test tools (outside the sandbox): host, bots, match flow, open a screen directly.
+func _build_session_section(page: VBoxContainer) -> void:
+	var session := _fold(page, "session", "Session", "monitor", GodModeStyle.SKY)
 	var actions := HFlowContainer.new()
 	actions.add_theme_constant_override("h_separation", 6)
 	actions.add_theme_constant_override("v_separation", 6)
-	col.add_child(actions)
+	session.add_child(actions)
 	if not _is_web_client:
 		_add_text_button(actions, "Host", _host)
-	_runner_button = _add_icon_button(actions, "Runner", RUNNER_ICON, _add_runner)
-	_hunter_button = _add_icon_button(actions, "Hunter", HUNTER_ICON, _add_hunter)
-	_add_text_button(actions, "1H+2R", _quick_start)
 	_continue_button = _add_text_button(actions, "Continue", _continue_to_selection)
 	_skip_button = _add_text_button(actions, "Skip", _skip_preparation)
 	_skip_button.tooltip_text = "Skip Runner preparation and spawn the Hunter."
-	_reset_button = _add_text_button(actions, "Reset", _reset_match)
+	_reset_button = _add_text_button(actions, "Reset match", _reset_match)
 
-	# Everything except the header (title + toggle) folds away when minimized.
-	var hidden: Array[Control] = [actions]
-	for child in actions.get_children():
-		hidden.append(child as Control)
-
+	var bots_fold := _fold(page, "bots", "Bots", "bot", GodModeStyle.VIOLET)
+	var bots := HFlowContainer.new()
+	bots.add_theme_constant_override("h_separation", 6)
+	bots.add_theme_constant_override("v_separation", 6)
+	bots_fold.add_child(bots)
+	_runner_button = _add_icon_button(bots, "Runner", "body", _add_runner)
+	_runner_button.tooltip_text = "Start a Runner bot that joins the lobby."
+	_hunter_button = _add_icon_button(bots, "Hunter", "sword", _add_hunter)
+	_hunter_button.tooltip_text = "Start a Hunter bot that joins the lobby."
+	var quick := _add_text_button(bots, "1H+2R", _quick_start)
+	quick.tooltip_text = "Host and start 1 Hunter and 2 Runner bots."
 	if not _is_web_client:
-		var bottom := HBoxContainer.new()
-		bottom.add_theme_constant_override("separation", 8)
-		col.add_child(bottom)
-		hidden.append(bottom)
-
 		_headless.text = "Headless"
 		_headless.button_pressed = true
 		_headless.tooltip_text = "Launch bots without a window"
-		bottom.add_child(_headless)
-
+		bots_fold.add_child(_headless)
 		_bin_edit.placeholder_text = "Godot executable"
 		_bin_edit.text = OS.get_executable_path()
 		_bin_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bottom.add_child(_bin_edit)
+		bots_fold.add_child(_bin_edit)
 
-	_register_collapsible(bar, toggle, hidden, SandboxLayout.COLLAPSED_WIDTH)
+		var screens := _row(_fold(page, "screens", "Open a screen directly", "grid", GodModeStyle.GOLD))
+		_add_text_button(screens, "Lobby", _test_lobby)
+		_add_text_button(screens, "Roles", _test_selection)
+		_add_text_button(screens, "Game", _test_game)
 
 
-func _build_tests_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.name = "SandboxTests"
-	panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, 0.0)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.09, 0.12, 0.94)))
-	SandboxLayout.place(panel, _layout, SandboxLayout.Slot.TESTS)
+func _build_log_page(page: VBoxContainer) -> void:
+	_log_scroll = _pages[Tab.LOG] as ScrollContainer
+	_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_peers.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_state.add_theme_font_size_override("font_size", 12)
+	_peers.add_theme_font_size_override("font_size", 12)
+	page.add_child(_state)
+	page.add_child(_peers)
+	_log_view = RichTextLabel.new()
+	_log_view.bbcode_enabled = false
+	_log_view.fit_content = true
+	_log_view.scroll_active = false
+	_log_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_log_view.add_theme_font_size_override("normal_font_size", 12)
+	_log_view.add_theme_color_override("default_color", Color(0.78, 0.86, 0.92))
+	page.add_child(_log_view)
 
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	panel.add_child(box)
 
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	box.add_child(header)
+func _on_no_cooldowns_toggled(on: bool) -> void:
+	GameManager.debug_no_skill_cooldowns = on
+	if on:
+		for node in get_tree().get_nodes_in_group("units"):
+			if node is Unit and (node as Unit).role() == RoleConfig.Role.HUNTER:
+				(node as Unit).debug_clear_cooldowns()
+	_status.text = "Switch: skill cooldowns %s." % ("off" if on else "on")
 
-	var title := Label.new()
-	title.text = "Tests"
-	title.add_theme_font_size_override("font_size", 16)
-	title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	var toggle := _add_toggle_button(header)
 
+func _on_instant_build_toggled(on: bool) -> void:
+	GameManager.debug_instant_build = on
+	_status.text = "Switch: instant build %s." % ("on" if on else "off")
+
+
+# --- Widgets -----------------------------------------------------------------------------
+
+func _row(parent: Node) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	box.add_child(row)
-	var hidden: Array[Control] = [
-		row,
-		_add_text_button(row, "Lobby", _test_lobby),
-		_add_text_button(row, "Roles", _test_selection),
-		_add_text_button(row, "Game", _test_game),
-	]
-	for button in hidden:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_register_collapsible(panel, toggle, hidden)
-
-
-## Test panel for the active sandbox character (WP-32): Hunter level and skills, the two test
-## switches (no skill cooldowns, instant build) and flat stat bumps, so skills, buildings and
-## floating combat numbers can be tried without editing .tres files.
-func _build_stats_panel() -> void:
-	var panel := PanelContainer.new()
-	panel.name = "SandboxStats"
-	panel.custom_minimum_size = Vector2(SandboxLayout.COLUMN_WIDTH, 0.0)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.09, 0.12, 0.94)))
-	SandboxLayout.place(panel, _layout, SandboxLayout.Slot.STATS)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	panel.add_child(box)
-
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	box.add_child(header)
-	var title := Label.new()
-	title.text = "Test (active)"
-	title.add_theme_font_size_override("font_size", 16)
-	title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	var toggle := _add_toggle_button(header)
-
-	_stats_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stats_readout.add_theme_font_size_override("font_size", 12)
-	_stats_readout.add_theme_color_override("font_color", Color(0.78, 0.86, 0.92))
-	_stats_readout.text = "Select a unit in the match"
-	box.add_child(_stats_readout)
-
-	## Hunter level: − / + one level, or straight to Lv 1 / max. 0 XP into the new level.
-	var hunter_label := _section_label(box, "Hunter")
-	var level_row := HBoxContainer.new()
-	level_row.add_theme_constant_override("separation", 6)
-	box.add_child(level_row)
-	var level_buttons: Array[Control] = [
-		_add_text_button(level_row, "−", _sandbox_change_level.bind(-1)),
-		_add_text_button(level_row, "+", _sandbox_change_level.bind(1)),
-		_add_text_button(level_row, "Lv 1", _sandbox_set_level.bind(1)),
-		_add_text_button(level_row, "Max", _sandbox_set_level.bind(XpProgress.max_level())),
-	]
-	var skills_row := HBoxContainer.new()
-	skills_row.add_theme_constant_override("separation", 6)
-	box.add_child(skills_row)
-	var skill_buttons: Array[Control] = [
-		_add_text_button(skills_row, "Choose skills", _sandbox_open_loadout),
-		_add_text_button(skills_row, "Reset skills", _sandbox_reset_skills),
-	]
-	for button in level_buttons + skill_buttons:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var switches_label := _section_label(box, "Switches")
-	_no_cooldowns_check = _add_check(box, "No skill cooldowns", _on_no_cooldowns_toggled)
-	_no_cooldowns_check.tooltip_text = "Hunter skills are ready again right after a cast."
-	_instant_build_check = _add_check(box, "Instant build", _on_instant_build_toggled)
-	_instant_build_check.tooltip_text = "Construction and upgrades finish at once."
-
-	var stats_label := _section_label(box, "Stats")
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	box.add_child(grid)
-	var hidden: Array[Control] = [
-		_stats_readout,
-		hunter_label,
-		level_row,
-		skills_row,
-		switches_label,
-		_no_cooldowns_check,
-		_instant_build_check,
-		stats_label,
-		grid,
-		_add_text_button(grid, "Crit +25%", _sandbox_add_crit_chance),
-		_add_text_button(grid, "Crit dmg +50%", _sandbox_add_crit_damage),
-		_add_text_button(grid, "Lifesteal +25%", _sandbox_add_lifesteal_chance),
-		_add_text_button(grid, "LS amount +10", _sandbox_add_lifesteal_amount),
-		_add_text_button(grid, "Damage +15", _sandbox_add_damage),
-		_add_text_button(grid, "Regen +5/s", _sandbox_add_regen),
-		_add_text_button(grid, "Reset stats", _sandbox_clear_stat_mods),
-	]
-	hidden.append_array(level_buttons)
-	hidden.append_array(skill_buttons)
-	_register_collapsible(panel, toggle, hidden)
-
-
-func _section_label(parent: Node, text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 13)
-	label.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35, 0.85))
-	parent.add_child(label)
-	return label
+	parent.add_child(row)
+	return row
 
 
 func _add_check(parent: Node, text: String, callback: Callable) -> CheckBox:
@@ -329,165 +486,20 @@ func _add_check(parent: Node, text: String, callback: Callable) -> CheckBox:
 	return check
 
 
-func _build_status_panel(stack: Control) -> void:
-	# Directly under the action bar in the Stack slot.
-	var panel := PanelContainer.new()
-	panel.name = "SandboxLog"
-	panel.custom_minimum_size = LOG_PANEL_SIZE
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.06, 0.07, 0.09, 0.85)))
-	stack.add_child(panel)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(box)
-
-	_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_peers.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
-
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	box.add_child(header)
-	var log_title := Label.new()
-	log_title.text = "Game log"
-	log_title.add_theme_font_size_override("font_size", 14)
-	log_title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
-	log_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(log_title)
-	var toggle := _add_toggle_button(header)
-
-	box.add_child(_state)
-	box.add_child(_peers)
-	box.add_child(_status)
-
-	_log_scroll = ScrollContainer.new()
-	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_log_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_log_scroll.custom_minimum_size = Vector2(0, 140)
-	_log_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_log_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	box.add_child(_log_scroll)
-
-	_log_view = RichTextLabel.new()
-	_log_view.bbcode_enabled = false
-	_log_view.fit_content = true
-	_log_view.scroll_active = false
-	_log_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_log_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_log_view.add_theme_font_size_override("normal_font_size", 12)
-	_log_view.add_theme_color_override("default_color", Color(0.78, 0.86, 0.92))
-	_log_scroll.add_child(_log_view)
-
-	_register_collapsible(
-		panel, toggle, [_state, _peers, _status, _log_scroll], SandboxLayout.COLLAPSED_WIDTH
-	)
-
-
-func _add_toggle_button(parent: Node) -> Button:
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(84, 28)
-	# No focus, so Space / Enter never re-trigger it after a click.
-	button.focus_mode = Control.FOCUS_NONE
-	parent.add_child(button)
-	return button
-
-
-## Makes `panel` minimizable. `hidden` are the nodes that fold away; the header (with the
-## toggle button) stays. A panel inside a Container (a layout slot / the stack) shrinks through
-## its minimum size, so the panels below it move up. A free-floating panel keeps its anchor corner
-## and shrinks toward it, to COLLAPSED_HEIGHT tall. Either way it becomes `collapsed_width`
-## wide (or keeps its width when 0).
-func _register_collapsible(
-	panel: Control, button: Button, hidden: Array, collapsed_width: float = 0.0
-) -> void:
-	var entry := {
-		"panel": panel,
-		"button": button,
-		"hidden": hidden,
-		"width": collapsed_width,
-		"managed": panel.get_parent() is Container,
-		"min_size": panel.custom_minimum_size,
-		"left": panel.offset_left,
-		"top": panel.offset_top,
-		"right": panel.offset_right,
-		"bottom": panel.offset_bottom,
-		"collapsed": false,
-	}
-	_collapsibles.append(entry)
-	button.pressed.connect(func() -> void:
-		SoundManager.play_ui()
-		_set_collapsed(entry, not bool(entry["collapsed"]))
-	)
-	_set_collapsed(entry, true)
-
-
-func _set_collapsed(entry: Dictionary, collapsed: bool) -> void:
-	entry["collapsed"] = collapsed
-	var panel: Control = entry["panel"]
-	var button: Button = entry["button"]
-	for node in entry["hidden"]:
-		(node as Control).visible = not collapsed
-	var width: float = entry["width"]
-	if bool(entry["managed"]):
-		var min_size: Vector2 = entry["min_size"]
-		if collapsed:
-			panel.custom_minimum_size = Vector2(width if width > 0.0 else min_size.x, 0.0)
-		else:
-			panel.custom_minimum_size = min_size
-		panel.reset_size()
-		button.text = "Expand" if collapsed else "Minimize"
-		button.tooltip_text = "%s panel (G toggles all)" % ("Expand" if collapsed else "Minimize")
-		return
-	panel.offset_left = entry["left"]
-	panel.offset_top = entry["top"]
-	panel.offset_right = entry["right"]
-	panel.offset_bottom = entry["bottom"]
-	if collapsed:
-		if panel.anchor_top >= 1.0:
-			panel.offset_top = panel.offset_bottom - COLLAPSED_HEIGHT
-		else:
-			panel.offset_bottom = panel.offset_top + COLLAPSED_HEIGHT
-		if width > 0.0:
-			if panel.anchor_left >= 1.0:
-				panel.offset_left = panel.offset_right - width
-			else:
-				panel.offset_right = panel.offset_left + width
-	button.text = "Expand" if collapsed else "Minimize"
-	button.tooltip_text = "%s panel (G toggles all)" % ("Expand" if collapsed else "Minimize")
-
-
-## `G` (god mode): if anything is open, minimize everything; otherwise expand everything.
-func _toggle_all_collapsed() -> void:
-	var any_open := false
-	for entry in _collapsibles:
-		if not bool(entry["collapsed"]):
-			any_open = true
-			break
-	for entry in _collapsibles:
-		_set_collapsed(entry, any_open)
-
-
-func _panel_style(bg: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.border_color = Color(0.95, 0.82, 0.35, 0.55)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 10
-	style.content_margin_top = 8
-	style.content_margin_right = 10
-	style.content_margin_bottom = 8
-	return style
-
-
+## Buttons in a row share its width; in a flow container they keep their own.
 func _add_text_button(parent: Node, text: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(0, 32)
+	button.focus_mode = Control.FOCUS_NONE
+	if parent is HBoxContainer or parent is GridContainer:
+		## Rows / grids share the fixed panel width: a long label is cut ("…") instead of
+		## widening the panel. Not in a flow container, where a clipped button would shrink
+		## to nothing instead of wrapping.
+		button.clip_text = true
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.tooltip_text = text
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(func() -> void:
 		SoundManager.play_ui()
 		callback.call()
@@ -496,177 +508,13 @@ func _add_text_button(parent: Node, text: String, callback: Callable) -> Button:
 	return button
 
 
-func _active_sandbox_unit() -> Unit:
-	if not GameManager.sandbox_mode:
-		return null
-	var peer := GameManager.local_peer_id()
-	for node in get_tree().get_nodes_in_group("units"):
-		if not node is Unit:
-			continue
-		var unit := node as Unit
-		if unit.peer_id == peer and unit.is_alive():
-			return unit
-	return null
-
-
-func _sandbox_add_flat(stat: StatBlock.Stat, value: float, label: String) -> void:
-	var unit := _active_sandbox_unit()
-	if unit == null:
-		_status.text = "No active sandbox unit to buff."
-		return
-	var modifier := StatModifier.new()
-	modifier.kind = StatModifier.Kind.FLAT
-	modifier.scope = StatModifier.Scope.ONE_STAT
-	modifier.stat = stat
-	modifier.value = value
-	unit.stats.add_modifier(modifier)
-	_sandbox_stat_mods.append(modifier)
-	_status.text = "Sandbox: %s on %s" % [label, unit.name_label.text if unit.name_label else str(unit.peer_id)]
-	_refresh_stats_readout()
-
-
-func _sandbox_add_crit_chance() -> void:
-	_sandbox_add_flat(StatBlock.Stat.CRITICAL_CHANCE, 0.25, "Crit chance +25%")
-
-
-func _sandbox_add_crit_damage() -> void:
-	_sandbox_add_flat(StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER, 0.5, "Crit damage +50%")
-
-
-func _sandbox_add_lifesteal_chance() -> void:
-	_sandbox_add_flat(StatBlock.Stat.LIFESTEAL_CHANCE, 0.25, "Lifesteal chance +25%")
-
-
-func _sandbox_add_lifesteal_amount() -> void:
-	_sandbox_add_flat(StatBlock.Stat.LIFESTEAL_AMOUNT, 10.0, "Lifesteal amount +10")
-
-
-func _sandbox_add_damage() -> void:
-	_sandbox_add_flat(StatBlock.Stat.MELEE_DAMAGE, 15.0, "Melee damage +15")
-
-
-func _sandbox_add_regen() -> void:
-	_sandbox_add_flat(StatBlock.Stat.HEALTH_REGENERATION, 5.0, "Regen +5/s")
-
-
-## The active sandbox character when it is the Hunter; else null with a status hint.
-func _active_hunter() -> Unit:
-	var unit := _active_sandbox_unit()
-	if unit == null or unit.role() != RoleConfig.Role.HUNTER:
-		_status.text = "Play the Hunter for this (Sandbox panel: Hunter)."
-		return null
-	return unit
-
-
-func _sandbox_change_level(step: int) -> void:
-	var hunter := _active_hunter()
-	if hunter != null:
-		_sandbox_set_level(hunter.level + step)
-
-
-func _sandbox_set_level(target_level: int) -> void:
-	var hunter := _active_hunter()
-	if hunter == null:
-		return
-	hunter.debug_set_level(target_level)
-	_status.text = "Sandbox: Hunter Lv %d, %d skill point(s) to spend (keys 1–4)." % [
-		hunter.level, hunter.unspent_skill_points()
-	]
-	_refresh_stats_readout()
-
-
-func _sandbox_reset_skills() -> void:
-	var hunter := _active_hunter()
-	if hunter == null:
-		return
-	hunter.server_reset_skills()
-	_status.text = "Sandbox: skill ranks reset, %d point(s) to spend." % hunter.unspent_skill_points()
-	_refresh_stats_readout()
-
-
-func _sandbox_open_loadout() -> void:
-	if _active_hunter() == null:
-		return
-	var picker := get_tree().get_first_node_in_group(HunterLoadoutPanel.GROUP)
-	if picker == null or not picker.has_method("open_panel"):
-		_status.text = "The skill picker lives in the match HUD — enter the match first."
-		return
-	picker.call("open_panel")
-
-
-func _on_no_cooldowns_toggled(on: bool) -> void:
-	GameManager.debug_no_skill_cooldowns = on
-	if on:
-		for node in get_tree().get_nodes_in_group("units"):
-			if node is Unit and (node as Unit).role() == RoleConfig.Role.HUNTER:
-				(node as Unit).debug_clear_cooldowns()
-	_status.text = "Sandbox: skill cooldowns %s." % ("off" if on else "on")
-
-
-func _on_instant_build_toggled(on: bool) -> void:
-	GameManager.debug_instant_build = on
-	_status.text = "Sandbox: instant build %s." % ("on" if on else "off")
-
-
-func _sandbox_clear_stat_mods() -> void:
-	var unit := _active_sandbox_unit()
-	if unit != null:
-		for modifier in _sandbox_stat_mods:
-			if modifier != null:
-				unit.stats.remove_modifier(modifier)
-	## Also strip mods that may have been left on the other sandbox character.
-	for node in get_tree().get_nodes_in_group("units"):
-		if not node is Unit:
-			continue
-		var other := node as Unit
-		if not GameManager.is_sandbox_character(other.peer_id):
-			continue
-		for modifier in _sandbox_stat_mods:
-			if modifier != null:
-				other.stats.remove_modifier(modifier)
-	_sandbox_stat_mods.clear()
-	_status.text = "Sandbox stat modifiers cleared."
-	_refresh_stats_readout()
-
-
-func _refresh_stats_readout() -> void:
-	if _stats_readout == null:
-		return
-	var unit := _active_sandbox_unit()
-	if unit == null or unit.stats == null:
-		_stats_readout.text = "No active unit — enter the match and select Runner/Hunter"
-		return
-	var sheet := unit.stats
-	var skills := ""
-	if unit.role() == RoleConfig.Role.HUNTER:
-		var parts: PackedStringArray = []
-		for slot in HunterSkills.SLOT_COUNT:
-			var skill := unit.skill_def(slot)
-			parts.append("%s %s %d" % [
-				HunterSkills.CAST_LABELS[slot], skill.display_name if skill else "?", unit.skill_rank(slot)
-			])
-		skills = "\n%s | %d pt" % [" · ".join(parts), unit.unspent_skill_points()]
-	_stats_readout.text = "Lv %d | XP %.0f / %.0f\nDMG %.0f | Crit %.0f%% ×%.1f\nLS %.0f%% +%.0f | Regen %.1f%s" % [
-		unit.level,
-		unit.xp,
-		XpProgress.xp_to_next(unit.level),
-		sheet.final_value(StatBlock.Stat.MELEE_DAMAGE),
-		sheet.final_value(StatBlock.Stat.CRITICAL_CHANCE) * 100.0,
-		sheet.final_value(StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER),
-		sheet.final_value(StatBlock.Stat.LIFESTEAL_CHANCE) * 100.0,
-		sheet.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT),
-		sheet.final_value(StatBlock.Stat.HEALTH_REGENERATION),
-		skills,
-	]
-
-
-func _add_icon_button(parent: Node, label: String, icon: Texture2D, callback: Callable) -> Button:
+## "[+] Runner": a bot button with the plus and the role's line icon in its label.
+func _add_icon_button(parent: Node, label: String, icon_name: String, callback: Callable) -> Button:
 	var button := Button.new()
-	button.text = label
-	button.icon = icon
-	button.expand_icon = true
-	button.custom_minimum_size = Vector2(108, 40)
-	button.add_theme_constant_override("icon_max_width", 28)
+	button.text = "+ " + label
+	button.icon = GodModeStyle.icon(icon_name, GodModeStyle.FIELD_ICON, 15)
+	button.custom_minimum_size = Vector2(108, 32)
+	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(func() -> void:
 		SoundManager.play_ui()
 		callback.call()
@@ -674,6 +522,8 @@ func _add_icon_button(parent: Node, label: String, icon: Texture2D, callback: Ca
 	parent.add_child(button)
 	return button
 
+
+# --- Session tab -------------------------------------------------------------------------
 
 func _host() -> void:
 	var err: Error = NetworkManager.start_server()
@@ -792,36 +642,6 @@ func _reset_match() -> void:
 	_status.text = "Match reset."
 
 
-func _seed_log_view() -> void:
-	if _log_view == null:
-		return
-	_log_view.clear()
-	for line in GameLog.history:
-		_log_view.append_text(line + "\n")
-	_scroll_log_to_end()
-
-
-func _on_game_log_line(line: String) -> void:
-	if _log_view == null:
-		return
-	_log_view.append_text(line + "\n")
-	_scroll_log_to_end()
-
-
-func _on_test_bot_request_completed(success: bool, message: String) -> void:
-	_status.text = message
-	var color := Color(0.75, 0.85, 0.95) if success else Color(1.0, 0.62, 0.55)
-	_status.add_theme_color_override("font_color", color)
-
-
-func _scroll_log_to_end() -> void:
-	if _log_scroll == null:
-		return
-	await get_tree().process_frame
-	if _log_scroll != null:
-		_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
-
-
 func _launch_bot(role: String, bot_name: String) -> bool:
 	if _is_web_client:
 		if not _can_launch_web_bot():
@@ -891,7 +711,42 @@ func _is_godot_editor_binary(bin: String) -> bool:
 	return false
 
 
+# --- Log tab -----------------------------------------------------------------------------
+
+func _seed_log_view() -> void:
+	if _log_view == null:
+		return
+	_log_view.clear()
+	for line in GameLog.history:
+		_log_view.append_text(line + "\n")
+	_scroll_log_to_end()
+
+
+func _on_game_log_line(line: String) -> void:
+	if _log_view == null:
+		return
+	_log_view.append_text(line + "\n")
+	_scroll_log_to_end()
+
+
+func _on_test_bot_request_completed(success: bool, message: String) -> void:
+	_status.text = message
+	var color := Color(0.75, 0.85, 0.95) if success else Color(1.0, 0.62, 0.55)
+	_status.add_theme_color_override("font_color", color)
+
+
+func _scroll_log_to_end() -> void:
+	if _log_scroll == null:
+		return
+	await get_tree().process_frame
+	if _log_scroll != null:
+		_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
+
+
+# --- Refresh -----------------------------------------------------------------------------
+
 func _refresh() -> void:
+	_refresh_sections()
 	if _is_web_client:
 		var is_host := _should_show_web_panel(
 			NetworkManager.is_online(),
@@ -915,12 +770,51 @@ func _refresh() -> void:
 		timer = " (%d:%02d)" % [seconds / 60, seconds % 60]
 	_state.text = "State: %s%s" % [GameManager.phase_label(), timer]
 	_peers.text = _peer_block()
-	_refresh_stats_readout()
 	## The switches live in GameManager (session-wide); mirror them without re-firing.
 	if _no_cooldowns_check != null:
 		_no_cooldowns_check.set_pressed_no_signal(GameManager.debug_no_skill_cooldowns)
 	if _instant_build_check != null:
 		_instant_build_check.set_pressed_no_signal(GameManager.debug_instant_build)
+	if _inspect != null and not _collapsed and _current_tab == Tab.INSPECT:
+		_inspect.refresh()
+	if _all_values != null and not _collapsed and _current_tab == Tab.ALL_VALUES:
+		_all_values.refresh()
+	_follow_scenario_picker()
+
+
+## Sandbox section in the sandbox, session section outside it. Entering the sandbox opens the
+## panel on the Game tab, where its controls are.
+func _refresh_sections() -> void:
+	if _panel == null:
+		return
+	var sandbox := GameManager.sandbox_mode
+	## The fold card (header + body) around the docked SandboxControls, see _fold().
+	_sandbox_section.get_parent().get_parent().visible = sandbox
+	_session_section.visible = not sandbox
+	_scenario_chip.visible = sandbox
+	if sandbox:
+		_scenario_chip.text = SandboxScenarios.title_of(GameManager.sandbox_scenario)
+	if sandbox != _last_sandbox_mode:
+		_last_sandbox_mode = sandbox
+		if sandbox:
+			_select_tab(Tab.GAME)
+			_set_collapsed(false)
+
+
+## While the scenario picker is open the panel shrinks to its header row, so the centred cards
+## never sit under it; it reopens when the picker closes (unless it was minimized before).
+func _follow_scenario_picker() -> void:
+	if _panel == null:
+		return
+	var open := get_tree().get_first_node_in_group(SandboxScenarioPicker.GROUP) != null
+	if open and not _minimized_for_picker:
+		_minimized_for_picker = true
+		_restore_after_picker = not _collapsed
+		_set_collapsed(true)
+	elif not open and _minimized_for_picker:
+		_minimized_for_picker = false
+		if _restore_after_picker:
+			_set_collapsed(false)
 
 
 func _should_show_web_panel(is_online: bool, is_dedicated_server: bool, is_host: bool) -> bool:

@@ -82,7 +82,7 @@ func _open_requested_scene() -> void:
 			GameManager.prepare_game_test()
 			transition("", GAME)
 		"sandbox":
-			GameManager.prepare_sandbox()
+			GameManager.prepare_sandbox(LaunchOptions.sandbox_scenario)
 			transition("", GAME)
 		_:
 			push_error("Unknown --scene '%s' (use lobby, selection, game, or sandbox)." % LaunchOptions.open_scene)

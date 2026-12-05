@@ -1,19 +1,19 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://qh87l5jemb7s"]
 
-[ext_resource type="Script" path="res://src/buildings/item_shop/item_shop.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/sprites/buildings/shop_128/shop_128.png" id="2_art"]
+[ext_resource type="Script" uid="uid://cf5jsohw8852l" path="res://src/buildings/item_shop/item_shop.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://conesjhfkvnm1" path="res://assets/sprites/buildings/shop_128/shop_128.png" id="2_art"]
 
 [sub_resource type="RectangleShape2D" id="rect"]
 size = Vector2(144, 144)
 
-[node name="ItemShop" type="StaticBody2D"]
+[node name="ItemShop" type="StaticBody2D" unique_id=1312777139]
 z_index = 1
 collision_layer = 10
 collision_mask = 0
 script = ExtResource("1_script")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1426992667]
 shape = SubResource("rect")
 
-[node name="Art" type="Sprite2D" parent="."]
+[node name="Art" type="Sprite2D" parent="." unique_id=1145125700]
 texture = ExtResource("2_art")

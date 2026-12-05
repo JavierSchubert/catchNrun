@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="BuildingDef" format=3 uid="uid://oxge43m4h7jb"]
+[gd_resource type="Resource" script_class="BuildingDef" format=3 uid="uid://baj6uvb80k4e0"]
 
 [ext_resource type="Script" uid="uid://dlmlp08nohy53" path="res://src/buildings/building_def.gd" id="1_def"]
 
@@ -8,7 +8,7 @@ id = "wall"
 display_name = "Wall"
 max_level = 12
 cost_per_level = PackedFloat64Array(80, 110, 145, 195, 265, 360, 485, 655, 885, 1200, 1600, 2150)
-hp_per_level = PackedFloat64Array(250, 310, 390, 490, 610, 765, 955, 1200, 1500, 1850, 2350, 2900)
+hp_per_level = PackedFloat64Array(300, 310, 390, 490, 610, 765, 955, 1200, 1500, 1850, 2350, 2900)
 base_cost = 80.0
 cost_growth = 1.35
 base_hp = 250.0

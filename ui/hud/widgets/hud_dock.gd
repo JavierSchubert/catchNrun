@@ -9,9 +9,9 @@ extends RefCounted
 
 const GROUP := "hud_dock"
 const LEFT := 16.0
-## With the debug sandbox chrome (left column x 16–276 on CanvasLayer 100, ui_audio.README.md
+## With the debug sandbox chrome (left column x 16–476 on CanvasLayer 100, ui_audio.README.md
 ## §6) the dock moves right of it, so the god-mode panels never cover it.
-const SANDBOX_LEFT := 288.0
+const SANDBOX_LEFT := 488.0
 const WIDTH := 360.0
 ## Below the phase status line (HUD STATUS_TOP 72 + STATUS_HEIGHT 56) plus a gap.
 const TOP := 136.0

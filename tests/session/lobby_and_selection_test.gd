@@ -185,7 +185,7 @@ func _test_chain_modifiers() -> void:
 
 
 func _test_sandbox_action_bar() -> void:
-	var root := Control.new()
+	var root := VBoxContainer.new()
 	add_child(root)
 	var sandbox := Node.new()
 	sandbox.set_script(load("res://game/sandbox/sandbox_panel.gd"))
@@ -204,47 +204,90 @@ func _test_sandbox_action_bar() -> void:
 	)
 	sandbox.set("_headless", CheckBox.new())
 	sandbox.set("_bin_edit", LineEdit.new())
-	sandbox.call("_build_action_bar", root)
-	var runner_button := _button_with_text(root, "Runner")
-	var hunter_button := _button_with_text(root, "Hunter")
-	_check(runner_button != null and runner_button.icon != null, "sandbox shows a Runner example icon")
-	_check(hunter_button != null and hunter_button.icon != null, "sandbox shows a Hunter example icon")
+	sandbox.call("_build_session_section", root)
+	var runner_button := _button_with_text(root, "+ Runner")
+	var hunter_button := _button_with_text(root, "+ Hunter")
+	_check(runner_button != null and runner_button.icon != null, "sandbox shows a Runner bot icon")
+	_check(hunter_button != null and hunter_button.icon != null, "sandbox shows a Hunter bot icon")
 	_check(_button_with_text(root, "Skip") != null, "sandbox has a preparation-skip button")
 	root.free()
 	sandbox.free()
 
 
-## The action bar and the log share the center-column stack; each panel minimizes, and G folds / unfolds all.
+## One god-mode panel with three tabs (Game, Values, Log): it starts minimized, G expands /
+## minimizes it, the Game tab swaps sandbox and session tools, and no button label appears
+## twice on a page.
 func _test_sandbox_panels_minimize() -> void:
-	var stack := VBoxContainer.new()
-	add_child(stack)
+	var host := Control.new()
+	add_child(host)
 	var sandbox := Node.new()
 	sandbox.set_script(load("res://game/sandbox/sandbox_panel.gd"))
 	add_child(sandbox)
+	for field in ["_state", "_peers", "_status"]:
+		sandbox.set(field, Label.new())
 	sandbox.set("_headless", CheckBox.new())
 	sandbox.set("_bin_edit", LineEdit.new())
-	sandbox.set("_state", Label.new())
-	sandbox.set("_peers", Label.new())
-	sandbox.set("_status", Label.new())
-	sandbox.call("_build_action_bar", stack)
-	sandbox.call("_build_status_panel", stack)
+	sandbox.set("_layout", host)
+	sandbox.call("_build_panel")
+	var panel := sandbox.get("_panel") as Control
+	var body := sandbox.get("_body") as Control
+	_check(panel != null and panel.get_parent() == host, "one god-mode panel is built")
+	_check(body != null and not body.visible, "the god-mode panel starts minimized")
+	var toggle := sandbox.get("_toggle_button") as Button
+	_check(toggle != null and toggle.tooltip_text.begins_with("Expand"), "the minimized panel offers Expand (G)")
+	sandbox.call("_toggle_collapsed")
+	_check(body.visible, "G expands the panel")
+	sandbox.call("_toggle_collapsed")
+	_check(not body.visible, "G minimizes it again")
 
-	_check(stack.get_child_count() == 2, "the action bar and the log share one center-column stack")
-	var skip := _button_with_text(stack, "Skip")
-	## Index 1 = directly under the action bar (index 0).
-	var log_panel := stack.get_child(1) as Control
-	var log_scroll := _first_of_type(log_panel, "ScrollContainer") as Control
-	_check(skip != null and not skip.visible, "the action bar starts minimized")
-	_check(log_scroll != null and not log_scroll.visible, "the log starts minimized")
-	_check(_button_with_text(stack, "Expand") != null, "minimized panels offer Expand")
+	var tab_buttons: Dictionary = sandbox.get("_tab_buttons")
+	var titles: Array = []
+	for key in tab_buttons:
+		titles.append((tab_buttons[key] as Button).text)
+	_check(titles == ["Game", "Inspect", "All values", "Log"],
+		"four tabs: Game, Inspect, All values, Log (got %s)" % [titles])
+	_check(sandbox.get("_inspect") is SandboxInspectView, "the Inspect tab is the entity inspector")
+	_check(sandbox.get("_all_values") is SandboxAllValuesView, "the All values tab lists every file")
 
-	sandbox.call("_toggle_all_collapsed")
-	_check(skip.visible, "G expands the action bar")
-	_check(log_scroll.visible, "G expands the log")
-	sandbox.call("_toggle_all_collapsed")
-	_check(not skip.visible and not log_scroll.visible, "G minimizes everything again")
+	## Wider than the old 260 px column; All values widens it further, F2 toggles it.
+	sandbox.call("_toggle_collapsed")
+	_check(is_equal_approx(panel.custom_minimum_size.x, 460.0), "the panel is 460 px wide")
+	sandbox.call("_toggle_all_values")
+	_check(int(sandbox.get("_current_tab")) == 2, "F2 opens All values")
+	_check(is_equal_approx(panel.custom_minimum_size.x, 800.0), "All values widens the panel to 800 px")
+	sandbox.call("_toggle_all_values")
+	_check(int(sandbox.get("_current_tab")) != 2, "F2 again goes back")
+	_check(is_equal_approx(panel.custom_minimum_size.x, 460.0), "and the panel narrows again")
+	sandbox.call("_toggle_collapsed")
 
-	stack.free()
+	var sandbox_section := sandbox.get("_sandbox_section") as Control
+	## The fold card around the docked controls (header + body), see sandbox_panel._fold.
+	var sandbox_card := sandbox_section.get_parent().get_parent() as Control
+	var session_section := sandbox.get("_session_section") as Control
+	var was_sandbox := GameManager.sandbox_mode
+	GameManager.sandbox_mode = false
+	sandbox.call("_refresh_sections")
+	_check(session_section.visible and not sandbox_card.visible,
+		"outside the sandbox the Game tab shows the session tools")
+	GameManager.sandbox_mode = true
+	sandbox.call("_refresh_sections")
+	_check(sandbox_card.visible and not session_section.visible,
+		"in the sandbox the Game tab shows the sandbox controls, not the session tools")
+	_check(sandbox_section.is_in_group("god_mode_sandbox_page"), "SandboxControls dock into the Game tab")
+	GameManager.sandbox_mode = was_sandbox
+
+	## Deduplicated: inside one page, no two buttons share a label.
+	var pages: Dictionary = sandbox.get("_pages")
+	for key in pages:
+		var seen := {}
+		for node in (pages[key] as Node).find_children("*", "Button", true, false):
+			var text := (node as Button).text
+			if text.is_empty() or node is CheckBox:
+				continue
+			_check(not seen.has(text), "page %d has one '%s' button" % [key, text])
+			seen[text] = true
+
+	host.free()
 	sandbox.free()
 
 
@@ -263,8 +306,12 @@ func _test_sandbox_roster() -> void:
 	)
 	_check(GameManager.phase == GameManager.Phase.HUNTER_ACTIVE, "the Hunter is already active in the sandbox")
 	_check(GameManager.local_peer_id() == GameManager.SANDBOX_RUNNER_ID, "the sandbox starts on the Runner")
-	_check(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID) >= 1000.0, "the Hunter is funded for testing")
-	_check(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID) >= 1000.0, "the Runner is funded for testing")
+	## Free play (the default scenario) uses the match starting Crystals (docs/sandbox.README.md).
+	var starting := GameManager.economy_config.starting_crystals
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID), starting),
+		"the Hunter starts with the match starting Crystals")
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting),
+		"the Runner starts with the match starting Crystals")
 
 	GameManager.set_sandbox_active(GameManager.SANDBOX_HUNTER_ID)
 	_check(GameManager.local_peer_id() == GameManager.SANDBOX_HUNTER_ID, "switching hands the controls to the Hunter")
