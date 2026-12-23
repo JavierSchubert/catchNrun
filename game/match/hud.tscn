@@ -135,7 +135,7 @@ offset_right = 1840.0
 offset_bottom = -16.0
 grow_vertical = 0
 
-[node name="HunterLoadoutPanel" parent="Root" instance=ExtResource("10_hunter_loadout")]
+[node name="HunterLoadoutPanel" parent="Root" unique_id=477529533 instance=ExtResource("10_hunter_loadout")]
 unique_name_in_owner = true
 layout_mode = 1
 
@@ -143,6 +143,6 @@ layout_mode = 1
 unique_name_in_owner = true
 layout_mode = 1
 
-[node name="ResearchPanel" parent="Root" instance=ExtResource("11_research")]
+[node name="ResearchPanel" parent="Root" unique_id=2076337748 instance=ExtResource("11_research")]
 unique_name_in_owner = true
 layout_mode = 1
