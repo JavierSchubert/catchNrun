@@ -16,6 +16,8 @@ var entity: Node2D
 var view: ModelView
 ## Height of the model (cells) as shown.
 var top := 1.0
+## All StructureModels of the match (filled by EntityModels): what a beam may run to.
+var structures: Array = []
 
 var _light := 1.0
 var _applied_tint := Color(0, 0, 0, 0)

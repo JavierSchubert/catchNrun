@@ -7,6 +7,7 @@ extends Node3D
 ##   Breaker  blades and crystals blaze orange until the strike is used
 ##   Frenzy   a pulsing red edge, plus the red ring on the ground
 ##   Plunder  blue crystals circling him
+##   Strike   a thin arc of light behind the blade, from the side it comes from
 ##   Phase    a pale edge, plus the see-through pattern (unit.gdshader) and the pale ring
 
 const EDGE_COLOR := Color(0.78, 0.8, 0.95, 0.5)
@@ -18,6 +19,17 @@ const BREAKER_COLOR := Color(1.0, 0.5, 0.1)
 const CRYSTAL_COLOR := Color(0.45, 0.88, 1.0)
 const CRYSTAL_COUNT := 4
 const CRYSTAL_ORBIT := 1.0
+const SLASH_COLOR := Color(1.0, 0.3, 0.34, 0.75)
+## When the blade cuts, as shares of the attack animation (art/blender/hunters.py), and how long
+## the arc stays behind it.
+const SLASH_START := 0.33
+const SLASH_END := 0.52
+const SLASH_TAIL := 0.2
+## The arc in cells and radians: 0 = straight ahead, minus = the side the blade comes from.
+const SLASH_ANGLES := Vector2(-1.75, 0.95)
+const SLASH_RADII := Vector2(1.1, 1.85)
+const SLASH_HEIGHTS := Vector2(1.5, 0.95)
+const SLASH_STEPS := 14
 
 var unit: Unit
 var view: ModelView
@@ -27,6 +39,11 @@ var _streak: MeshInstance3D
 ## x, y, z = place, w = age in seconds; newest last.
 var _path := PackedVector4Array()
 var _crystals: Array[MeshInstance3D] = []
+var _slash: MeshInstance3D
+var _slash_left := false
+var _slash_seconds := 1.0
+## Share of the attack animation that has passed; above 1 = no strike.
+var _slash_time := 2.0
 
 
 func setup(p_unit: Unit, p_view: ModelView) -> void:
@@ -53,6 +70,18 @@ func follow(delta: float) -> void:
 	view.set_shader_value(&"edge", edge)
 	_follow_streak(delta, running(HunterSkills.Index.SPRINT))
 	_follow_crystals(running(HunterSkills.Index.PLUNDER))
+	_follow_slash(delta)
+
+
+## A strike with the left or right blade begins; its animation takes `seconds`.
+func slash(left: bool, seconds: float) -> void:
+	_slash_left = left
+	_slash_seconds = maxf(seconds, 0.05)
+	_slash_time = 0.0
+
+
+func is_slashing() -> bool:
+	return _slash != null and _slash.visible
 
 
 func is_streaking() -> bool:
@@ -85,7 +114,7 @@ func _follow_streak(delta: float, on: bool) -> void:
 	if _streak == null:
 		_streak = MeshInstance3D.new()
 		_streak.mesh = ImmediateMesh.new()
-		_streak.material_override = ShotModel.glow_material(Color.WHITE)
+		_streak.material_override = EnergyBeam.glow_material(Color.WHITE)
 		_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_streak.top_level = true
 		add_child(_streak)
@@ -130,3 +159,38 @@ func _follow_crystals(on: bool) -> void:
 		_crystals[i].visible = on
 		var angle := _time * 2.4 + TAU * i / _crystals.size()
 		_crystals[i].position = Vector3(cos(angle), 1.1 + 0.18 * sin(_time * 3.0 + i * 1.7), sin(angle)) * Vector3(CRYSTAL_ORBIT, 1.0, CRYSTAL_ORBIT)
+
+
+## A crescent in front of him that follows the cutting blade and thins out behind it.
+func _follow_slash(delta: float) -> void:
+	_slash_time += delta / _slash_seconds
+	var cutting := _slash_time > SLASH_START and _slash_time < SLASH_END + SLASH_TAIL
+	if _slash != null:
+		_slash.visible = cutting
+	if not cutting:
+		return
+	if _slash == null:
+		_slash = MeshInstance3D.new()
+		_slash.mesh = ImmediateMesh.new()
+		var material := EnergyBeam.glow_material(Color.WHITE)
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+		_slash.material_override = material
+		_slash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		view.add_child(_slash)
+	var head := smoothstep(SLASH_START, SLASH_END, _slash_time)
+	var tail := smoothstep(SLASH_START, SLASH_END, _slash_time - SLASH_TAIL)
+	var color := BREAKER_COLOR if running(HunterSkills.Index.BREAKER) else SLASH_COLOR
+	var mesh := _slash.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in SLASH_STEPS + 1:
+		var fresh := float(i) / SLASH_STEPS
+		var share := lerpf(tail, head, fresh)
+		var angle := lerpf(SLASH_ANGLES.x, SLASH_ANGLES.y, share) * (-1.0 if _slash_left else 1.0)
+		var way := Vector3(sin(angle), 0.0, cos(angle))
+		var height := Vector3(0.0, lerpf(SLASH_HEIGHTS.x, SLASH_HEIGHTS.y, share), 0.0)
+		mesh.surface_set_color(Color(color, 0.0))
+		mesh.surface_add_vertex(way * lerpf(SLASH_RADII.y, SLASH_RADII.x, fresh) + height)
+		mesh.surface_set_color(Color(color, SLASH_COLOR.a * fresh))
+		mesh.surface_add_vertex(way * SLASH_RADII.y + height)
+	mesh.surface_end()

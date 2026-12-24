@@ -181,7 +181,7 @@ The Hunter becomes stronger through active combat and purchases made with earned
 
 ### 5.1. Presentation: swing (WP-11)
 
-`Unit.swung(target, duration)` is emitted on every peer **when the swing starts** (every host melee swing in `Unit._perform_melee`, against Runners and structures alike, whether or not it deals damage). The Hunter's 3D model (`UnitModel`) turns to the target and plays an attack, alternating the blades, the heavy one while Breaker is armed. It is never longer than the time to the next strike.
+`Unit.swung(target, duration)` is emitted on every peer **when the swing starts** (every host melee swing in `Unit._perform_melee`, against Runners and structures alike, whether or not it deals damage). The Hunter's 3D model (`UnitModel`) turns to the target and cuts with the left and the right blade **always in turn** (also with Breaker, whose strike glows orange); a thin arc of light follows the blade. It is never longer than the time to the next strike.
 
 The host emits it locally and broadcasts an unreliable `Unit._rpc_play_swing(target_pos, duration)` so every client sees it (same pattern as floating numbers). It is **cosmetic only**: damage timing and server authority are unchanged, a dropped packet just skips one animation.
 

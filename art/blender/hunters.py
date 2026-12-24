@@ -352,10 +352,15 @@ def animate(m, extra=None):
             p.update(tails(m, t, 16))
             return p
         m.anim(name, seconds, loop=False)(fn)
-    strike("attack_a", 0.6, {"arm_r": (-70, 70, 30), "fore_r": (-60, 0, 0), "chest": (0, 0, -34), "spine": (0, 0, -14), "head": (-6, 0, 34), "hips_loc": (0, 0.06, 0)},
-           {"arm_r": (-78, -18, -40), "fore_r": (-12, 0, 0), "chest": (14, 0, 34), "spine": (8, 0, 16), "head": (-14, 0, -36), "leg_r": (-22, 5, 0), "hips_loc": (0, -0.16, -0.04)})
-    strike("attack_b", 0.6, {"arm_l": (-70, -70, -30), "fore_l": (-60, 0, 0), "chest": (0, 0, 34), "spine": (0, 0, 14), "head": (-6, 0, -34), "hips_loc": (0, 0.06, 0)},
-           {"arm_l": (-78, 18, 40), "fore_l": (-12, 0, 0), "chest": (14, 0, -34), "spine": (8, 0, -16), "head": (-14, 0, 36), "leg_l": (-30, -5, 0), "hips_loc": (0, -0.16, -0.04)})
+    # One blade cuts wide across the front, the other stays tucked back, so that left and right are told
+    # apart from the game camera. The torso turns with the striking arm.
+    def slash(name, arm, off, k):  # k: 1 = the right arm, from his right to his left
+        strike(name, 0.6, {"arm" + arm: (-84, 0, -88 * k), "fore" + arm: (-8, 0, -12 * k), "arm" + off: (22, -16 * k, 0), "fore" + off: (-34, 0, 0),
+                           "chest": (-4, 0, -26 * k), "spine": (0, 0, -12 * k), "head": (-6, 0, 30 * k), "hips_loc": (0, 0.06, 0)},
+               {"arm" + arm: (-72, 0, 34 * k), "fore" + arm: (-6, 0, 16 * k), "arm" + off: (44, -22 * k, 0), "fore" + off: (-30, 0, 0),
+                "chest": (12, 0, 24 * k), "spine": (8, 0, 12 * k), "head": (-14, 0, -28 * k), "leg" + arm: (-28, 5 * k, 0), "hips_loc": (0, -0.16, -0.05)})
+    slash("attack_a", "_r", "_l", 1)
+    slash("attack_b", "_l", "_r", -1)
     strike("heavy", 0.95, {"arm_l": (-165, -14, 0), "arm_r": (-165, 14, 0), "fore_l": (-35, 0, 0), "fore_r": (-35, 0, 0), "chest": (-20, 0, 0), "spine": (-10, 0, 0), "head": (10, 0, 0), "hips_loc": (0, 0.05, 0.06)},
            {"arm_l": (-46, 6, 0), "arm_r": (-46, -6, 0), "fore_l": (-6, 0, 0), "fore_r": (-6, 0, 0), "chest": (30, 0, 0), "spine": (20, 0, 0), "head": (-34, 0, 0), "leg_l": (-46, -6, 0), "shin_l": (52, 0, 0), "leg_r": (20, 6, 0), "shin_r": (40, 0, 0), "hips_loc": (0, -0.14, -0.16)})
 

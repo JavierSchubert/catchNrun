@@ -76,9 +76,8 @@ func refresh(delta: float) -> void:
 		area.position += camera.global_position
 	var structures: Array = _models.values().filter(func(m: EntityModel) -> bool: return m is StructureModel)
 	for model: EntityModel in _models.values():
-		if model is UnitModel:
-			(model as UnitModel).structures = structures
-		else:
+		model.structures = structures
+		if model is StructureModel:
 			model.shade(_light_at(model as StructureModel), (model as StructureModel)._tint, delta if _frames > 1 else 1.0)
 		model.follow(delta, camera == null or area.has_point(model.entity.global_position))
 		if camera != null:
@@ -167,9 +166,9 @@ func _follow_shots(delta: float) -> void:
 			var model := ShotModel.new()
 			_shots[id] = model
 			add_child(model)
-			model.setup(projectile)
+			model.setup(projectile, _tower_power(projectile.global_position))
 		var target := model_of(projectile.target) if is_instance_valid(projectile.target) else null
-		_shots[id].follow(target.position.y + target.top * 0.5 if target != null else INF,
+		_shots[id].follow(delta, target.position.y + target.top * 0.5 if target != null else INF,
 			_ground_light(projectile.global_position))
 	for id: int in _shots.keys():
 		var projectile := instance_from_id(id) as Projectile
@@ -183,6 +182,15 @@ func _follow_shots(delta: float) -> void:
 		if not _flashes[i].fade(delta):
 			_flashes[i].queue_free()
 			_flashes.remove_at(i)
+
+
+## 0-1 by the level of the Tower that stands at `place`, 0 when it is not known here.
+func _tower_power(place: Vector2) -> float:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var tower := node as Building
+		if tower != null and tower.is_tower() and tower.global_position.distance_squared_to(place) < 1.0:
+			return StructureModel.level_share(tower.level, tower.def.max_level)
+	return 0.0
 
 
 func _follow_preview() -> void:

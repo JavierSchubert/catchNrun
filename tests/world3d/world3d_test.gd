@@ -332,7 +332,23 @@ func _test_entity_models() -> void:
 	_check(hunter.visible and hunter_model.visible, "the Hunter next to the Runner is shown")
 	_check(_picked(models, hunter_model) == hunter, "his body can be clicked")
 	hunter.call("_broadcast_swing", runner.global_position)
-	_check(hunter_model.view.current_animation() in [&"attack_a", &"attack_b"], "a swing plays an attack")
+	var strikes := [hunter_model.view.current_animation()]
+	hunter.skill_loadout[0] = HunterSkills.Index.BREAKER
+	for i in 5:
+		## Interrupted, with Breaker, or after a pause: the other blade is always next.
+		hunter.skill_active[0] = 5.0 if i == 2 else 0.0
+		await _frames(4 if i < 3 else 60)
+		hunter.call("_broadcast_swing", runner.global_position)
+		strikes.append(hunter_model.view.current_animation())
+	hunter.skill_active[0] = 0.0
+	_check(strikes == [&"attack_b", &"attack_a", &"attack_b", &"attack_a", &"attack_b", &"attack_a"], "strikes go left, right, left, right (%s)" % [strikes])
+	var arc := false
+	for i in 30:
+		await get_tree().process_frame
+		arc = arc or hunter_model.effects.is_slashing()
+	_check(arc, "a strike leaves an arc of light")
+	await _frames(40)
+	_check(not hunter_model.effects.is_slashing(), "the arc is gone after the strike")
 	await _frames(20)
 	_check(hunter_model.view.basis.z.normalized().x < -0.85, "he turns to his target")
 	hunter.position = _hidden_place()
@@ -342,6 +358,7 @@ func _test_entity_models() -> void:
 	_check(_picked(models, hunter_model) == null, "and cannot be clicked")
 
 	await _test_structure_models(game, models, runner, hunter)
+	await _test_heal_beam(game, models, runner)
 	await _test_effects(models, camera, runner, hunter)
 
 	_check(runner.name_label.top_level and runner.name_label.position.distance_to(name_home) > 1.0, "the name is placed above the model")
@@ -365,6 +382,7 @@ func _test_structure_models(game: Node, models: EntityModels, runner: Unit, hunt
 		return
 	var model := models.model_of(tower) as StructureModel
 	_check(model != null and model.view.current_animation() == &"build", "a structure going up shows its construction")
+	await _test_build_beam(models, runner, tower)
 	GameManager.debug_instant_build = true
 	tower.call("_begin_construction", 1)
 	await _frames(20)
@@ -399,6 +417,72 @@ func _test_structure_models(game: Node, models: EntityModels, runner: Unit, hunt
 		var name: StringName = StructureModel.MODELS[kind]
 		_check(StructureModel.tier_for(name, 1, def.max_level) == 1, "%s starts with its first part" % name)
 		_check(StructureModel.tier_for(name, def.max_level, def.max_level) == ModelView.tier_count(name), "%s ends complete" % name)
+
+
+## The Runner's beam runs to what he is building, from next to it only.
+func _test_build_beam(models: EntityModels, runner: Unit, site: Building) -> void:
+	var home := runner.position
+	var model := models.model_of(runner) as UnitModel
+	runner.position = site.world_rect().get_center() + Vector2(site.world_rect().size.x * 0.5 + runner.config.body_radius + BuildOrder.REACH * 0.5, 0)
+	runner.sync_position = runner.position
+	## The jump there looks like a Dodge Roll.
+	await _frames(60)
+	_check(model.beam.is_on() and model.view.current_animation() == &"build", "a Runner next to his site builds it with a beam (%s, %s)" % [model.beam.is_on(), model.view.current_animation()])
+	var end := model.beam.to_global(Vector3.RIGHT)
+	_check(site.world_rect().has_point(Vector2(end.x, end.z) * ModelView.CELL), "the beam ends at the site")
+	runner.position += Vector2(BuildOrder.REACH * 3.0, 0)
+	runner.sync_position = runner.position
+	await _frames(20)
+	_check(not model.beam.is_on(), "too far away: no beam")
+	runner.position = home
+	runner.sync_position = home
+	await _frames(20)
+
+
+## Plasma from the Heal Tower to what it heals, for as long as there is something to heal.
+func _test_heal_beam(game: Node, models: EntityModels, runner: Unit) -> void:
+	var construction := game.get_node("ConstructionManager") as ConstructionManager
+	GameManager.debug_instant_build = true
+	for key: String in ["heal_tower", "wall"]:
+		var known := get_tree().get_nodes_in_group("buildings").size()
+		for i in 24:
+			var spot := runner.global_position + Vector2.from_angle(i * 0.8) * (100.0 + i * 6.0)
+			construction.place_now(1, key, construction.grid.snap_anchor_cell(spot, ConstructionManager.def_for(key).footprint))
+			if get_tree().get_nodes_in_group("buildings").size() > known:
+				break
+	await _frames(10)
+	var healer: Building
+	var wall: Building
+	for node: Building in get_tree().get_nodes_in_group("buildings"):
+		if node.is_heal_tower():
+			healer = node
+		elif node.def.kind == BuildingDef.Kind.WALL:
+			wall = node
+	if healer == null or wall == null:
+		_check(false, "a Heal Tower and a Wall were placed")
+		return
+	var model := models.model_of(healer) as StructureModel
+	_check(not model.beam.is_on(), "nothing to heal: no beam")
+	wall.health.take_damage(wall.max_health * 0.5, wall.max_health)
+	var steady := true
+	for i in 90:
+		await get_tree().process_frame
+		if i > 20 and wall.is_damaged() and not model.beam.is_on():
+			steady = false
+	_check(steady, "the beam runs without a break while it heals")
+	var end := model.beam.to_global(Vector3.RIGHT)
+	_check(wall.world_rect().has_point(Vector2(end.x, end.z) * ModelView.CELL), "it ends at the healed structure")
+	_check(not (models.model_of(wall) as StructureModel).is_being_repaired(), "being healed is not a repair by the Runner")
+	wall.health.heal(wall.max_health, wall.max_health)
+	await _frames(30)
+	_check(not model.beam.is_on(), "healed: the beam ends")
+	var first := StructureModel.plasma_color(1, healer.def.max_level)
+	var last := StructureModel.plasma_color(healer.def.max_level, healer.def.max_level)
+	_check(first.g > first.r and last.r > last.g, "green at the first level, orange at the last")
+	GameManager.debug_instant_build = false
+	healer.queue_free()
+	wall.queue_free()
+	await _frames(90)
 
 
 func _test_effects(models: EntityModels, camera: Camera2D, runner: Unit, hunter: Unit) -> void:
