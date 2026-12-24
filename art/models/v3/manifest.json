@@ -1,0 +1,1170 @@
+{
+ "models": [
+  {
+   "name": "hunter_guardian",
+   "file": "units/hunter_guardian.glb",
+   "triangles": {
+    "1": 70664
+   },
+   "skins": {
+    "crimson": "units/hunter_guardian_crimson.jpg"
+   },
+   "bones": 23,
+   "size": [
+    2.46,
+    1.23,
+    3.02
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.0,
+     "loop": true
+    },
+    {
+     "name": "walk",
+     "seconds": 1.0,
+     "loop": true
+    },
+    {
+     "name": "sprint",
+     "seconds": 0.6,
+     "loop": true
+    },
+    {
+     "name": "attack_a",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "attack_b",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "heavy",
+     "seconds": 0.95,
+     "loop": false
+    },
+    {
+     "name": "cast",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.7,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "hunter_specter",
+   "file": "units/hunter_specter.glb",
+   "triangles": {
+    "1": 53200
+   },
+   "skins": {
+    "crimson": "units/hunter_specter_crimson.jpg"
+   },
+   "bones": 18,
+   "size": [
+    2.23,
+    0.69,
+    3.02
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.0,
+     "loop": true
+    },
+    {
+     "name": "walk",
+     "seconds": 1.0,
+     "loop": true
+    },
+    {
+     "name": "sprint",
+     "seconds": 0.6,
+     "loop": true
+    },
+    {
+     "name": "attack_a",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "attack_b",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "heavy",
+     "seconds": 0.95,
+     "loop": false
+    },
+    {
+     "name": "cast",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.7,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "hunter_archon",
+   "file": "units/hunter_archon.glb",
+   "triangles": {
+    "1": 68494
+   },
+   "skins": {
+    "crimson": "units/hunter_archon_crimson.jpg"
+   },
+   "bones": 18,
+   "size": [
+    2.64,
+    0.84,
+    3.22
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.0,
+     "loop": true
+    },
+    {
+     "name": "walk",
+     "seconds": 1.0,
+     "loop": true
+    },
+    {
+     "name": "sprint",
+     "seconds": 0.6,
+     "loop": true
+    },
+    {
+     "name": "attack_a",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "attack_b",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "heavy",
+     "seconds": 0.95,
+     "loop": false
+    },
+    {
+     "name": "cast",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.7,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "hunter_phaseblade",
+   "file": "units/hunter_phaseblade.glb",
+   "triangles": {
+    "1": 57612
+   },
+   "skins": {
+    "crimson": "units/hunter_phaseblade_crimson.jpg"
+   },
+   "bones": 18,
+   "size": [
+    2.81,
+    0.64,
+    3.06
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.0,
+     "loop": true
+    },
+    {
+     "name": "walk",
+     "seconds": 1.0,
+     "loop": true
+    },
+    {
+     "name": "sprint",
+     "seconds": 0.6,
+     "loop": true
+    },
+    {
+     "name": "attack_a",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "attack_b",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "heavy",
+     "seconds": 0.95,
+     "loop": false
+    },
+    {
+     "name": "cast",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.7,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "hunter_conduit",
+   "file": "units/hunter_conduit.glb",
+   "triangles": {
+    "1": 68146
+   },
+   "skins": {
+    "crimson": "units/hunter_conduit_crimson.jpg"
+   },
+   "bones": 18,
+   "size": [
+    2.68,
+    0.84,
+    3.07
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.0,
+     "loop": true
+    },
+    {
+     "name": "walk",
+     "seconds": 1.0,
+     "loop": true
+    },
+    {
+     "name": "sprint",
+     "seconds": 0.6,
+     "loop": true
+    },
+    {
+     "name": "attack_a",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "attack_b",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "heavy",
+     "seconds": 0.95,
+     "loop": false
+    },
+    {
+     "name": "cast",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.7,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "runner_core",
+   "file": "units/runner_core.glb",
+   "triangles": {
+    "1": 20472
+   },
+   "skins": {
+    "crimson": "units/runner_core_crimson.jpg"
+   },
+   "bones": 7,
+   "size": [
+    1.24,
+    1.23,
+    2.2
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 2.4,
+     "loop": true
+    },
+    {
+     "name": "move",
+     "seconds": 0.8,
+     "loop": true
+    },
+    {
+     "name": "dodge",
+     "seconds": 0.45,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.2,
+     "loop": true
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.5,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.0,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "runner_arc",
+   "file": "units/runner_arc.glb",
+   "triangles": {
+    "1": 18216
+   },
+   "skins": {
+    "crimson": "units/runner_arc_crimson.jpg"
+   },
+   "bones": 7,
+   "size": [
+    1.59,
+    1.01,
+    2.08
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 2.4,
+     "loop": true
+    },
+    {
+     "name": "move",
+     "seconds": 0.8,
+     "loop": true
+    },
+    {
+     "name": "dodge",
+     "seconds": 0.45,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.2,
+     "loop": true
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.5,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.0,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "runner_shield",
+   "file": "units/runner_shield.glb",
+   "triangles": {
+    "1": 22176
+   },
+   "skins": {
+    "crimson": "units/runner_shield_crimson.jpg"
+   },
+   "bones": 7,
+   "size": [
+    1.64,
+    1.01,
+    2.16
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 2.4,
+     "loop": true
+    },
+    {
+     "name": "move",
+     "seconds": 0.8,
+     "loop": true
+    },
+    {
+     "name": "dodge",
+     "seconds": 0.45,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.2,
+     "loop": true
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.5,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.0,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "runner_orbit",
+   "file": "units/runner_orbit.glb",
+   "triangles": {
+    "1": 22288
+   },
+   "skins": {
+    "crimson": "units/runner_orbit_crimson.jpg"
+   },
+   "bones": 7,
+   "size": [
+    1.42,
+    1.34,
+    2.29
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 2.4,
+     "loop": true
+    },
+    {
+     "name": "move",
+     "seconds": 0.8,
+     "loop": true
+    },
+    {
+     "name": "dodge",
+     "seconds": 0.45,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.2,
+     "loop": true
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.5,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.0,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "runner_spire",
+   "file": "units/runner_spire.glb",
+   "triangles": {
+    "1": 17776
+   },
+   "skins": {
+    "crimson": "units/runner_spire_crimson.jpg"
+   },
+   "bones": 7,
+   "size": [
+    2.0,
+    1.01,
+    2.44
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 2.4,
+     "loop": true
+    },
+    {
+     "name": "move",
+     "seconds": 0.8,
+     "loop": true
+    },
+    {
+     "name": "dodge",
+     "seconds": 0.45,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.2,
+     "loop": true
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "death",
+     "seconds": 1.5,
+     "loop": false
+    },
+    {
+     "name": "spawn",
+     "seconds": 1.0,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "wall",
+   "file": "buildings/wall.glb",
+   "triangles": {
+    "1": 9348,
+    "2": 720,
+    "3": 200,
+    "4": 1096
+   },
+   "skins": {
+    "crimson": "buildings/wall_crimson.jpg"
+   },
+   "bones": 3,
+   "size": [
+    1.16,
+    1.01,
+    1.51
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.0,
+     "loop": true
+    },
+    {
+     "name": "upgrade",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "tower",
+   "file": "buildings/tower.glb",
+   "triangles": {
+    "1": 43208,
+    "2": 924,
+    "3": 180,
+    "4": 1300
+   },
+   "skins": {
+    "crimson": "buildings/tower_crimson.jpg"
+   },
+   "bones": 5,
+   "size": [
+    1.96,
+    2.16,
+    2.67
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 6.0,
+     "loop": true
+    },
+    {
+     "name": "fire",
+     "seconds": 0.6,
+     "loop": false
+    },
+    {
+     "name": "upgrade",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "crystal_mine",
+   "file": "buildings/crystal_mine.glb",
+   "triangles": {
+    "1": 29438,
+    "2": 872,
+    "3": 1164
+   },
+   "skins": {
+    "crimson": "buildings/crystal_mine_crimson.jpg"
+   },
+   "bones": 4,
+   "size": [
+    2.23,
+    2.07,
+    2.29
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.2,
+     "loop": true
+    },
+    {
+     "name": "income",
+     "seconds": 0.8,
+     "loop": false
+    },
+    {
+     "name": "upgrade",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "heal_tower",
+   "file": "buildings/heal_tower.glb",
+   "triangles": {
+    "1": 30410,
+    "2": 80,
+    "3": 600,
+    "4": 1220
+   },
+   "skins": {
+    "crimson": "buildings/heal_tower_crimson.jpg"
+   },
+   "bones": 4,
+   "size": [
+    2.09,
+    2.03,
+    2.74
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 4.0,
+     "loop": true
+    },
+    {
+     "name": "heal",
+     "seconds": 0.9,
+     "loop": false
+    },
+    {
+     "name": "upgrade",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "research_center",
+   "file": "buildings/research_center.glb",
+   "triangles": {
+    "1": 29670,
+    "2": 436,
+    "3": 1060
+   },
+   "skins": {
+    "crimson": "buildings/research_center_crimson.jpg"
+   },
+   "bones": 6,
+   "size": [
+    2.09,
+    2.47,
+    2.58
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 6.0,
+     "loop": true
+    },
+    {
+     "name": "working",
+     "seconds": 2.0,
+     "loop": true
+    },
+    {
+     "name": "upgrade",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "item_shop",
+   "file": "buildings/item_shop.glb",
+   "triangles": {
+    "1": 29976
+   },
+   "skins": {
+    "crimson": "buildings/item_shop_crimson.jpg"
+   },
+   "bones": 5,
+   "size": [
+    3.0,
+    3.02,
+    3.33
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 6.0,
+     "loop": true
+    },
+    {
+     "name": "trade",
+     "seconds": 1.0,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "ground_center",
+   "file": "terrain/ground_center.gltf",
+   "triangles": {
+    "1": 110
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.0,
+    4.0,
+    0.3
+   ],
+   "animations": []
+  },
+  {
+   "name": "ground_crack",
+   "file": "terrain/ground_crack.gltf",
+   "triangles": {
+    "1": 260
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.09,
+    4.0,
+    0.31
+   ],
+   "animations": []
+  },
+  {
+   "name": "plateau_fill",
+   "file": "terrain/plateau_fill.gltf",
+   "triangles": {
+    "1": 110
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.0,
+    4.0,
+    0.3
+   ],
+   "animations": []
+  },
+  {
+   "name": "cliff_straight",
+   "file": "terrain/cliff_straight.gltf",
+   "triangles": {
+    "1": 2892
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.11,
+    2.72,
+    1.25
+   ],
+   "animations": []
+  },
+  {
+   "name": "cliff_outer_corner",
+   "file": "terrain/cliff_outer_corner.gltf",
+   "triangles": {
+    "1": 3282
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    2.91,
+    2.81,
+    1.24
+   ],
+   "animations": []
+  },
+  {
+   "name": "cliff_inner_corner",
+   "file": "terrain/cliff_inner_corner.gltf",
+   "triangles": {
+    "1": 3194
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.01,
+    4.08,
+    1.24
+   ],
+   "animations": []
+  },
+  {
+   "name": "ramp_straight",
+   "file": "terrain/ramp_straight.gltf",
+   "triangles": {
+    "1": 1076
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    2.46,
+    3.62,
+    1.34
+   ],
+   "animations": []
+  },
+  {
+   "name": "lava_fill",
+   "file": "terrain/lava_fill.gltf",
+   "triangles": {
+    "1": 110
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.0,
+    4.0,
+    0.3
+   ],
+   "animations": []
+  },
+  {
+   "name": "lava_shore_straight",
+   "file": "terrain/lava_shore_straight.gltf",
+   "triangles": {
+    "1": 960
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.02,
+    4.0,
+    0.54
+   ],
+   "animations": []
+  },
+  {
+   "name": "lava_shore_corner",
+   "file": "terrain/lava_shore_corner.gltf",
+   "triangles": {
+    "1": 817
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.03,
+    4.01,
+    0.57
+   ],
+   "animations": []
+  },
+  {
+   "name": "rock_cluster",
+   "file": "terrain/rock_cluster.glb",
+   "triangles": {
+    "1": 2044
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    1.67,
+    1.69,
+    1.14
+   ],
+   "animations": []
+  },
+  {
+   "name": "rock_boulder",
+   "file": "terrain/rock_boulder.glb",
+   "triangles": {
+    "1": 1556
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    1.43,
+    1.33,
+    0.53
+   ],
+   "animations": []
+  },
+  {
+   "name": "basalt_spire",
+   "file": "terrain/basalt_spire.glb",
+   "triangles": {
+    "1": 1176
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    1.13,
+    0.88,
+    2.05
+   ],
+   "animations": []
+  },
+  {
+   "name": "obsidian_shards",
+   "file": "terrain/obsidian_shards.glb",
+   "triangles": {
+    "1": 2710
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    1.58,
+    1.32,
+    1.33
+   ],
+   "animations": []
+  },
+  {
+   "name": "crystal_cluster",
+   "file": "terrain/crystal_cluster.glb",
+   "triangles": {
+    "1": 2592
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    1.26,
+    1.07,
+    1.06
+   ],
+   "animations": []
+  },
+  {
+   "name": "ember_vent",
+   "file": "terrain/ember_vent.glb",
+   "triangles": {
+    "1": 5054
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    1.65,
+    1.55,
+    0.58
+   ],
+   "animations": []
+  },
+  {
+   "name": "lava_spire",
+   "file": "terrain/lava_spire.glb",
+   "triangles": {
+    "1": 6754
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    4.12,
+    3.98,
+    4.0
+   ],
+   "animations": []
+  },
+  {
+   "name": "caldera_map",
+   "file": "terrain/caldera_map.gltf",
+   "triangles": {
+    "1": 252242
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    80.0,
+    56.0,
+    5.21
+   ],
+   "animations": []
+  }
+ ]
+}

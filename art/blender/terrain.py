@@ -109,35 +109,46 @@ def cliff(m, line, rng, closed=False, skip=None, height=H, base=0.0):
         c = mid + out * 0.02
         h = height * rng.uniform(0.9, 0.97)
         dep = rng.uniform(0.42, 0.56)
-        outline = [(-w * 0.5, 0.26), (-w * 0.5, -dep * 0.55), (-w * 0.26, -dep), (w * 0.24, -dep * 1.05), (w * 0.5, -dep * 0.5), (w * 0.5, 0.26)]
-        m.add(prism(outline, h, axis="z", top=0.9), "basalt" if rng.random() < 0.65 else "basalt_dark", loc=(c.x, c.y, base + h / 2), rot=(0, 0, yaw), bevel=0.03)
+        outline = [(-w * 0.52, 0.26), (-w * 0.52, -dep * 0.62), (-w * 0.3, -dep), (w * 0.28, -dep * 1.04), (w * 0.52, -dep * 0.58), (w * 0.52, 0.26)]
+        m.add(prism(outline, h, axis="z", top=0.95), "basalt" if rng.random() < 0.6 else "basalt_dark", loc=(c.x, c.y, base + h / 2), rot=(0, 0, yaw), bevel=0.045)
+        if rng.random() < 0.5:  # broken step in front of the column
+            k = rng.uniform(0.3, 0.62)
+            m.add(prism([(x * 0.8, y * 1.0 - 0.09) for x, y in outline], h * k, axis="z", top=0.9), "basalt", loc=(c.x, c.y, base + h * k / 2), rot=(0, 0, yaw), bevel=0.04)
         # rim stone with warm edges
-        cap = box(w * rng.uniform(0.9, 1.02), rng.uniform(0.5, 0.62), 0.2, top=(0.82, 0.74))
-        m.add(cap, "rim", loc=(c.x + out.x * 0.12, c.y + out.y * 0.12, base + height - 0.1), rot=(rng.uniform(-3, 3), 0, yaw + rng.uniform(-3, 3)), bevel=0.035)
+        cap = prism([(-w * 0.49, 0.24), (-w * 0.49, -0.3), (-w * 0.3, -0.5), (w * 0.28, -0.52), (w * 0.49, -0.3), (w * 0.49, 0.24)], 0.2, axis="z", top=0.92)
+        m.add(cap, "rim", loc=(c.x, c.y, base + height), rot=(rng.uniform(-2, 2), 0, yaw), bevel=0.02, edge_mat="ember")
         if rng.random() < 0.55 and base == 0.0:
             k, q = rng.uniform(0.14, 0.34), a + out * rng.uniform(0.5, 0.72)
             m.add(rock(rng, k, k, k * 0.8, 9), "basalt", loc=(q.x, q.y, -0.03), rot=(0, 0, rng.uniform(0, 360)), bevel=0.012)
-        if rng.random() < 0.38:
-            q = a + out * 0.38
-            m.add(box(0.05, 0.06, height * rng.uniform(0.35, 0.7), top=(0.3, 1)), "lava", loc=(q.x, q.y, base + 0.02), rot=(0, 0, yaw))
+        if rng.random() < 0.6:  # heat in the joint between two columns
+            q, z0, z1 = a + out * 0.36, height * rng.uniform(0.1, 0.45), height * rng.uniform(0.6, 0.92)
+            t = d.normalized()
+            zig = [(z0, 0.004), (z0 + (z1 - z0) * 0.35, 0.03), (z0 + (z1 - z0) * 0.7, 0.022), (z1, 0.004)]
+            m.add(sweep([(q.x + t.x * o, q.y + t.y * o, base + z, wd, 0.1) for (z, wd), o in zip(zig, (0.02, -0.025, 0.02, -0.01))], 4, up=(out.x, out.y, 0)), "lava", bevel=0)
 
 
 def cracks(m, c, z, rng, size=1.0, arms=4):
-    """Glowing fissures on the floor."""
-    a0 = rng.uniform(0, 1.5)
-    for i in range(arms):
-        a = a0 + math.tau * i / arms + rng.uniform(-0.2, 0.2)
-        p = Vector(c)
-        pts = [p.copy()]
-        for _ in range(4):
-            a += rng.uniform(-0.5, 0.5)
-            p = p + Vector((math.cos(a), math.sin(a))) * size * rng.uniform(0.2, 0.36)
+    """Glowing fissures on the floor: thin, jagged, branching; they run out in a point."""
+    def arm(p, a, long, wide, twigs):
+        n = max(4, round(long / 0.16))
+        pts, way = [p.copy()], [a]
+        for i in range(n):
+            a = way[0] + rng.uniform(-0.75, 0.75)
+            p = p + Vector((math.cos(a), math.sin(a))) * long / n
             pts.append(p.copy())
-        for k, (u, v) in enumerate(zip(pts, pts[1:])):
-            d = v - u
-            side = Vector((-d.y, d.x)).normalized()
-            w0, w1 = 0.05 * size * (1 - k / 4) + 0.006, 0.05 * size * (1 - (k + 1) / 4) + 0.004
-            m.add(([(*(u + side * w0), z), (*(u - side * w0), z), (*(v - side * w1), z), (*(v + side * w1), z)], [[0, 1, 2, 3]]), "lava", bevel=0)
+            if twigs and i in (n // 3, 2 * n // 3) and rng.random() < 0.75:
+                arm(p, way[0] + rng.choice((-1, 1)) * rng.uniform(0.7, 1.2), long * rng.uniform(0.25, 0.45), wide * 0.6, 0)
+        v, f = [], []
+        for i, q in enumerate(pts):
+            d = pts[min(i + 1, n)] - pts[max(i - 1, 0)]
+            side = Vector((-d.y, d.x)).normalized() * (wide * (1 - i / n) * rng.uniform(0.75, 1.25) + 0.003)
+            v += [(*(q + side), z), (*(q - side), z)]
+            if i:
+                f.append([2 * i - 2, 2 * i - 1, 2 * i + 1, 2 * i])
+        m.add((v, f), "lava", bevel=0)
+    a0 = rng.uniform(0, math.tau)
+    for i in range(arms):
+        arm(Vector(c), a0 + math.tau * i / arms + rng.uniform(-0.35, 0.35), size * rng.uniform(0.6, 1.15), 0.02 + 0.012 * size, 2)
 
 
 def ramp(m, top_a, top_b, low_a, low_b, rng, height=H):
@@ -162,7 +173,7 @@ def ramp(m, top_a, top_b, low_a, low_b, rng, height=H):
             t = (i + 0.5) / k
             p = a.lerp(b, t)
             w = (b - a).length / k
-            m.add(box(w * 0.94, 0.24, 0.24, top=(0.86, 0.72)), "rail", loc=(p.x, p.y, height * (1 - t) - 0.02), rot=(0, pitch, math.degrees(math.atan2(d.y, d.x))), bevel=0.03)
+            m.add(box(w * 0.94, 0.27, 0.25, top=(0.88, 0.76)), "rail", loc=(p.x, p.y, height * (1 - t) - 0.02), rot=(0, pitch, math.degrees(math.atan2(d.y, d.x))), bevel=0.02, edge_mat="ember")
             if height * (1 - t) > 0.2:
                 m.add(box(w * 0.98, 0.2, height * (1 - t)), "basalt", loc=(p.x, p.y, -0.02), rot=(0, 0, math.degrees(math.atan2(d.y, d.x))), bevel=0)
 
@@ -179,51 +190,78 @@ def shore(m, line, rng, closed=True):
               loc=(c.x, c.y, -0.32), rot=(0, 0, math.degrees(math.atan2(d.y, d.x))), bevel=0.025)
 
 
+def slab_rock(rng, r, h, lean=(0, 0), sides=6, tip=0.45):
+    """Standing block of basalt with a slanted, broken top."""
+    a0, slope = rng.uniform(0, math.tau), rng.uniform(0, math.tau)
+    v = []
+    for z, k in ((0, 1.0), (h * 0.55, rng.uniform(0.84, 0.95)), (h, tip)):
+        for i in range(sides):
+            a = a0 + math.tau * (i + rng.uniform(-0.16, 0.16)) / sides
+            q = r * k * rng.uniform(0.9, 1.1)
+            x, y = q * math.cos(a), q * math.sin(a)
+            drop = 0 if z < h else (0.5 - 0.5 * math.cos(a - slope)) * h * 0.24
+            v.append((x + lean[0] * z / h, y + lean[1] * z / h, z - drop))
+    return hull(v)
+
+
 def rocks(m, c, rng, size=1.0, count=4, tall=0.5, mat=None):
+    """A main rock that leans, smaller ones pressed against it, rubble around them."""
     for i in range(count):
-        a, r = rng.uniform(0, math.tau), (0 if i == 0 else rng.uniform(0.35, 0.75) * size)
-        k = size * (1 if i == 0 else rng.uniform(0.3, 0.6))
+        a, r = rng.uniform(0, math.tau) if i == 0 else math.tau * i / (count - 1) + rng.uniform(-0.4, 0.4), (0 if i == 0 else rng.uniform(0.36, 0.52) * size)
+        k = size * (1 if i == 0 else rng.uniform(0.45, 0.75))
         x, y = c[0] + math.cos(a) * r, c[1] + math.sin(a) * r
-        col = mat or ("basalt" if rng.random() < 0.6 else "basalt_dark")
-        if rng.random() < tall:
-            m.add(spire(rng, k * 0.42, k * rng.uniform(1.2, 1.9), lean=(rng.uniform(-0.12, 0.12) * k, rng.uniform(-0.12, 0.12) * k)), col, loc=(x, y, -0.04), bevel=0.03 * size)
+        col = mat or rng.choice(["basalt", "basalt", "basalt_dark"])
+        lean = (math.cos(a) * 0.12 * k, math.sin(a) * 0.12 * k)
+        if rng.random() < tall or (i == 0 and tall >= 0.5):
+            m.add(slab_rock(rng, k * 0.4, k * rng.uniform(1.15, 1.7), lean, rng.choice((5, 6))), col, loc=(x, y, -0.04), bevel=0.035 * size)
         else:
-            m.add(rock(rng, k * 1.1, k * 0.95, k * rng.uniform(0.6, 0.9)), col, loc=(x, y, -0.04), rot=(0, 0, rng.uniform(0, 360)), bevel=0.03 * size)
+            m.add(slab_rock(rng, k * 0.62, k * rng.uniform(0.55, 0.75), lean, rng.choice((6, 7)), 0.66), col, loc=(x, y, -0.04), scale=(1.15, 0.85, 1), rot=(0, 0, rng.uniform(0, 360)), bevel=0.04 * size)
+    for i in range(count):
+        a, k = rng.uniform(0, math.tau), size * rng.uniform(0.12, 0.26)
+        m.add(rock(rng, k, k, k * 0.75, 8), "basalt", loc=(c[0] + math.cos(a) * size * rng.uniform(0.7, 0.95), c[1] + math.sin(a) * size * rng.uniform(0.7, 0.95), -0.02), bevel=0.02 * size)
 
 
-def crystals(m, c, rng, size=1.0, mat="crystal", count=5):
+def crystals(m, c, rng, size=1.0, mat="crystal", count=6):
+    """Cut crystals that fan out of a nest of stones."""
     for i in range(count):
         a = math.tau * i / max(1, count - 1) + rng.uniform(-0.3, 0.3)
-        r = 0 if i == 0 else 0.26 * size
-        k = size * (1 if i == 0 else rng.uniform(0.45, 0.7))
-        tilt = 0 if i == 0 else rng.uniform(16, 30)
-        m.add(gem(0.15 * k, 0.24 * k, 0.1 * k, 6, waist=0.55 * k), mat, loc=(c[0] + math.cos(a) * r, c[1] + math.sin(a) * r, 0.04 * size),
-              rot=(-math.sin(a) * tilt, math.cos(a) * tilt, rng.uniform(0, 60)), bevel=0.012 * size)
-    for i in range(5):
-        a = rng.uniform(0, math.tau)
-        k = size * rng.uniform(0.22, 0.36)
-        m.add(rock(rng, k, k, k * 0.7, 10), "basalt", loc=(c[0] + math.cos(a) * 0.42 * size, c[1] + math.sin(a) * 0.42 * size, -0.03), bevel=0.015 * size)
+        r = 0 if i == 0 else 0.17 * size
+        k = size * (1.1 if i == 0 else rng.uniform(0.5, 0.85))
+        tilt = 4 if i == 0 else rng.uniform(16, 32)
+        m.add(gem(0.13 * k, 0.24 * k, 0.05 * k, 6, waist=0.55 * k), mat, loc=(c[0] + math.cos(a) * r, c[1] + math.sin(a) * r, 0.03 * size),
+              rot=(-math.sin(a) * tilt, math.cos(a) * tilt, rng.uniform(0, 60)), bevel=0.01 * size)
+        if mat == "obsidian" and i % 2 == 0:  # embers between the shards
+            m.add(gem(0.05 * k, 0.2 * k, 0.05 * k, 4), "lava", loc=(c[0] + math.cos(a + 0.5) * 0.2 * size, c[1] + math.sin(a + 0.5) * 0.2 * size, 0.06 * size), rot=(-math.sin(a) * tilt, math.cos(a) * tilt, 0))
+    for i in range(10):
+        a = math.tau * (i + rng.uniform(-0.3, 0.3)) / 10
+        k = size * rng.uniform(0.16, 0.32)
+        q = rng.uniform(0.3, 0.46) * size
+        m.add(rock(rng, k, k, k * 0.75, 9), "basalt" if i % 3 else "basalt_dark", loc=(c[0] + math.cos(a) * q, c[1] + math.sin(a) * q, -0.03), bevel=0.018 * size)
 
 
 def vent(m, c, rng, size=1.0):
-    m.add(lathe([(0, 0.02), (0.36, 0.02), (0.2, 0.42), (0, 0.42)], 10), "lava", loc=(*c, 0), scale=size)
-    for ring_r, z, k, n in ((0.52, 0, 0.42, 9), (0.32, 0.2, 0.34, 7)):
+    """Ring of piled stones around a glowing throat."""
+    m.add(lathe([(0, 0.02), (0.44, 0.02), (0.27, 0.46), (0, 0.5)], 10), "lava", loc=(*c, 0), scale=size)
+    for ring_r, z, k, n in ((0.62, 0, 0.42, 10), (0.46, 0.17, 0.36, 9), (0.33, 0.34, 0.27, 7)):
         for i in range(n):
-            a = math.tau * (i + rng.random() * 0.4) / n
-            s = k * size * rng.uniform(0.85, 1.1)
-            m.add(rock(rng, s, s, s * 0.85, 12), "basalt_dark" if i % 3 else "basalt", loc=(c[0] + math.cos(a) * ring_r * size, c[1] + math.sin(a) * ring_r * size, z * size - 0.03), bevel=0.02 * size)
+            a = math.tau * (i + z * 1.7 + rng.uniform(-0.1, 0.1)) / n
+            s = k * size * rng.uniform(0.85, 1.12)
+            m.add(rock(rng, s, s, s * 0.85, 11), "basalt_dark" if i % 3 == 0 else "basalt", loc=(c[0] + math.cos(a) * ring_r * size, c[1] + math.sin(a) * ring_r * size, z * size - 0.03), rot=(0, 0, rng.uniform(0, 360)), bevel=0.028 * size)
 
 
 def volcano(m, c, rng, size=1.0):
-    """The glowing rock spire next to the shop."""
-    m.add(lathe([(0, 0), (1.75, 0), (1.3, 0.55), (0.62, 1.5), (0, 2.2)], 12), "lava", loc=(*c, 0), scale=size)
-    m.add(spire(rng, 0.62, 4.0), "heat", loc=(*c, 0), scale=size, bevel=0.05)
-    for r, h, n in ((0.62, 2.7, 7), (1.12, 1.75, 10), (1.6, 0.95, 14)):
+    """The glowing rock spire next to the shop: shards that rise around a burning core."""
+    m.add(lathe([(0, 0), (1.7, 0), (1.15, 0.6), (0.6, 1.6), (0.22, 2.7), (0, 3.0)], 12), "lava", loc=(*c, 0), scale=size)
+    m.add(slab_rock(rng, 0.46, 4.1, (0.1, 0), 6, 0.2), "basalt", loc=(c[0], c[1], 0), scale=size, bevel=0.06)
+    for r, h, n, w in ((0.6, 2.7, 6, 0.4), (1.08, 1.75, 9, 0.4), (1.58, 0.95, 12, 0.42)):
         for i in range(n):
-            a = math.tau * (i + rng.uniform(-0.18, 0.18)) / n
-            q = r * rng.uniform(0.92, 1.06)
-            m.add(spire(rng, 0.36 * rng.uniform(0.85, 1.1), h * rng.uniform(0.8, 1.15), lean=(-math.cos(a) * 0.1, -math.sin(a) * 0.1)),
-                  rng.choice(["basalt", "basalt_dark", "basalt_dark", "heat"]), loc=(c[0] + math.cos(a) * q * size, c[1] + math.sin(a) * q * size, 0), scale=size, bevel=0.035)
+            a = math.tau * (i + rng.uniform(-0.14, 0.14)) / n
+            q = r * rng.uniform(0.94, 1.06)
+            m.add(slab_rock(rng, w * rng.uniform(0.8, 1.08), h * rng.uniform(0.78, 1.18), (-math.cos(a) * 0.16, -math.sin(a) * 0.16), rng.choice((5, 6)), 0.32),
+                  rng.choice(["basalt", "basalt_dark", "basalt"]), loc=(c[0] + math.cos(a) * q * size, c[1] + math.sin(a) * q * size, -0.03), scale=size, bevel=0.045)
+    for i in range(12):
+        a, k = rng.uniform(0, math.tau), rng.uniform(0.2, 0.4)
+        m.add(rock(rng, k, k, k * 0.7, 9), "basalt", loc=(c[0] + math.cos(a) * 1.95 * size, c[1] + math.sin(a) * 1.95 * size, -0.02), scale=size, bevel=0.025)
 
 
 def plateau(m, outline, rng, ramp_quad=None, crack_at=()):
@@ -247,9 +285,9 @@ def plateau(m, outline, rng, ramp_quad=None, crack_at=()):
 
 # --- kit pieces ---
 
-def piece(name, fn, ground=False):
+def piece(name, fn, ground=False, texture=0):
     def make():
-        m = Model(name, ground=ground, texture=0)
+        m = Model(name, ground=ground, texture=texture)
         fn(m, random.Random(sum(map(ord, name))))
         return m
     make.__name__ = name
@@ -296,13 +334,14 @@ KIT = [
     piece("lava_shore_corner", _shore_piece([(0, -2), (0.1, -0.7), (0.7, -0.1), (2, 0)], [(0, -2), (0.1, -0.7), (0.7, -0.1), (2, 0), (2, 2), (-2, 2), (-2, -2)], [(-0.1, -2), (2, -2), (2, 0.1), (-0.1, 0.1)])),
 ]
 PROPS = [
-    piece("rock_cluster", lambda m, r: rocks(m, (0, 0), r, 1.0, 6, 0.7), True),
-    piece("rock_boulder", lambda m, r: rocks(m, (0, 0), r, 0.9, 4, 0.0), True),
-    piece("basalt_spire", lambda m, r: [m.add(spire(r, 0.3 * k, 2.0 * k, lean=(dx * 0.1, 0)), "basalt", loc=(dx, dy, -0.04), bevel=0.03) for dx, dy, k in ((0, 0, 1), (0.36, -0.1, 0.62), (-0.34, 0.1, 0.55), (0.1, -0.38, 0.4), (-0.24, -0.3, 0.34))] and None, True),
-    piece("obsidian_shards", lambda m, r: crystals(m, (0, 0), r, 1.5, "obsidian", 6), True),
-    piece("crystal_cluster", lambda m, r: crystals(m, (0, 0), r, 1.2), True),
-    piece("ember_vent", lambda m, r: vent(m, (0, 0), r), True),
-    piece("lava_spire", lambda m, r: volcano(m, (0, 0), r), True),
+    piece("rock_cluster", lambda m, r: rocks(m, (0, 0), r, 1.0, 6, 0.7), True, 1024),
+    piece("rock_boulder", lambda m, r: rocks(m, (0, 0), r, 0.9, 4, 0.0), True, 1024),
+    piece("basalt_spire", lambda m, r: [m.add(slab_rock(r, 0.3 * k, 2.1 * k, (-dx * 0.25, -dy * 0.25), 6, 0.24), "basalt" if k > 0.5 else "basalt_dark", loc=(dx, dy, -0.04), bevel=0.04)
+                                        for dx, dy, k in ((0, 0, 1), (0.34, -0.08, 0.66), (-0.32, 0.08, 0.56), (0.08, -0.36, 0.42), (-0.26, -0.28, 0.36), (0.3, 0.3, 0.4), (0.5, -0.36, 0.2), (-0.52, -0.1, 0.18))] and None, True, 1024),
+    piece("obsidian_shards", lambda m, r: crystals(m, (0, 0), r, 1.5, "obsidian", 6), True, 1024),
+    piece("crystal_cluster", lambda m, r: crystals(m, (0, 0), r, 1.2), True, 1024),
+    piece("ember_vent", lambda m, r: vent(m, (0, 0), r), True, 1024),
+    piece("lava_spire", lambda m, r: volcano(m, (0, 0), r), True, 1024),
 ]
 
 

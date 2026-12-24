@@ -12,7 +12,7 @@ const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=sw
 const page = await browser.newPage({ viewport: { width: 560, height: 400 }, reducedMotion: "reduce" });
 await page.goto("file://" + path.join(here, "dist/moodboard.html"));
 await page.addStyleTag({ content: "body{display:block!important}#list,#controls,#title,#concept,#busy{display:none!important}main{position:static!important;display:block!important}#stage{display:block!important;width:200px!important;height:200px!important}#stage.wide{width:400px!important}.pane{width:100%!important;height:100%!important}.tag{display:none!important}" });
-await page.evaluate(() => { board.state.mode = 'v2'; });
+await page.evaluate(() => { board.state.mode = board.NEW; });
 const only = process.argv.slice(2);
 for (const name of await page.evaluate(() => board.names)) {
   if (only.length && !only.includes(name)) continue;
@@ -20,7 +20,7 @@ for (const name of await page.evaluate(() => board.names)) {
   await page.waitForTimeout(60);
   await page.evaluate((n) => board.show(n), name);
   await page.waitForTimeout(250);
-  const png = await page.locator("#pane-v2 canvas").screenshot();
+  const png = await page.locator(".pane:not([hidden]) canvas").screenshot();
   await sharp(png).webp({ quality: 80 }).toFile(path.join(here, "thumbs", name + ".webp"));
 }
 await browser.close();

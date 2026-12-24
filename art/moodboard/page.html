@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Catch &amp; Run: 3D-Modelle</title>
-<meta name="claude:search" content="3D-Moodboard der Catch-and-Run-Modelle aus Blender: Hunter, Runner, Gebäude, Terrain und Arena mit Animationen">
+<title>Catch &amp; Run: 3D-Modelle V{{NEW}}</title>
+<meta name="claude:search" content="3D-Moodboard der Catch-and-Run-Modelle aus Blender: Hunter, Runner, Gebäude, Terrain und Arena. Zeigt Konzeptbild, Version {{OLD}} und Version {{NEW}} nebeneinander, mit Animationen, Ausbaustufen und Skins.">
 <style>
 :root{color-scheme:dark;--bg:#090e17;--panel:#111a26;--line:#253448;--text:#eaf0f8;--muted:#9db0c4;--cyan:#5de7f9;--gold:#e5b866;--red:#ff5363;--accent:var(--cyan)}
 *{box-sizing:border-box}
@@ -71,8 +71,8 @@ main{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0
  <div id="stage">
   <div id="title"><h2></h2><p></p></div>
   <figure id="concept"><img alt=""><figcaption class="tag">Dein Konzept</figcaption></figure>
-  <div class="pane" id="pane-v1"><div class="tag">Version 1<small></small></div></div>
-  <div class="pane" id="pane-v2"><div class="tag">Version 2<small></small></div></div>
+  <div class="pane" id="pane-v{{OLD}}"><div class="tag">Version {{OLD}}<small></small></div></div>
+  <div class="pane" id="pane-v{{NEW}}"><div class="tag">Version {{NEW}}<small></small></div></div>
   <div id="busy" role="status"></div>
  </div>
  <div id="controls">

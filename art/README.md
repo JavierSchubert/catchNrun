@@ -6,11 +6,12 @@ reduced models in `assets/models`, built by `game/`.
 | Path | What |
 | --- | --- |
 | `blender/*.py` | The models as scripts: `hunters`, `runners`, `buildings`, `terrain`; `kit` (shapes, rig, animation, export), `paint` (painted images), `textures` (tileable stone, lava) |
-| `models/v2/` | Current models: `units`, `buildings`, `terrain` as `.glb`, `*_crimson.jpg` = colours of the second skin, `manifest.json` = sizes, triangles, animations |
+| `models/v3/` | Newest models, closest to the concept art; not in the game yet. `units`, `buildings`, `terrain` as `.glb`, `*_crimson.jpg` = colours of the second skin, `manifest.json` = sizes, triangles, animations |
+| `models/v2/` | The models the game is built from. Their scripts: `git show 887409c:art/blender/...`; their tileable images: `blender/textures` (v3 has `blender/textures_v3`) |
 | `models/v1/` | First iteration (flat colours), only kept for comparison. Its scripts: `git show 5121dfd:art/blender/...` |
 | `game/` | Makes `assets/models` from `models/v2`: about 1/7 of the triangles, the look baked into 512 px images (`build.mjs`, `hidden.py`, `bake.py`). Triangle budgets, image size and the shipped skin per type are at the top of `build.mjs` |
 | `ui/` | UI pictures and icon variants the game does not use at the moment |
-| `moodboard/` | Builds the self-contained comparison page |
+| `moodboard/` | Builds the self-contained page that shows the concept and two versions side by side (`node build.mjs v2 v3`; `v1` works too) |
 
 ## Conventions
 

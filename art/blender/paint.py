@@ -12,16 +12,21 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.kdtree import KDTree
+
+from kit import SPILL, SPILL_REACH
 
 # colour ramps from deep shadow to edge light
 RAMPS = {
     "original": {
-        "gold": ("#2A1207", "#7E4A14", "#D2952F", "#FACB62", "#FFF3C8"),
-        "gold_dark": ("#1F0F07", "#553212", "#946222", "#CB983F", "#F6D68C"),
-        "ceramic": ("#3C3A44", "#7D7A80", "#C3BDB4", "#EAE4D8", "#FFFFFF"),
-        "tech": ("#07090E", "#12161F", "#232936", "#3F4859", "#8793A8"),
+        "gold": ("#150B05", "#583614", "#AF772A", "#E8B553", "#FFF1C2"),
+        "gold_dark": ("#0E0704", "#36210D", "#734A1B", "#AD7A30", "#F0CB84"),
+        "ceramic": ("#23262F", "#5F6775", "#AAB1BA", "#E3E4E2", "#FFFFFF"),
+        "tech": ("#050609", "#0E1118", "#1E232E", "#3A4252", "#8592A8"),
         "tech_light": ("#0B0E14", "#1E242F", "#3A4353", "#5F6B7F", "#A9B6CA"),
         "energy": ("#083A9C", "#0A84E0", "#1FCBF7", "#A0F4FF", "#FFFFFF"),
+        "energy_deep": ("#04103A", "#082B84", "#0E57CC", "#2C97F0", "#9FE0FF"),
         "energy_core": ("#1C9BEF", "#62DCFF", "#B4F6FF", "#F0FFFF", "#FFFFFF"),
     },
     "crimson": {
@@ -31,6 +36,7 @@ RAMPS = {
         "tech": ("#030405", "#0A0C10", "#171B21", "#2C323B", "#69727F"),
         "tech_light": ("#050608", "#10141A", "#262C35", "#414954", "#7F8996"),
         "energy": ("#5A0010", "#C00822", "#FF2A44", "#FF8A94", "#FFF0F0"),
+        "energy_deep": ("#1E0006", "#560010", "#A00A20", "#E03044", "#FFB0B8"),
         "energy_core": ("#FF2A44", "#FF6A78", "#FFB0B8", "#FFECEC", "#FFFFFF"),
     },
 }
@@ -88,7 +94,7 @@ def surface(n, pos, kind):
         rough = n("ShaderNodeTexNoise", Vector=pos, Scale=11.0, Detail=6.0, Roughness=0.62)
         flat = n("ShaderNodeTexVoronoi", {"feature": "SMOOTH_F1"}, Vector=pos, Scale=7.0)
         h = n.math("ADD", n.math("MULTIPLY", rough, 0.55), n.math("MULTIPLY", flat, 0.3))
-        return n.math("MULTIPLY", h, n.math("ADD", n.math("MULTIPLY", crack, 0.55), 0.45))
+        return n.math("MULTIPLY", h, n.math("ADD", n.math("MULTIPLY", crack, 0.32), 0.68))
     if kind.startswith("energy") or kind in ("crystal", "obsidian"):
         warp = n("ShaderNodeTexNoise", out="Color", Vector=pos, Scale=5.0)
         p = n("ShaderNodeVectorMath", {"operation": "MULTIPLY_ADD"}, i0=warp, i1=(0.12, 0.12, 0.12), i2=pos)
@@ -143,6 +149,7 @@ def _measure(model, mats, size):
             "shade": n("ShaderNodeCombineXYZ", X=wide, Y=seam, Z=0.0),
             "normal": nrm,
             "extra": n("ShaderNodeCombineXYZ", X=blotch, Y=fine, Z=relief),
+            "position": pos,
             "id": n("ShaderNodeCombineXYZ", X=(i + 1) / 32, Y=n.math("MULTIPLY_ADD", edge, 0.5), Z=0.0),
         }
         passes["id"].node.inputs[1].links[0].from_node.inputs[2].default_value = 0.5
@@ -157,8 +164,8 @@ def _measure(model, mats, size):
     result, start = {}, time.time()
     for ob in model.meshes:
         ob.select_set(True)
-    for step, samples in (("shade", 8), ("normal", 1), ("extra", 1), ("id", 1), ("tangent", 2)):
-        px = size // 2 if step == "shade" else size  # soft anyway: half the size, more samples
+    for step, samples in (("shade", 8), ("normal", 1), ("extra", 1), ("position", 1), ("id", 1), ("tangent", 2)):
+        px = size // 2 if step in ("shade", "position") else size  # soft anyway: half the size, more samples
         image = bpy.data.images.new(step, px, px, float_buffer=True, is_data=True)
         for t, passes, em, out, lit, img in nodes.values():
             img.image = image
@@ -186,7 +193,40 @@ def _measure(model, mats, size):
         image.pixels.foreach_get(a)
         result[step] = a.reshape(px, px, 4)[..., :3]
         bpy.data.images.remove(image)
+    ids = np.rint(result["id"][::2, ::2, 0] * 32).astype(int)
+    glows = [i + 1 for i, name in enumerate(mats) if name.startswith("energy") or name in ("lava", "crystal")]
+    result["spill"] = _spill(model, result["position"], ids, glows)
     return result
+
+
+def _spill(model, pos, ids, glows):
+    """Light that glowing parts throw on their surroundings, per texel, from the baked positions."""
+    points = []
+    for tier, _, mat, verts, faces, _, _ in model.parts:
+        if mat not in SPILL:
+            continue
+        for f in faces:
+            corners = [verts[i] for i in f]
+            c = sum(corners, Vector()) / len(corners)
+            for k, p in enumerate(corners):
+                q = corners[(k + 1) % len(corners)]
+                steps = max(1, min(12, int((q - p).length / 0.05)))
+                points += [(p.lerp(q, i / steps).lerp(c, inner), SPILL[mat]) for i in range(steps) for inner in (0, 0.5)]
+    out = np.zeros((*ids.shape, 3))
+    if not points:
+        return out
+    tree = KDTree(len(points))
+    for i, (p, _) in enumerate(points):
+        tree.insert(p, i)
+    tree.balance()
+    colours = np.array([c for _, c in points])
+    ys, xs = np.nonzero((ids > 0) & ~np.isin(ids, glows))
+    find = tree.find
+    near = [find(p)[1:] for p in pos[ys, xs].tolist()]
+    index = np.array([n[0] for n in near])
+    k = np.clip(1 - np.array([n[1] for n in near]) / SPILL_REACH, 0, 1) ** 2
+    out[ys, xs] = colours[index] * k[:, None]
+    return out
 
 
 def _ramp(value, colours):
@@ -211,12 +251,17 @@ def mix(passes, mats, skin="original"):
     n = passes["normal"] * 2 - 1
     n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
     blotch, fine, relief = (passes["extra"][..., i] for i in range(3))
+    def wide_soft(a):  # half size -> full size
+        a = a.repeat(2, 0).repeat(2, 1)
+        return (a + np.roll(a, 1, 0) + np.roll(a, 1, 1) + np.roll(a, (1, 1), (0, 1))) / 4
+    spill, height = wide_soft(passes["spill"]), passes["position"][..., 2].repeat(2, 0).repeat(2, 1)
     ids = np.rint(passes["id"][..., 0] * 32).astype(int)
+    height = np.clip(height / max(np.percentile(height[ids > 0], 98), 0.1), 0, 1)
     edge = np.where(ids > 0, passes["id"][..., 1] * 2 - 1, 0)
     # painted light from the upper left front
     light = np.clip(0.5 + 0.5 * (n @ np.array([-0.28, -0.52, 0.81])), 0, 1)
     # both flanks get a fill light, or fins and shells would be dark from the side
-    light = np.maximum(light, 0.36 + 0.30 * np.abs(n[..., 0]) + 0.12 * n[..., 2])
+    light = np.maximum(light, 0.30 + 0.26 * np.abs(n[..., 0]) + 0.22 * n[..., 2])
     light = np.clip(light, 0, 1)
     cavity = np.clip(wide, 0, 1) * np.clip(seam, 0, 1) ** 0.8
     convex = np.clip(edge, 0, 1)
@@ -232,7 +277,7 @@ def mix(passes, mats, skin="original"):
         cav, con, li, rel, blo, fin, gro = cavity[m], convex[m], light[m], relief[m], blotch[m], fine[m], groove[m]
         if name.startswith("energy") or name in ("lava", "crystal"):
             vein = 1 - rel
-            v = 0.12 + 0.66 * li ** 1.7 + 0.24 * vein * (0.4 + blo) + 0.55 * con + 0.35 * (blo - 0.5)
+            v = 0.16 + 0.5 * li ** 1.7 + 0.12 * vein * (0.4 + blo) + 0.62 * con + 0.55 * (blo - 0.5)
             if name == "lava":
                 v = 0.35 + 0.45 * vein + 0.5 * (blo - 0.4)
             colour[m] = _ramp(v, ramps[name])
@@ -240,18 +285,23 @@ def mix(passes, mats, skin="original"):
             continue
         dirt = 1 - _step(cav, 0.12, 0.8)
         if name in STONE:
-            v = 0.16 + 0.42 * li ** 1.2 + 0.75 * (rel - 0.36) + 0.26 * con * (0.4 + fin) - 0.36 * dirt + 0.35 * (blo - 0.5)
+            v = 0.08 + 0.60 * li ** 1.4 + 0.62 * (rel - 0.4) + 0.34 * con * (0.4 + fin) - 0.36 * dirt + 0.35 * (blo - 0.5)
             rough[m] = 0.86 - 0.12 * con
         elif name == "cloth":
             v = 0.2 + 0.4 * li + 0.35 * (rel - 0.4) + 0.25 * con - 0.4 * dirt + 0.4 * (blo - 0.5)
             rough[m] = 0.85
         else:
             wear = con
-            v = 0.19 + 0.58 * li ** 1.4 + 0.42 * (rel - 0.66) + 0.52 * con * (0.75 + 0.5 * fin) - 0.44 * dirt - 0.18 * gro + 0.50 * (blo - 0.5) + 0.22 * (fin - 0.5)
+            # planes turned up are bright, planes turned down almost black: polished, not clay
+            v = 0.05 + 0.62 * _step(li, 0.2, 1.0) + 0.28 * (rel - 0.66) + 0.78 * con * (0.62 + 0.38 * li + 0.3 * (fin - 0.5)) - 0.46 * dirt - 0.30 * gro + 0.30 * (blo - 0.5) + 0.12 * (fin - 0.5) + 0.12 * (height[m] - 0.55)
             shiny = name in METAL
             metal[m] = (0.45 if name.startswith("gold") else 0.35) * (1 - 0.6 * dirt) if shiny else 0.05
             rough[m] = np.clip(0.43 + 0.30 * dirt - 0.16 * wear + 0.12 * (fin - 0.5) + 0.3 * (blo - 0.5), 0.2, 0.9)
-        colour[m] = _ramp(v, ramps[name])
+        c = _ramp(v, ramps[name])
+        glow = spill[m]
+        if skin == "crimson":  # there the light is red
+            glow = glow.max(-1, keepdims=True) * np.array([1.0, 0.08, 0.12])
+        colour[m] = 1 - (1 - c) * (1 - np.clip(glow, 0, 1) * 0.55 * (0.35 + 0.65 * cav)[:, None])
     return colour, rough, metal
 
 

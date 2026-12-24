@@ -11,16 +11,17 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 
 const { versions, concept, thumbs } = JSON.parse(document.getElementById("data").textContent);
 for (const v of Object.values(versions)) v.info = Object.fromEntries(v.manifest.models.map((m) => [m.name, m]));
-const info = versions.v2.info;
+const [OLD, NEW] = Object.keys(versions);
+const info = versions[NEW].info;
 const $ = (s) => document.querySelector(s);
 
 // --- texts ---
 const GROUPS = [
   ["Arena", { arena: ["Arena", "Eure Karte mit Shop, Basis und einer Verfolgungsjagd", "t_map"] }],
   ["Hunter", {
-    hunter_guardian: ["Guardian", "Konzept V1: S-Hörner, Schultersicheln und Schweif"], hunter_specter: ["Specter", "Konzept V2: schlank, Energieflossen und Keramiktuch"],
-    hunter_archon: ["Archon", "Konzept V3: schwere Schultern und schwebende Krone"], hunter_phaseblade: ["Phaseblade", "Konzept V4: große Schulterflügel und gebogene Klingen"],
-    hunter_conduit: ["Conduit", "Konzept V5: Energiering hinter dem Kopf"] }],
+    hunter_guardian: ["Guardian", "S-Hörner, Schultersicheln und Schweif"], hunter_specter: ["Specter", "Schlank, Energieflossen und Keramiktuch"],
+    hunter_archon: ["Archon", "Schwere Schultern und schwebende Krone"], hunter_phaseblade: ["Phaseblade", "Große Schulterflügel und gebogene Klingen"],
+    hunter_conduit: ["Conduit", "Energiering hinter dem Kopf"] }],
   ["Runner", {
     runner_core: ["Core", "Variante A: hohe Finne und zwei Ringmodule"], runner_arc: ["Arc", "Variante B: offene Bögen und Seitenklingen"],
     runner_shield: ["Shield", "Variante C: Schildsegmente über dem Rumpf"], runner_orbit: ["Orbit", "Variante D: kreisender Ring"], runner_spire: ["Spire", "Variante E: Mittelturm und Krallenflügel"] }],
@@ -50,7 +51,7 @@ function image(src, { colour = false, repeat = false } = {}) {
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-// v2 terrain: material name -> tileable image (kit.py, TEXTURED)
+// painted versions, terrain: material name -> tileable image (kit.py, TEXTURED)
 const TILE = { ground: "ground", slate: "slate", magma: "magma", lava: "magma", crystal: "vein", obsidian: "vein", basalt: "rock", basalt_light: "rock", basalt_dark: "rock", rim: "rock", rail: "rock", tread: "rock", heat: "rock" };
 
 class Library {
@@ -58,19 +59,23 @@ class Library {
     this.id = id;
     this.info = versions[id].info;
     this.maps = {};
+    this.images = {}; // model -> painted images
     this.cache = {};
   }
   map(key, src, options) { return this.maps[key] ??= image(src, options); }
   tile(name, colour) { const src = versions[this.id].tiles[name]; return src && this.map(name, src, { colour, repeat: true }); }
-  paintedMap(model, kind) { return this.map(model + "/" + kind, versions[this.id].painted[model][kind], { colour: kind !== "normal" && kind !== "surface" }); }
+  paintedMap(model, kind) { return this.map(model + "/" + kind, this.images[model][kind], { colour: kind !== "normal" && kind !== "surface" }); }
   load(name) {
     return this.cache[name] ??= (async () => {
-      const raw = Uint8Array.from(atob(document.getElementById(`glb-${this.id}-${name}`).textContent), (c) => c.charCodeAt(0));
+      const id = `${this.id}-${name}`, inPage = document.getElementById("pack-" + id);
+      const pack = inPage ? JSON.parse(inPage.textContent) : await fetch(`models/${id}.json`).then((r) => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)));
+      this.images[name] = pack.images;
+      const raw = Uint8Array.from(atob(pack.glb), (c) => c.charCodeAt(0));
       const bin = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
       const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bin, "");
       gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.dress(o.material, name); } });
       return gltf;
-    })();
+    })().catch((e) => { delete this.cache[name]; throw e; }); // try again on the next click
   }
   dress(m, model) {
     if (m.userData.dressed) return;
@@ -87,7 +92,7 @@ class Library {
       m.emissiveIntensity = 1.5;
       m.color.set("#000000");
     } else {
-      const t = this.id === "v2" ? TILE[m.name] : ["ground", "slate", "magma"].includes(m.name) ? m.name : null;
+      const t = this.id !== "v1" ? TILE[m.name] : ["ground", "slate", "magma"].includes(m.name) ? m.name : null;
       if (t) {
         m.map = this.tile(t, true);
         const n = this.tile(t + "_n", false);
@@ -259,11 +264,11 @@ let lead = null; // the half whose camera was moved last; the other one follows
 
 // --- page ---
 const state = { name: "", skin: "original", tier: 1, anim: "", mode: "both", spin: !matchMedia("(prefers-reduced-motion: reduce)").matches, wire: false, speed: 1 };
-const panes = { v1: new Pane("v1"), v2: new Pane("v2") };
+const panes = { [OLD]: new Pane(OLD), [NEW]: new Pane(NEW) };
 const active = () => Object.values(panes).filter((p) => p.visible);
 const loaded = () => active().filter((p) => p.shown && p.name === state.name);
 let clock = 0, last = 0, ticket = 0, once = null, hold = 0;
-lead = panes.v2;
+lead = panes[NEW];
 
 function aim(target, dist, yaw, pitch) {
   for (const { orbit, camera } of Object.values(panes)) {
@@ -276,6 +281,9 @@ const VIEWS = { Jagd: [[0, 0.5, 1.6], 25, 0.25, 0.75], Basis: [[-23.5, 1.4, -10.
 // narrow halves need more distance for the same width
 const fit = () => Math.max(1, 1 / Math.min(...active().map((p) => p.camera.aspect)));
 
+// the larger of both versions, so that the camera shows either one whole
+const size = (name) => info[name].size.map((x, i) => Math.max(x, versions[OLD].info[name]?.size[i] ?? 0));
+
 function frameModel(name) {
   const big = name === "arena";
   for (const p of Object.values(panes)) {
@@ -284,16 +292,16 @@ function frameModel(name) {
     p.orbit.minDistance = big ? 4 : 0.8;
     p.sun.shadow.normalBias = big ? 0.06 : 0.02;
     if (big) { p.lights([0, 0, 0], 44); continue; }
-    const [w, d, h] = info[name].size, r = Math.max(w * 0.62, h * 0.62, d * 0.55);
+    const [w, d, h] = size(name), r = Math.max(w * 0.62, h * 0.62, d * 0.55);
     p.floor.position.y = info[name].file.startsWith("terrain") ? -0.36 : 0;
     p.floor.scale.setScalar(Math.max(r * 3, 3));
     p.lights([0, h * 0.47, 0], r * 1.9);
   }
   if (big) { const v = VIEWS.Jagd; return aim(v[0], v[1] * fit(), v[2], v[3]); }
-  const [w, d, h] = info[name].size;
+  const [w, d, h] = size(name);
   const wide = Math.max(Math.hypot(w, d) * 0.46, 0.1), tall = h * 0.6;
   const ratio = Math.min(...active().map((p) => p.camera.aspect));
-  const y = name.startsWith("runner") ? 0.8 : h * 0.47;
+  const y = name.startsWith("runner") ? 1.05 : h * 0.47;
   aim([0, y, 0], Math.max(tall, wide / ratio) * 3.7 + d * 0.3, 0.55, h < 0.6 ? 0.7 : 0.3);
 }
 
@@ -311,7 +319,7 @@ function buttons(box, entries, active, pick) {
 }
 function panel() {
   const m = info[state.name], anims = m?.animations ?? [];
-  buttons("#compare", [["both", "Nebeneinander"], ["v1", "Nur Version 1"], ["v2", "Nur Version 2"]], (k) => k === state.mode, (k) => { state.mode = k; show(state.name, true); });
+  buttons("#compare", [["both", "Nebeneinander"], [OLD, "Nur Version " + OLD[1]], [NEW, "Nur Version " + NEW[1]]], (k) => k === state.mode, (k) => { state.mode = k; show(state.name, true); });
   buttons("#anims", anims.map((a) => [a.name, ANIM[a.name] ?? a.name]), (k) => k === state.anim, play);
   const tiers = m ? Object.keys(m.triangles) : [];
   buttons("#tiers", tiers.length > 1 ? tiers.map((t) => [+t, t]) : [], (k) => k === state.tier, (t) => { state.tier = t; for (const p of loaded()) p.shown.actors[0].tier(t); tags(); });
@@ -430,5 +438,5 @@ for (const [title, models] of GROUPS) {
   $("#list").append(h, box);
 }
 // used by thumbs.mjs and the page check
-window.board = { show, state, panel, play, names: Object.keys(TEXT), VIEWS, aim, panes };
+window.board = { NEW, show, state, panel, play, names: Object.keys(TEXT), VIEWS, aim, panes };
 show("hunter_guardian");

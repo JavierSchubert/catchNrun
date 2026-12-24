@@ -2,46 +2,51 @@
 import math
 import random
 
-from kit import (Model, box, gem, hull, join, keys, lathe, prism, pulse, ring, rock, sin, smooth, spline, sweep)
+import bpy  # first: it provides mathutils
+from mathutils import Vector
+
+from kit import (Model, box, gem, hull, join, keys, lathe, leaf, prism, pulse, ring, rock, sin, smooth, spline, sweep)
 
 
-def foundation(m, cells, h=0.3, seed=1, blocks=None):
-    """Basalt base on the footprint, blocks along the rim with glowing gaps between some of them."""
+def foundation(m, cells, h=0.34, seed=1, blocks=None):
+    """Plinth of big cut basalt stones on the footprint; lava shines through cracks in the stones."""
     rng = random.Random(seed)
-    s = cells * 0.97
-    n = blocks or cells * 2 + 1
-    m.add(box(s * 0.9, s * 0.9, h * 0.72), "basalt_dark", bevel=0)
-    m.add(box(s * 0.935, s * 0.935, h * 0.45), "lava", bevel=0)
+    s = cells * 0.98
+    n = blocks or cells * 2
+    m.add(box(s * 0.9, s * 0.9, h * 0.8), "basalt_dark", bevel=0)
     w = s / n
+    sides = []
     for side in range(4):
-        a = side * 90
-        c, sn = round(math.cos(math.radians(a))), round(math.sin(math.radians(a)))
-        for i in range(n):
+        a = math.radians(side * 90)
+        c, sn = round(math.cos(a)), round(math.sin(a))
+        spot = lambda x, y, c=c, sn=sn: (x * c - y * sn, x * sn + y * c)
+        sides.append(spot)
+        for i in range(n - 1):
             corner = i == 0
             x = -s / 2 + w * (i + 0.5)
-            y = -s / 2 + w * 0.5
-            if i == n - 1:
-                continue
-            k = 1.06 if corner else rng.uniform(0.9, 0.97)
-            hh = h * (1.12 if corner else rng.uniform(0.75, 1.0))
-            b = box(w * k, w * (1.06 if corner else rng.uniform(0.98, 1.1)), hh, top=(0.84, 0.84))
-            m.add(b, "basalt" if rng.random() < 0.7 else "basalt_light", loc=(x * c - y * sn, x * sn + y * c, 0),
-                  rot=(0, 0, a + rng.uniform(-3, 3)), bevel=0.022, jitter=0.045, seed=side * 9 + i + seed)
-            if not corner and rng.random() < 0.4:
-                # branching lava crack over the top and down the front of a block
-                def crack(path, wide):
-                    p = [(x + w * dx, y + w * dy, hh * dz + 0.004) for dx, dy, dz in path]
-                    p = [(px * c - py * sn, px * sn + py * c, pz) for px, py, pz in p]
-                    for u, v in zip(p, p[1:]):
-                        m.add(sweep([(*u, wide, 0.02), (*v, wide * 0.7, 0.02)], 2), "lava")
-                crack(((0.24, 0.42, 1), (0.02, 0.2, 1), (0.12, -0.05, 1), (-0.08, -0.3, 1), (-0.02, -0.47, 1), (0.08, -0.555, 0.55), (-0.02, -0.62, 0.1)), 0.05)
-                crack(((0.12, -0.05, 1), (0.3, -0.16, 1), (0.42, -0.12, 1)), 0.03)
-                crack(((0.02, 0.2, 1), (-0.2, 0.12, 1), (-0.36, 0.2, 1)), 0.03)
-        # rubble at the foot of the machine
+            wide = w * (1.0 if corner else rng.uniform(0.9, 0.98))
+            deep = w * (1.0 if corner else rng.uniform(0.86, 1.02))
+            hh = h * (1.14 if corner else rng.uniform(0.78, 1.0))
+            stone = box(wide, deep, hh, top=(0.86, 0.86))
+            m.add(stone, "basalt" if rng.random() < 0.75 else "basalt_light", loc=(*spot(x, -s / 2 + deep * 0.5), 0), rot=(0, 0, side * 90 + rng.uniform(-2, 2)), bevel=0.032, jitter=0.03, seed=side * 9 + i + seed)
+            if rng.random() < 0.6:  # low step in front of the gap to the next stone
+                q = rng.uniform(0.1, 0.16)
+                m.add(rock(rng, q, q * 0.8, q * 0.9, 9), "basalt_light", loc=(*spot(x + w / 2, -s / 2 + w * 0.12), 0), bevel=0.012)
         for i in range(n):
-            q = rng.uniform(0.09, 0.17)
-            x, y = rng.uniform(-s * 0.36, s * 0.36), -s * 0.5 + w * 1.12
-            m.add(rock(rng, q, q, q * 0.8, 10), "basalt", loc=(x * c - y * sn, x * sn + y * c, h * 0.68), bevel=0.01)
+            q = rng.uniform(0.1, 0.18)
+            m.add(rock(rng, q, q, q * 0.8, 10), "basalt", loc=(*spot(rng.uniform(-s * 0.36, s * 0.36), -s * 0.5 + w * 1.05), h * 0.7), bevel=0.012)
+    for side, spot in enumerate(sides):
+        out = (*spot(0, -0.62), 0.78)
+        for k in range(max(1, cells - 1)):
+            x = -s / 2 + s * (k + rng.uniform(0.25, 0.75)) / max(1, cells - 1)
+            x = max(-s * 0.36, min(s * 0.36, x))
+            d = rng.choice((-1, 1)) * min(w, 0.4)
+            top = [(x + d * 0.75, -s / 2 + w * 0.92, h), (x + d * 0.3, -s / 2 + w * 0.62, h), (x + d * 0.42, -s / 2 + w * 0.38, h), (x, -s / 2 + w * 0.14, h), (x + d * 0.1, -s / 2, h * 0.7), (x - d * 0.18, -s / 2, h * 0.36), (x - d * 0.08, -s / 2, 0.03)]
+            twig = [top[2], (x + d * 0.85, -s / 2 + w * 0.26, h), (x + d * 1.05, -s / 2 + w * 0.05, h), (x + d * 1.15, -s / 2, h * 0.62)]
+            twig2 = [top[3], (x - d * 0.35, -s / 2 + w * 0.3, h), (x - d * 0.6, -s / 2 + w * 0.24, h)]
+            for path, width in ((top, 0.036), (twig, 0.024), (twig2, 0.018)):
+                m.crack([(*spot(px, py), pz) for px, py, pz in path], out, width, seed=seed + side * 7 + k)
+
 
 def claw(h, d, t=0.16):
     """Peaked corner guard with a front ridge: base at the origin, leans inwards (+y)."""
@@ -52,11 +57,21 @@ def claw(h, d, t=0.16):
     return hull(p)
 
 
+def rib(m, a, line, width, mat="gold", bone="root", tier=1, thick=0.07):
+    """Hard-edged golden band that follows `line` ((radius, z) from below) in direction a."""
+    ar = math.radians(a)
+    o, t = Vector((math.sin(ar), -math.cos(ar), 0)), Vector((math.cos(ar), math.sin(ar), 0))
+    row = lambda side, lift: [tuple(o * (q + lift) + t * side * width * k + Vector((0, 0, z + lift * 0.5))) for (q, z, *_), k in zip(line, [p[2] if len(p) > 2 else 1 for p in line])]
+    m.add(leaf(row(-0.5, 0), row(0, width * 0.22), row(0.5, 0), cut=True, thick=thick, rim=0.16, sunk=0.14, out=o + Vector((0, 0, 0.5))), mat, bone, tier=tier)
+
+
 def corner(m, a, r, z, h, d, t, glow="energy"):
     """Guard, side windows and a collar on one corner of a base; a: direction in degrees."""
     ar = math.radians(a)
     at = dict(loc=(math.sin(ar) * r, -math.cos(ar) * r, z), rot=(0, 0, a))
-    m.add(claw(h, d, t), "gold", bevel=0.022, **at)
+    m.add(claw(h, d, t), "gold_dark", bevel=0.03, **at)
+    w = t * 0.36  # raised, peaked front plate
+    m.add(leaf([(-w, -0.012, 0.02), (-w * 1.25, 0.005, h * 0.48), (0, d * 0.38, h * 1.02)], [(0, -0.1, 0), (0, -0.085, h * 0.5), (0, d * 0.38, h * 1.02)], [(w, -0.012, 0.02), (w * 1.25, 0.005, h * 0.48), (0, d * 0.38, h * 1.02)], cut=True, thick=0.05, rim=0.12, sunk=0.1, out=(0, -1, 0.4)), "gold", **at)
     m.add(join(*[([(x + s * t * 0.5, y, q) for x, y, q in box(0.07, d * 0.7, h * 0.5, top=(0.6, 0.8))[0]], box(1, 1, 1)[1]) for s in (-1, 1)]), "tech",
           loc=(math.sin(ar) * (r - d * 0.62), -math.cos(ar) * (r - d * 0.62), z), rot=(0, 0, a), bevel=0.014)
     for s in (-1, 1):
@@ -116,9 +131,13 @@ def wall():
     m.add(box(0.34, 0.4, 0.26, top=(0.75, 0.8)), "tech", loc=(0, 0, 0.18))
     m.add(gem(0.12, 0.16, 0.12, sides=6, waist=0.5), "energy", "crystal", loc=(0, 0, 0.46))
     # gold armour: shoulder plates, tall blades beside the crystal, front bracket
-    plate = prism([(0.12, 0.3), (0.42, 0.3), (0.46, 0.62), (0.38, 0.76), (0.2, 0.76), (0.12, 0.62)], 0.5)
-    m.add(plate, "gold", mir=True, bevel=0.03)
-    blade = prism([(0.14, 0.6), (0.3, 0.6), (0.31, 0.95), (0.22, 1.2), (0.13, 1.06), (0.17, 0.9)], 0.26)
+    m.add(prism([(0.13, 0.24), (0.43, 0.24), (0.45, 0.66), (0.13, 0.66)], 0.6), "basalt", mir=True, bevel=0.04)
+    m.add(prism([(0.12, 0.58), (0.46, 0.58), (0.5, 0.68), (0.41, 0.84), (0.2, 0.84), (0.12, 0.76)], 0.52), "gold", mir=True, bevel=0.035)
+    m.add(prism([(0.3, 0.3), (0.42, 0.3), (0.49, 0.6), (0.36, 0.6)], 0.24), "gold_dark", mir=True, bevel=0.025)
+    for y in (-0.31, 0.31):
+        m.add(prism([(0.2, 0.36), (0.36, 0.36), (0.38, 0.52), (0.18, 0.52)], 0.05), "tech", loc=(0, y, 0), mir=True, bevel=0.012)
+        m.add(box(0.1, 0.03, 0.04), "energy", loc=(0.28, y * 1.09, 0.42), mir=True)
+    blade = prism([(0.14, 0.6), (0.3, 0.6), (0.31, 0.95), (0.22, 1.2), (0.13, 1.06), (0.17, 0.9)], 0.2)
     m.add(blade, "gold", mir=True, bevel=0.025)
     m.add(box(0.07, 0.3, 0.42), "tech", loc=(0.15, 0, 0.56), mir=True, bevel=0.01)
     m.add(prism([(-0.17, 0.05), (0.17, 0.05), (0.15, 0.36), (0.09, 0.46), (-0.09, 0.46), (-0.15, 0.36)], 0.14), "gold", loc=(0, -0.38, 0), rot=(-12, 0, 0))
@@ -165,10 +184,9 @@ def tower():
     for i in range(4):
         a = 45 + i * 90
         ar = math.radians(a)
-        corner(m, a, 1.06, 0.22, 0.62, 0.46, 0.4)
+        corner(m, a, 1.12, 0.24, 0.62, 0.54, 0.46)
         # ribs up the column
-        m.add(prism([(-0.13, 0.52), (0.13, 0.52), (0.08, 0.8), (0.15, 1.12), (-0.15, 1.12), (-0.08, 0.8)], 0.09), "gold",
-              loc=(math.sin(ar) * 0.44, -math.cos(ar) * 0.44, 0), rot=(6, 0, a))
+        rib(m, a, [(0.74, 0.44, 1.1), (0.56, 0.66, 0.8), (0.44, 0.9, 0.7), (0.5, 1.16, 1.2)], 0.24)
         b = math.radians(i * 90)
         m.add(box(0.09, 0.04, 0.34), "energy", loc=(math.sin(b) * 0.41, -math.cos(b) * 0.41, 0.7), rot=(8, 0, i * 90))
         cable(m, [(math.sin(b) * 0.62, -math.cos(b) * 0.62, 0.5), (math.sin(b + 0.3) * 0.56, -math.cos(b + 0.3) * 0.56, 0.72), (math.sin(b + 0.36) * 0.42, -math.cos(b + 0.36) * 0.42, 0.95), (math.sin(b + 0.3) * 0.4, -math.cos(b + 0.3) * 0.4, 1.12)], 0.055)
@@ -189,6 +207,8 @@ def tower():
     bolts(m, T, (0.36, 0.12, 1.56), 0.3, 10, 0.145, rot=(0, 90, 0), mir=True, mat="gold_dark")
     for q in range(3):
         m.add(lathe([(0.27, 0.0), (0.37, 0.03), (0.37, 0.12), (0.285, 0.19), (0.27, 0.0)], 8, q * 120 + 40, q * 120 + 130), "gold", T, loc=(0.36, 0.12, 1.56), rot=(0, 90, 0), mir=True, bevel=0.01)
+    m.add(prism([(-0.1, 1.8), (0.1, 1.8), (0.07, 1.92), (-0.07, 1.92)], 0.05), "energy", T, loc=(0, -0.44, -0.06), rot=(-32, 0, 0), pivot=True)
+    m.add(box(0.12, 0.34, 0.03), "tech_light", T, loc=(0, -0.1, 1.93), rot=(18, 0, 0), bevel=0.01)
     # cooling fins, hoses and lights at the back and on the roof
     for i in range(5):
         m.add(box(0.5, 0.03, 0.3, top=(0.8, 1)), "tech_light", T, loc=(0, 0.44 + 0.05 * i, 1.42 + 0.02 * i), bevel=0.008)
@@ -198,19 +218,19 @@ def tower():
     # twin barrels, pointing to -Y
     B = "barrel_l"
     at = dict(loc=(0.27, -0.3, 1.52), rot=(90, 0, 0), mir=True)
-    m.add(lathe([(0, 0), (0.15, 0), (0.15, 0.42), (0.12, 0.5), (0, 0.5)], 12), "tech", B, bevel=0.012, **at)
+    m.add(lathe([(0, 0), (0.15, 0), (0.15, 0.42), (0.12, 0.62), (0, 0.62)], 12), "tech", B, bevel=0.012, **at)
     m.add(lathe([(0.15, 0.02), (0.2, 0.02), (0.2, 0.14), (0.15, 0.16)], 12), "gold", B, bevel=0.012, **at)
-    m.add(lathe([(0.12, 0.38), (0.19, 0.38), (0.2, 0.5), (0.14, 0.54), (0.12, 0.38)], 12), "gold", B, bevel=0.012, **at)
-    m.add(lathe([(0, 0.5), (0.11, 0.5), (0.11, 0.62), (0.08, 0.66), (0, 0.66)], 12), "tech_light", B, bevel=0.01, **at)
-    m.add(lathe([(0, 0.655), (0.075, 0.655), (0.05, 0.69), (0, 0.7)], 12), "energy_core", B, **at)
+    m.add(lathe([(0.12, 0.42), (0.19, 0.42), (0.205, 0.58), (0.14, 0.64), (0.12, 0.42)], 12), "gold", B, bevel=0.012, **at)
+    m.add(lathe([(0, 0.6), (0.12, 0.6), (0.12, 0.8), (0.095, 0.83), (0, 0.83)], 12), "tech_light", B, bevel=0.01, **at)
+    m.add(lathe([(0, 0.825), (0.08, 0.825), (0.05, 0.86), (0, 0.87)], 12), "energy_core", B, **at)
     for a in (0, 120, 240):
         ar = math.radians(a)
         m.add(box(0.032, 0.2, 0.03), "energy", B, loc=(0.27 + math.sin(ar) * 0.135, -0.56, 1.52 + math.cos(ar) * 0.135 - 0.01), mir=True)
     for i in range(4):
         m.add(ring(0.152, 0.02, 0.016, 20, z=0.19 + 0.042 * i), "tech_light", B, bevel=0, **at)
-    m.add(ring(0.095, 0.03, 0.025, 20, z=0.66), "gold", B, bevel=0, **at)
+    m.add(ring(0.1, 0.03, 0.03, 20, z=0.83), "gold", B, bevel=0, **at)
     # horns and core crystal
-    m.add(sweep([(0.3, 0.1, 1.72, 0.2, 0.26), (0.46, 0.14, 1.98, 0.17, 0.2), (0.42, 0.06, 2.24, 0.12, 0.13), (0.26, -0.06, 2.46, 0.012, 0.012)], 9, up=(0, 1, 0)), "gold", T, mir=True, bevel=0.02)
+    m.crescent(T, (0.3, 0.12, 1.62), (0.66, 0.12, 2.08), (0.3, -0.04, 2.66), 0.27, thick=0.1, inner=0.7)
     m.add(gem(0.12, 0.22, 0.16, 6, waist=0.12), "energy", "core", loc=(0, 0.05, 1.98))
     # tiers
     m.add(sweep([(0.5, 0.3, 1.46, 0.16, 0.2), (0.7, 0.46, 1.62, 0.12, 0.14), (0.74, 0.5, 1.94, 0.012, 0.012)], 7), "gold", T, mir=True, tier=2)
@@ -239,6 +259,23 @@ def tower():
                 "core": {"scale": 1 + 0.5 * pulse(0, 0.4, 0.5, 1, t)}}
     common_anims(m, 2.7, ("turret", "core"))
     return m
+
+
+def limb(m, points, width, depth, bone="root", mir=False, gap=0.05, taper=0.86, tier=1):
+    """Jointed arm: a golden, chamfered shell per section on a dark, ribbed core. points: (x, y, z)."""
+    pts = [Vector(p) for p in points]
+    m.add(sweep([(*p, width * 0.62, depth * 0.62) for p in pts], len(pts) * 3, sides=8), "tech", bone, mir=mir, bevel=0, tier=tier)
+    for i, (p, q) in enumerate(zip(pts, pts[1:])):
+        d = q - p
+        long = d.length - gap
+        k = taper ** i
+        rot = Vector((0, 0, 1)).rotation_difference(d).to_euler("XYZ")
+        v, f = box(width * k, depth * k, long, top=(taper, taper))
+        turn = rot.to_matrix()
+        out = turn @ Vector((width * 0.12, 0, 0))
+        m.add(([tuple(turn @ Vector(c) + p + d.normalized() * gap / 2) for c in v], f), "gold", bone, mir=mir, bevel=0.035, tier=tier)
+        v, f = box(width * k * 0.55, depth * k * 1.06, long * 0.5, top=(taper, 1))
+        m.add(([tuple(turn @ (Vector(c) + Vector((0, 0, long * 0.25))) + p + d.normalized() * gap / 2) for c in v], f), "tech_light", bone, mir=mir, bevel=0.015, tier=tier)
 
 
 def side_disc(m, bone, loc, glow="energy", r=0.3, rot=90):
@@ -275,22 +312,23 @@ def crystal_mine():
         ar = math.radians(a)
         m.add(box(0.07, 0.12, 0.2, top=(0.7, 0.7)), "tech_light", loc=(math.sin(ar) * 0.55, -math.cos(ar) * 0.55, 0.5), rot=(0, 0, a), bevel=0.01)
     # crystals in the bowl
-    for x, y, r, h, lx, ly, t in ((0, 0.02, 0.15, 0.46, 0, 0, 1), (-0.26, -0.12, 0.1, 0.24, -14, 8, 1), (0.27, -0.08, 0.1, 0.26, 14, 8, 1),
+    for x, y, r, h, lx, ly, t in ((0, 0.02, 0.17, 0.42, 0, 0, 1), (-0.25, -0.12, 0.13, 0.24, -16, 9, 1), (0.27, -0.08, 0.13, 0.27, 16, 8, 1), (0.02, -0.3, 0.09, 0.1, 2, 20, 1), (-0.1, 0.27, 0.12, 0.2, -6, -16, 1),
                                   (0.06, 0.3, 0.1, 0.3, 4, -12, 2), (-0.24, 0.2, 0.08, 0.22, -14, -10, 2),
                                   (-0.02, -0.33, 0.09, 0.2, 0, 16, 3), (0.28, 0.2, 0.09, 0.3, 14, -8, 3)):
         m.add(gem(r, r * 1.5, 0.1, 6, waist=h), "energy", "crystals", loc=(x, y, 0.42), rot=(ly, lx, 20 * t), tier=t)
     # gantry: two jointed arms from side pods to the drill head
     side_disc(m, "root", (0.86, 0, 0.62), r=0.27)
     m.add(box(0.3, 0.42, 0.5, top=(0.8, 0.8)), "tech", loc=(0.8, 0, 0.24), mir=True, bevel=0.03)
-    arm = [(0.86, 0, 0.72, 0.24, 0.3), (0.93, 0, 1.1, 0.22, 0.28), (0.74, 0, 1.46, 0.2, 0.26), (0.36, 0, 1.68, 0.18, 0.24)]
-    m.add(sweep(arm, 8, sides=6, phase=0.5), "gold", mir=True, bevel=0.022)
-    m.add(sweep([(x * 1.055, y, z * 1.035 + 0.01, w * 0.5, 0.18) for x, y, z, w, _ in arm[1:3]], 4, sides=4, phase=0.5), "tech", mir=True, bevel=0.015)
-    m.add(sweep([(0.86, -0.13, 0.95, 0.05, 0.05), (0.84, -0.135, 1.14, 0.05, 0.05), (0.72, -0.13, 1.34, 0.05, 0.05)], 6), "energy", mir=True)
+    limb(m, [(0.86, 0, 0.66), (0.98, 0, 1.06), (0.78, 0, 1.46), (0.34, 0, 1.72)], 0.34, 0.4, mir=True, gap=0.03, taper=0.9)
+    m.add(sweep([(0.93, -0.18, 0.8, 0.04, 0.04), (0.97, -0.175, 0.98, 0.04, 0.04)], 3), "energy", mir=True)
     m.add(sweep([(0.6, 0.56, 0.3, 0.07, 0.07), (0.78, 0.3, 0.86, 0.07, 0.07), (0.84, 0.14, 1.1, 0.07, 0.07)], 8, sides=6), "tech_light", mir=True, bevel=0)
     H = "head"
-    m.add(lathe([(0, 1.72), (0.3, 1.72), (0.4, 1.8), (0.38, 1.94), (0.2, 2.04), (0, 2.04)], 6, phase=30), "gold", H, bevel=0.03)
-    m.add(prism([(-0.16, 1.98), (0.16, 1.98), (0.2, 1.72), (0.1, 1.54), (-0.1, 1.54), (-0.2, 1.72)], 0.14), "gold", H, loc=(0, -0.3, 0), rot=(-12, 0, 0), bevel=0.025, pivot=True)
+    m.add(lathe([(0, 1.7), (0.26, 1.7), (0.33, 1.8), (0.31, 1.94), (0.18, 2.06), (0, 2.06)], 6, phase=30), "gold", H, bevel=0.03)
+    m.add(prism([(-0.13, 1.96), (0.13, 1.96), (0.15, 1.74), (0.08, 1.56), (-0.08, 1.56), (-0.15, 1.74)], 0.12), "gold", H, loc=(0, -0.27, 0), rot=(-12, 0, 0), bevel=0.025, pivot=True)
     m.add(box(0.34, 0.5, 0.2), "tech", H, loc=(0, 0, 1.54), bevel=0.02)
+    m.add(box(0.1, 0.05, 0.12), "tech", H, loc=(0, -0.33, 1.78), rot=(-12, 0, 0), bevel=0.01)
+    m.add(box(0.06, 0.03, 0.08), "energy", H, loc=(0, -0.352, 1.8), rot=(-12, 0, 0))
+    m.add(lathe([(0.3, 1.72), (0.345, 1.76), (0.345, 1.82), (0.3, 1.84), (0.3, 1.72)], 6, phase=30), "tech_light", H, bevel=0.01)
     m.add(ring(0.1, 0.05, 0.03, 8, z=2.05), "energy", H)
     m.add(lathe([(0, 1.3), (0.15, 1.3), (0.21, 1.38), (0.21, 1.5), (0.17, 1.58), (0, 1.58)], 12), "tech", H, bevel=0.012)
     m.add(ring(0.2, 0.06, 0.05, 12, z=1.44), "gold", H, bevel=0.01)
@@ -337,12 +375,12 @@ def heal_tower():
         m.add(leg, "tech", loc=(math.sin(ar) * 0.0, 0, 0), rot=(0, 0, a + 180), bevel=0.03)
         def rib(pts):
             return [(-math.sin(ar) * -q, math.cos(ar) * -q, zz, ww, tt) for q, zz, ww, tt in pts]
-        m.add(sweep(rib([(0.76, 0.24, 0.2, 0.16), (0.7, 0.55, 0.2, 0.17), (0.53, 0.88, 0.16, 0.15), (0.42, 1.2, 0.14, 0.14), (0.46, 1.5, 0.16, 0.15), (0.6, 1.78, 0.01, 0.012)]), 12, sides=6, phase=0.5, up=(math.sin(ar), -math.cos(ar), 0.2)), "gold", bevel=0)
+        m.add(sweep(rib([(0.76, 0.24, 0.2, 0.16), (0.7, 0.55, 0.2, 0.17), (0.53, 0.88, 0.16, 0.15), (0.42, 1.2, 0.14, 0.14), (0.54, 1.46, 0.24, 0.18), (0.92, 1.8, 0.01, 0.012)]), 12, sides=6, phase=0.5, up=(math.sin(ar), -math.cos(ar), 0.2)), "gold", bevel=0)
         m.add(sweep(rib([(0.86, 0.3, 0.07, 0.12), (0.8, 0.6, 0.08, 0.12), (0.68, 0.86, 0.01, 0.012)]), 8, up=(math.sin(ar), -math.cos(ar), 0.2)), "gold", bevel=0)
         for s in (-1, 1):
             sx, sy = math.cos(ar) * 0.12 * s, math.sin(ar) * 0.12 * s
             m.add(sweep([(math.sin(ar) * q + sx, -math.cos(ar) * q + sy, zz, ww, 0.03) for q, zz, ww in ((0.6, 0.5, 0.03), (0.46, 0.86, 0.035), (0.37, 1.2, 0.035), (0.4, 1.46, 0.02))], 8, up=(math.sin(ar), -math.cos(ar), 0.2)), G)
-        corner(m, a, 1.12, 0.22, 0.5, 0.4, 0.32)
+        corner(m, a, 1.16, 0.24, 0.6, 0.5, 0.4)
         b = math.radians(i * 90)
         # front shield between the legs
         at = dict(loc=(math.sin(b) * 0.76, -math.cos(b) * 0.76, 0), rot=(-16, 0, i * 90), pivot=True)
@@ -358,10 +396,10 @@ def heal_tower():
     # head
     m.add(lathe([(0, 1.8), (0.1, 1.72), (0.26, 1.92), (0.22, 2.04), (0.1, 2.06), (0, 2.06)], 6), "gold", bevel=0.02)
     m.add(lathe([(0, 2.05), (0.12, 2.05), (0.1, 2.1), (0, 2.1)], 6), G)
-    m.add(sweep([(0.2, 0, 1.96, 0.1, 0.14), (0.34, 0, 2.2, 0.14, 0.13), (0.22, 0, 2.52, 0.012, 0.012)], 7), "gold", mir=True)
+    m.crescent("root", (0.16, 0, 1.92), (0.44, 0, 2.2), (0.2, 0, 2.72), 0.2, thick=0.07, inlay=G, inner=0.7)
     m.add(gem(0.12, 0.26, 0.2, 6, squash=0.9), G, "crystal", loc=(0, 0, 2.36))
     for a in range(0, 360, 60):
-        m.add(ring(0.86, 0.1, 0.035, 6, a, a + (44 if a % 120 else 30)), G, "ring", loc=(0, 0, 1.72))
+        m.add(ring(0.92, 0.1, 0.03, 8, a, a + (48 if a % 120 else 36)), G, "ring", loc=(0, 0, 1.72))
     # tiers
     for i in range(4):
         ar = math.radians(45 + i * 90)
@@ -401,9 +439,14 @@ def research_center():
     m.bone("ring", (0, 0, 1.5))
     hubs = [(-32, "a"), (32, "b"), (180, "c")]
     m.add(lathe([(0, 0.2), (0.86, 0.2), (0.8, 0.7), (0.62, 0.98), (0.44, 1.06), (0.44, 1.14), (0, 1.14)], 8, phase=22.5), "tech", bevel=0.03)
-    m.add(lathe([(0.8, 0.7), (0.86, 0.74), (0.68, 1.02), (0.6, 0.98), (0.8, 0.7)], 8, phase=22.5), "gold", bevel=0.02)
+    m.add(lathe([(0.8, 0.7), (0.86, 0.74), (0.68, 1.02), (0.6, 0.98), (0.8, 0.7)], 8, phase=22.5), "tech_light", bevel=0.02)
+    for i in range(8):
+        rib(m, 22.5 + i * 45, [(1.0, 0.3, 1.15), (0.93, 0.74, 1.0), (0.7, 1.06, 0.8), (0.5, 1.16, 0.7)], 0.2)
+    m.add(ring(0.86, 0.06, 0.07, 8, z=0.76), "gold", bevel=0.012)
     m.add(ring(0.42, 0.12, 0.1, 16, z=1.14), "tech_light", bevel=0.02)
-    m.add(lathe([(0, 1.12), (0.34, 1.12), (0.34, 1.16), (0, 1.16)], 16), V)
+    m.add(lathe([(0, 1.1), (0.34, 1.1), (0.34, 1.13), (0, 1.13)], 16), "tech", bevel=0)
+    for q in (0.12, 0.2, 0.28):
+        m.add(ring(q, 0.025, 0.03, 24, z=1.135), V)
     for i in range(8):
         a = i * 45
         ar = math.radians(a)
@@ -419,9 +462,9 @@ def research_center():
         ar = math.radians(a)
         cable(m, [(math.sin(ar) * 0.98, -math.cos(ar) * 0.98, 0.3), (math.sin(ar) * 1.0, -math.cos(ar) * 1.0, 0.62), (math.sin(ar) * 0.84, -math.cos(ar) * 0.84, 0.9), (math.sin(ar) * 0.6, -math.cos(ar) * 0.6, 1.04)], 0.06)
     # horns around the prism
-    m.add(sweep([(0.5, 0.02, 0.98, 0.24, 0.3), (0.46, 0.02, 1.34, 0.18, 0.24), (0.5, 0, 1.7, 0.2, 0.22), (0.4, 0, 2.05, 0.14, 0.16), (0.12, 0, 2.42, 0.012, 0.012)], 11), "gold", mir=True, bevel=0.025)
-    m.add(sweep([(0.4, 0.02, 1.08, 0.1, 0.2), (0.37, 0.02, 1.4, 0.08, 0.16), (0.4, 0, 1.7, 0.02, 0.05)], 6), "tech", mir=True, bevel=0.01)
-    m.add(sweep([(0.1, 0.5, 0.98, 0.22, 0.2), (0.1, 0.52, 1.4, 0.18, 0.16), (0.08, 0.36, 1.84, 0.012, 0.012)], 7, up=(1, 0, 0)), "gold", mir=True, bevel=0.02)
+    m.crescent("root", (0.42, 0, 0.98), (0.8, 0, 1.7), (0.1, 0, 2.56), 0.34, thick=0.13, inlay=None)
+    m.add(prism([(0.4, 1.0), (0.62, 1.0), (0.74, 1.34), (0.6, 1.5), (0.5, 1.36)], 0.36), "gold", mir=True, bevel=0.035)
+    m.plate([(0.02, 0.52, 1.0), (0.02, 0.62, 1.4), (0.06, 0.34, 2.0)], [(0.12, 0.6, 1.0), (0.13, 0.7, 1.42), (0.06, 0.34, 2.0)], [(0.24, 0.48, 1.0), (0.22, 0.56, 1.4), (0.06, 0.34, 2.0)], "gold", mir=True, thick=0.06)
     m.add(gem(0.2, 0.34, 0.5, 6), V, "prism", loc=(0, 0, 1.78))
     m.add(ring(0.33, 0.035, 0.03, 20, 20, 320), V, "ring", loc=(0, 0, 1.6))
     for a, k in hubs:
@@ -483,29 +526,32 @@ def item_shop():
         b = i * 45
         br = math.radians(b)
         if i:
-            m.add(box(0.36, 0.04, 0.5), A if i % 2 else "energy", loc=(math.sin(br) * 0.565, -math.cos(br) * 0.565, 0.78), rot=(0, 0, b))
+            m.add(box(0.36, 0.04, 0.5), A, loc=(math.sin(br) * 0.565, -math.cos(br) * 0.565, 0.78), rot=(0, 0, b))
     # curved octagonal canopy: cloth panels between gold ridges
     prof = [(1.42, 1.5), (1.2, 1.56), (0.96, 1.72), (0.72, 1.98), (0.5, 2.12)]
     m.add(lathe(prof + [(0.5, 2.04), (0.72, 1.9), (0.96, 1.64), (1.2, 1.48), (1.42, 1.42), (1.42, 1.5)], 8, phase=22.5), "cloth", bevel=0.012)
+    m.add(lathe([(0.98, 1.68), (0.98, 1.76), (0.74, 2.02), (0.5, 2.17), (0.5, 2.05), (0.72, 1.9), (0.98, 1.68)], 8, phase=22.5), "tech_light", bevel=0.02)
+    m.add(lathe([(0.95, 1.7), (1.02, 1.68), (1.02, 1.76), (0.95, 1.8), (0.95, 1.7)], 8, phase=22.5), "gold", bevel=0.012)
     m.add(lathe([(1.4, 1.4), (1.47, 1.4), (1.47, 1.52), (1.4, 1.53), (1.4, 1.4)], 8, phase=22.5), "gold", bevel=0.015)
     for i in range(8):
         a = math.radians(22.5 + i * 45)
-        r = [(math.sin(a) * q * 1.01, -math.cos(a) * q * 1.01, z + 0.03, 0.1, 0.08) for q, z in prof]
+        r = [(math.sin(a) * q * 1.01, -math.cos(a) * q * 1.01, z + 0.05, 0.12, 0.11) for q, z in prof]
         tip = (math.sin(a) * 1.62, -math.cos(a) * 1.62, 1.62, 0.02, 0.02)
         m.add(sweep([tip] + r, 9, up=(0, 0, 1)), "gold", bevel=0.012)
         if i % 2 == 0:
             x, y = math.sin(a) * 1.44, -math.cos(a) * 1.44
             m.add(box(0.02, 0.02, 0.14), "gold_dark", "lamps", loc=(x, y, 1.28), bevel=0)
-            m.add(gem(0.06, 0.09, 0.12, 6, waist=0.1), A, "lamps", loc=(x, y, 1.12))
+            m.add(gem(0.085, 0.07, 0.12, 6, waist=0.14), A, "lamps", loc=(x, y, 1.08))
+            m.add(lathe([(0, 0), (0.11, 0), (0.06, 0.06), (0, 0.07)], 6), "gold", "lamps", loc=(x, y, 1.26), bevel=0.006)
     # roof crown
     m.add(lathe([(0, 2.04), (0.52, 2.04), (0.44, 2.24), (0.3, 2.3), (0, 2.3)], 8, phase=22.5), "tech_light", bevel=0.03)
     m.add(ring(0.3, 0.1, 0.07, 16, z=2.31), "gold", bevel=0.015)
-    m.add(sweep([(0.36, 0, 2.14, 0.2, 0.24), (0.52, 0, 2.46, 0.18, 0.2), (0.42, 0, 2.8, 0.12, 0.13), (0.2, 0, 3.02, 0.012, 0.012)], 9), "gold", mir=True, bevel=0.022)
+    m.crescent("root", (0.3, 0, 2.16), (0.66, 0, 2.52), (0.16, 0, 3.1), 0.28, thick=0.1, inlay=None)
     m.add(prism([(-0.13, 3.02), (0, 3.12), (0.13, 3.02), (0.08, 3.18), (0, 3.28), (-0.08, 3.18)], 0.08), "gold", loc=(0, 0, 0), bevel=0.015)
     for a in (55, 125, 235, 305):
         ar = math.radians(a)
         d = (math.sin(ar), -math.cos(ar))
-        m.add(sweep([(d[0] * 0.8, d[1] * 0.8, 1.94, 0.2, 0.22), (d[0] * 1.02, d[1] * 1.02, 2.2, 0.17, 0.18), (d[0] * 0.9, d[1] * 0.9, 2.56, 0.012, 0.012)], 7, up=(-d[1], d[0], 0)), "gold", bevel=0.02)
+        m.crescent("root", (d[0] * 0.78, d[1] * 0.78, 1.86), (d[0] * 1.16, d[1] * 1.16, 2.2), (d[0] * 0.84, d[1] * 0.84, 2.66), 0.24, thick=0.09, inlay=None, mir=False, face=(-d[1], d[0], 0))
     m.add(gem(0.15, 0.3, 0.26, 6), A, "crystal", loc=(0, 0, 2.62))
     for a in range(0, 360, 45):
         m.add(ring(0.98, 0.13, 0.12, 1, a + 25, a + 65), A, "halo", loc=(0, 0, 3.25))
@@ -524,7 +570,7 @@ def item_shop():
         for i in range(6):
             u, w = rng.uniform(-0.2, 0.2), rng.uniform(-0.1, 0.1)
             c, q = math.cos(math.radians(s * 45)), math.sin(math.radians(s * 45))
-            m.add(gem(0.07, 0.13, 0.05, 6, waist=rng.uniform(0.1, 0.24)), "energy", "goods", loc=(x + u * c - w * q, y + u * q + w * c, 0.6), rot=(-w * 120, u * 90, 0))
+            m.add(gem(0.09, 0.15, 0.05, 6, waist=rng.uniform(0.12, 0.3)), "energy", "goods", loc=(x + u * c - w * q, y + u * q + w * c, 0.6), rot=(-w * 120, u * 90, 0))
 
     @m.anim("idle", 6.0)
     def idle(t):

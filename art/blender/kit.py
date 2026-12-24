@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 FPS = 30
-TEXTURE_DIR = Path(__file__).parent / "textures"
+TEXTURE_DIR = Path(__file__).parent / "textures_v3"
 TAU = math.tau
 
 # name: (base colour sRGB, metallic, roughness, emission colour, emission strength)
@@ -29,7 +29,8 @@ MATERIALS = {
     "basalt_light": ("#6A6368", 0.0, 0.85, None, 0),
     "basalt_dark": ("#2A272C", 0.0, 0.9, None, 0),
     "rim": ("#7A5F56", 0.0, 0.75, None, 0),
-    "rail": ("#B27C4E", 0.15, 0.6, None, 0),
+    "rail": ("#8A6654", 0.0, 0.7, None, 0),
+    "ember": ("#8E5236", 0.0, 0.6, "#C84A14", 0.12),  # hot edge of the plateau and ramp stones
     "tread": ("#5C5452", 0.0, 0.8, None, 0),
     "crystal": ("#2FA9C4", 0.0, 0.22, "#0A7F9C", 0.3),
     "obsidian": ("#1B171E", 0.2, 0.22, None, 0),
@@ -38,6 +39,7 @@ MATERIALS = {
     "lava": ("#2A0A02", 0.0, 0.6, "#FF6A0C", 0.95),
     "energy": ("#1FC4F0", 0.0, 0.25, "#0A8FE0", 0.42),
     "energy_core": ("#C8F6FF", 0.0, 0.2, "#7FE6FF", 1.3),
+    "energy_deep": ("#0B3FA8", 0.0, 0.2, "#1450C8", 0.8),
     "energy_heal": ("#35E693", 0.0, 0.25, "#0FBF66", 0.42),
     "energy_research": ("#9A6BFF", 0.0, 0.25, "#6A2CF0", 0.5),
     "energy_shop": ("#FFB637", 0.0, 0.25, "#F08A08", 0.42),
@@ -52,6 +54,7 @@ SKINS = {
         "tech_light": ("#262C35", 0.45, 0.45, None, 0),
         "energy": ("#FF3D50", 0.0, 0.25, "#E00820", 0.5),
         "energy_core": ("#FF9BAB", 0.0, 0.2, "#FF4A60", 1.3),
+        "energy_deep": ("#7A0010", 0.0, 0.2, "#A00018", 0.8),
     },
 }
 # Materials with a tileable image (made by textures.py): name -> (file stem, metres per tile)
@@ -63,7 +66,10 @@ MATERIALS.update({
     "magma": ("#FFFFFF", 0.0, 0.6, "#FFFFFF", 0.7),
 })
 # Materials whose large faces are cut into framed panels: name -> width of the frame
-PANELS = {"gold": 0.024, "gold_dark": 0.02, "ceramic": 0.022, "tech": 0.02, "tech_light": 0.016}
+PANELS = {"tech": 0.02, "tech_light": 0.016}  # gold and ceramic stay plain: broad chamfers with a bright edge
+# Light that glowing parts throw on their surroundings (r, g, b)
+SPILL = {"energy": (0, 0.55, 1), "energy_core": (0.2, 0.75, 1), "energy_heal": (0, 1, 0.45), "energy_research": (0.55, 0.2, 1), "energy_shop": (1, 0.55, 0.05), "lava": (0.42, 0.09, 0)}
+SPILL_REACH = 0.15
 GLOW = {k for k in MATERIALS if k.startswith("energy") or k in ("lava", "magma")}
 
 
@@ -117,6 +123,7 @@ class Shape(tuple):
     """(vertices, faces) with hints: ridges get edge light, fields (groups of faces) become sunk panels."""
     ridges = ()
     fields = ()
+    weights = None  # edge light per vertex, for shapes that bring their own rims and grooves
 
 
 def prism(poly, depth, axis="y", top=1.0):
@@ -231,6 +238,51 @@ def sweep(points, n=8, sides=4, up=(0, 1, 0), phase=0.0):
     return out
 
 
+def leaf(a, r, b, n=17, thick=0.04, rim=0.16, sunk=0.3, puff=0.1, out=None, lift=0.0, inner=0.0, cut=False):
+    """Curved armour plate between two edge lines (a, b) and a ridge line (r), each a list of 3D points.
+    It has a raised rim on both edges, a sunk field and a sharp ridge; it ends in a point where the lines meet.
+    inner > 0 shrinks it towards the ridge and lift raises it: that is the inlay of another plate.
+    cut: straight, hard-edged facets between the given points instead of curves (all lines need the same number)."""
+    if cut:
+        A, R, B = ([Vector(p) for p in x] for x in (a, r, b))
+        n, puff = len(R), 0.0
+    else:
+        A, R, B = (spline(x, n) for x in (a, r, b))
+    out = Vector(out).normalized() if out else None
+    v, f, w, last = [], [], [], None
+    half = ((0.0, 0.0, 1.0), (rim, 0.0, 0.55), (rim + 0.07, 1.0, -0.6), (0.62, 1.0, 0.0), (0.93, 0.25, 0.1))
+    for i in range(n):
+        pa, pr, pb = A[i], R[i], B[i]
+        away = pr - (pa + pb) / 2
+        t = R[min(i + 1, n - 1)] - R[max(i - 1, 0)]
+        if out:
+            away = out - t * (out.dot(t) / max(t.length_squared, 1e-9))
+        if away.length < 1e-3:
+            away = last or Vector((0, -1, 0))
+        away = last = away.normalized()
+        pa, pb = pa.lerp(pr, inner), pb.lerp(pr, inner)
+        width = (pr - pa).length + (pr - pb).length
+        th = thick * min(1.0, width / (2.5 * thick))
+        up = away * lift * min(1.0, width / (2.5 * thick))
+        row = []
+        for e, side in ((pa, half), (pb, half[::-1])):
+            pts = []
+            for u, low, light in side:
+                q = e.lerp(pr, u) + away * (puff * (pr - e).length * 4 * u * (1 - u) - low * sunk * th) + up
+                pts.append((q, light))
+            row.append(pts)
+        row = row[0] + [(pr + up, 1.0)] + row[1]
+        row += [(pb.lerp(pr, 0.06) - away * th + up, 0.3), (pr - away * th + up, 0.0), (pa.lerp(pr, 0.06) - away * th + up, 0.3)]
+        v += [tuple(q) for q, _ in row]
+        w += [x for _, x in row]
+    k = len(v) // n
+    f = [[i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j] for i in range(n - 1) for j in range(k)]
+    f += [list(range(k))[::-1], [(n - 1) * k + j for j in range(k)]]
+    s = Shape((v, f))
+    s.weights = w
+    return s
+
+
 def gem(r, up, down, sides=6, waist=0.0, squash=1.0):
     """Double pyramid; waist > 0 puts a straight prism between the points."""
     v = [(0, 0, waist + up), (0, 0, -down)]
@@ -309,8 +361,8 @@ class Model:
             self.bones[name[:-2] + "_r"] = ((-head[0], head[1], head[2]), other)
 
     def add(self, shape, mat, bone="root", loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0, bevel=0.02,
-            mir=False, tier=1, shade=0.8, jitter=0.0, seed=0, pivot=False, panel=True):
-        """Places a shape. pivot: rotate around the shape's own centre instead of its origin. mir also adds it mirrored in X, on the _r bone when bone ends in _l."""
+            mir=False, tier=1, shade=0.8, jitter=0.0, seed=0, pivot=False, panel=True, edge_mat=None):
+        """Places a shape. pivot: rotate around the shape's own centre instead of its origin. edge_mat: other material for the bevels. mir also adds it mirrored in X, on the _r bone when bone ends in _l."""
         if isinstance(scale, (int, float)):
             scale = (scale,) * 3
         m = Matrix.Translation(loc)
@@ -329,20 +381,21 @@ class Model:
                 made.append(None)
         ridges = {vs[i] for i in getattr(shape, "ridges", ())}
         fields = [[made[i] for i in g if made[i]] for g in getattr(shape, "fields", ())]
+        given = dict(zip(vs, shape.weights)) if getattr(shape, "weights", None) else {}
         if jitter:
             for v in bm.verts:
                 v.co += noise.noise_vector(v.co * 3 + Vector((seed, 0, 0))) * jitter
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         lit, rims, floors = set(), set(), set()
-        if bevel and mat not in GLOW and not ridges:
+        if bevel and mat not in GLOW and not ridges and not given:
             edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.45]
             if edges:
                 r = bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=2 if self.texture else 1, affect="EDGES", clamp_overlap=True)
                 lit = set(r["faces"])
         if ridges:
             lit = set()  # swept shapes show their ridges instead of bevels
-        if panel and mat in PANELS and self.texture:
+        if panel and mat in PANELS and self.texture and not given:
             for g in fields:
                 g = [f for f in g if f.is_valid]
                 if sum(f.calc_area() for f in g) > 0.02:
@@ -370,14 +423,91 @@ class Model:
         for v in floors:
             if v.is_valid:
                 edge[v.index] = min(edge[v.index], -0.6)
+        for v, x in given.items():
+            if v.is_valid:
+                edge[v.index] = x
         verts = [v.co.copy() for v in bm.verts]
         faces = [[v.index for v in f.verts] for f in bm.faces]
         shades = [1.0 if f in lit else shade for f in bm.faces]
         bm.free()
+        if edge_mat:
+            hot = [s == 1.0 for s in shades]
+            self.parts.append((tier, bone, edge_mat, verts, [f for f, h in zip(faces, hot) if h], [1.0] * sum(hot), edge))
+            faces, shades = [f for f, h in zip(faces, hot) if not h], [shade] * hot.count(False)
         self.parts.append((tier, bone, mat, verts, faces, shades, edge))
         if mir:
             b = bone[:-2] + "_r" if bone.endswith("_l") else bone
             self.parts.append((tier, b, mat, [Vector((-v.x, v.y, v.z)) for v in verts], [f[::-1] for f in faces], shades, edge))
+
+    def plate(self, a, r, b, mat="gold", bone="root", mir=False, inlay=None, inner=0.5, span=(0.18, 0.82), tier=1, **kw):
+        """leaf() as a part; inlay: glowing (or other) field along the ridge, on the `span` of the length."""
+        self.add(leaf(a, r, b, **kw), mat, bone, mir=mir, tier=tier)
+        if inlay:
+            kw.pop("cut", None)
+            cut = [spline(x, 25)[round(span[0] * 24):round(span[1] * 24) + 1] for x in (a, r, b)]
+            mid = [[p.copy() for p in line] for line in cut]
+            for k in (0, 2):  # pointed at both ends
+                for i, p in enumerate(mid[k]):
+                    u = i / (len(mid[k]) - 1)
+                    mid[k][i] = cut[1][i].lerp(p, (1 - inner) * math.sin(math.pi * u) ** 0.7)
+            self.add(leaf(*mid, n=kw.get("n", 17), thick=0.012, rim=0.1, sunk=0.0, puff=kw.get("puff", 0.1), out=kw.get("out"), lift=0.008), inlay, bone, mir=mir, tier=tier)
+
+    def crescent(self, bone, low, mid, high, width, thick=0.06, inlay="energy", mat="gold", inner=0.55, mir=True, face=(0, 1, 0), tier=1, span=(0.2, 0.8)):
+        """Sickle blade through three points: broad in the middle, both tips sharp. face: normal of its plane."""
+        lo, mi, hi, face = Vector(low), Vector(mid), Vector(high), Vector(face).normalized()
+        c = (lo + hi) / 2
+        outward = (mi - c).normalized()
+        a, b = [], []
+        for u in (0, 0.25, 0.5, 0.75, 1):
+            arc = lo * (1 - u) * (1 - 2 * u) + mi * 4 * u * (1 - u) + hi * u * (2 * u - 1)  # parabola through the points
+            w = width * math.sin(math.pi * u) ** 0.8
+            a.append(tuple(arc + outward * w * 0.5))
+            b.append(tuple(arc - outward * w * 0.5))
+        for y in (-1, 1):
+            r = [tuple((Vector(p) + Vector(q)) / 2 + face * y * thick * math.sin(math.pi * i / 4) ** 0.7) for i, (p, q) in enumerate(zip(a, b))]
+            self.plate(a, r, b, mat, bone, mir=mir, n=21, thick=0.02, out=face * y, puff=0.03, inlay=inlay, inner=inner, span=span, tier=tier)
+
+    def crack(self, points, away, width=0.03, mat="lava", bone="root", tier=1, on=("basalt", "basalt_light", "basalt_dark"), seed=0):
+        """Jagged glowing crack that hugs the stones added so far. points: way of the crack; away: direction it is projected from."""
+        verts, polys = [], []
+        for t, _, m, v, f, _, _ in self.parts:
+            if m in on and t <= tier:
+                polys += [[i + len(verts) for i in face] for face in f]
+                verts += v
+        tree = BVHTree.FromPolygons(verts, polys)
+        away = Vector(away).normalized()
+        rng = random.Random(seed)
+        line = []
+        pts = [Vector(p) for p in points]
+        for p, q in zip(pts, pts[1:]):
+            side = (q - p).cross(away).normalized()
+            k = max(2, round((q - p).length / 0.05))
+            for i in range(k):
+                line.append(p.lerp(q, i / k) + side * rng.uniform(-0.016, 0.016))
+        line.append(pts[-1])
+        fine = []
+        for p, q in zip(line, line[1:]):
+            fine += [p.lerp(q, i / 4) for i in range(4)]
+        fine.append(line[-1])
+        rows, n = [], len(fine)
+        for i, p in enumerate(fine):
+            side = (fine[min(i + 1, n - 1)] - fine[max(i - 1, 0)]).cross(away).normalized()
+            w = width * (0.25 + 0.75 * math.sin(math.pi * min(1, (i + 0.5) / n)) ** 0.6) * rng.uniform(0.7, 1.15) / 2
+            row = []
+            for s in (-1, 1):
+                hit, normal, _, _ = tree.ray_cast(p + side * s * w + away * 2, -away)
+                row.append(hit + normal * 0.005 if hit else None)
+            rows.append(row)
+        for p, q in zip(rows, rows[1:]):
+            if None not in p + q and all((x - y).length < 0.09 for x, y in ((p[0], q[0]), (p[1], q[1]), (p[0], p[1]))):
+                self.add(Shape(([tuple(x) for x in p + q], [[0, 1, 3, 2]])), mat, bone, bevel=0, tier=tier)
+
+    def raise_by(self, dz):
+        """Moves everything added so far, bones included, up."""
+        for part in self.parts:
+            for i, v in enumerate(part[3]):
+                part[3][i] = Vector((v.x, v.y, v.z + dz))
+        self.bones = {b: ((*h[:2], h[2] + dz) if b != "root" else h, parent) for b, (h, parent) in self.bones.items()}
 
     def anim(self, name, seconds, loop=True):
         def wrap(fn):
