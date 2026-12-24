@@ -948,7 +948,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		## Safety net: the shop dock closes on every RMB in its _input (WP-40), before this
 		## runs, so the click still moves. Only a dock that stayed open (RMB on the dock) lands here.
 		return
-	var world_pos := get_global_mouse_position()
+	var world_pos := WorldView.mouse(self)
 	var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)
 	## One decision for the click and the cursor (RmbIntent, CursorManager).
 	var intent := rmb_intent_at(world_pos, chain_modifier_held)
@@ -1595,7 +1595,7 @@ func _handle_dodge_hotkey(key: InputEventKey) -> bool:
 		return false
 	if DodgeRoll.level_of(peer_id) <= 0 or not _can_issue_commands():
 		return false
-	request_dodge(get_global_mouse_position() - global_position)
+	request_dodge(WorldView.mouse(self) - global_position)
 	get_viewport().set_input_as_handled()
 	return true
 

@@ -285,6 +285,15 @@ func _draw_camera_view(minimap: MatchMinimap) -> void:
 	var viewport := get_viewport()
 	if viewport == null:
 		return
+	if WorldView.is_3d:
+		## In 3D the visible ground is wider at the top.
+		var view := viewport.get_visible_rect().size
+		var frame := PackedVector2Array()
+		for corner in [Vector2.ZERO, Vector2(view.x, 0.0), view, Vector2(0.0, view.y), Vector2.ZERO]:
+			frame.append(minimap.world_to_minimap(
+				camera.global_position + WorldView.offset(corner, view, camera.zoom.x) * VIEW_RECT_SCALE))
+		draw_polyline(frame, VIEW_RECT_COLOR, 1.0)
+		return
 	var rect := camera_view_rect(minimap, camera.global_position, viewport.get_visible_rect().size, camera.zoom)
 	if rect.size.x < 2.0 or rect.size.y < 2.0:
 		return

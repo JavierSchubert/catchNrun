@@ -67,7 +67,7 @@ func _process(_delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if _dragging:
-		_drag_box.update_corner(get_global_mouse_position())
+		_drag_box.update_corner(WorldView.mouse(self))
 		_clear_hover()
 		return
 	_update_hover()
@@ -169,7 +169,7 @@ func _handle_mouse_button(click: InputEventMouseButton) -> void:
 	## WP-43 Seek aiming: LMB casts at the cursor, RMB cancels (and still moves the unit).
 	if SeekPresentation.aiming and click.pressed:
 		if click.button_index == MOUSE_BUTTON_LEFT:
-			SeekPresentation.cast_at(get_tree(), get_global_mouse_position())
+			SeekPresentation.cast_at(get_tree(), WorldView.mouse(self))
 			get_viewport().set_input_as_handled()
 			return
 		if click.button_index == MOUSE_BUTTON_RIGHT:
@@ -192,7 +192,7 @@ func _handle_mouse_button(click: InputEventMouseButton) -> void:
 		_dragging = false
 		_pending_double_click = click.double_click
 		_press_screen = click.position
-		_press_world = get_global_mouse_position()
+		_press_world = WorldView.mouse(self)
 		get_viewport().set_input_as_handled()
 		return
 	if not _pressing:
@@ -234,7 +234,7 @@ func _can_arm_attack_move() -> bool:
 
 
 func _issue_armed_attack_move() -> void:
-	var destination := get_global_mouse_position()
+	var destination := WorldView.mouse(self)
 	var chain_modifier_held := is_chain_modifier_held()
 	if selected == null or not is_instance_valid(selected):
 		_disarm_attack_move()
@@ -299,7 +299,7 @@ func _maybe_start_drag(motion: InputEventMouseMotion) -> void:
 		return
 	_dragging = true
 	_drag_box.begin(_press_world)
-	_drag_box.update_corner(get_global_mouse_position())
+	_drag_box.update_corner(WorldView.mouse(self))
 	get_viewport().set_input_as_handled()
 
 
@@ -355,7 +355,7 @@ func _own_buildings_of_kind(primary: Building) -> Array[Node]:
 
 
 func _update_hover() -> void:
-	var world_pos := get_global_mouse_position()
+	var world_pos := WorldView.mouse(self)
 	var hits := _entities_at_point(world_pos)
 	var next: Node = null
 	if not hits.is_empty():

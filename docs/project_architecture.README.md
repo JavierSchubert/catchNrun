@@ -208,6 +208,10 @@ Shared XP / level curve helpers (`XpProgress`). Unit state lives on `Unit`; the 
 
 Contains stat definitions, modifiers, constraints, and final-value calculation.
 
+### `src/world3d/`
+
+The 3D view of a match, presentation only (`tasks/3d_conversion.README.md`): `MatchView3D` (map, light, camera; the 2D world lies on the ground as a picture), `WorldView` (the only place that converts screen <-> world, 2D and 3D), `GroundHeight`, `ModelView` (one model with tiers and animations). Servers, bots and headless runs never load it.
+
 ### `src/vision/`
 
 Contains vision range, team vision, fog-of-war state, explored areas, and last-known entity information.

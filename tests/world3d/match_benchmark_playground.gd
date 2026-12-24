@@ -8,7 +8,6 @@ const STRUCTURES := {&"wall": 24, &"tower": 14, &"crystal_mine": 12, &"heal_towe
 const HUNTERS: Array[StringName] = [&"hunter_guardian", &"hunter_specter", &"hunter_archon", &"hunter_phaseblade", &"hunter_conduit"]
 const RUNNERS: Array[StringName] = [&"runner_core", &"runner_arc", &"runner_shield", &"runner_orbit", &"runner_spire"]
 const BUSY := {&"tower": &"fire", &"crystal_mine": &"income", &"heal_tower": &"heal", &"research_center": &"working"}
-const PITCH := deg_to_rad(58.0)
 const VIEWS: Array[Dictionary] = [
 	{"name": "Base, normal zoom", "cells": 30.0, "shadows": true},
 	{"name": "Base, normal zoom, no shadows", "cells": 30.0, "shadows": false},
@@ -17,7 +16,7 @@ const VIEWS: Array[Dictionary] = [
 ]
 
 var _camera := Camera3D.new()
-var _sun := DirectionalLight3D.new()
+var _sun: DirectionalLight3D
 var _label := Label.new()
 var _center := Vector3.ZERO
 var _seconds := 6.0
@@ -54,22 +53,8 @@ func _ready() -> void:
 
 
 func _build_world() -> void:
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("0a0a10")
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("8fa3c8")
-	environment.ambient_light_energy = 0.75
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
-	_sun.rotation_degrees = Vector3(-52, -38, 0)
-	_sun.light_color = Color("ffe9cf")
-	_sun.light_energy = 1.5
-	## One shadow picture for the whole view: four (the default) would draw everything four times.
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	add_child(_sun)
-	_camera.fov = 30.0
+	_sun = MatchView3D.add_light(self)
+	_camera.fov = rad_to_deg(WorldView.FOV)
 	add_child(_camera)
 	_camera.make_current()
 	add_child(ModelView.create(&"caldera_map"))
@@ -142,7 +127,7 @@ func _process(_delta: float) -> void:
 	var size := get_viewport().get_visible_rect().size
 	var distance := cells / (2.0 * tan(deg_to_rad(_camera.fov) / 2.0) * size.x / size.y)
 	var target := _center + Vector3(sin(_time * 0.8) * 3.0, 0, 2.0 + cos(_time * 0.8) * 1.5)
-	_camera.look_at_from_position(target + Vector3(0, sin(PITCH), cos(PITCH)) * distance, target)
+	_camera.look_at_from_position(target + Vector3(0, sin(WorldView.PITCH), cos(WorldView.PITCH)) * distance, target)
 	## The first second of each view still loads shaders.
 	if _time > 1.0:
 		_frames.append(delta)

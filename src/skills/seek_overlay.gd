@@ -16,6 +16,7 @@ const FADE_SECONDS := 1.0
 
 func _ready() -> void:
 	top_level = true
+	visibility_layer = WorldView.WORLD_LAYER
 	z_index = Z_INDEX
 	global_position = Vector2.ZERO
 
@@ -32,7 +33,7 @@ func _draw() -> void:
 		draw_arc(SeekPresentation.reveal_center, SeekPresentation.reveal_radius, 0.0, TAU, 96,
 			Color(REVEAL_COLOR, REVEAL_COLOR.a * fade), 3.0, true)
 	if SeekPresentation.aiming and SeekPresentation.aim_radius > 0.0:
-		_dashed_ring(get_global_mouse_position(), SeekPresentation.aim_radius, AIM_COLOR)
+		_dashed_ring(WorldView.mouse(self), SeekPresentation.aim_radius, AIM_COLOR)
 
 
 func _dashed_ring(center: Vector2, radius: float, color: Color) -> void:

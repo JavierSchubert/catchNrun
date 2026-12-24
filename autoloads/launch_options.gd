@@ -19,6 +19,7 @@ var open_scene := "" ## --scene=lobby|selection|game|sandbox. Opens that screen 
 var test_role := "runner" ## --test-role=runner|hunter. Role used by --scene=game.
 ## --sandbox-scenario=ID: the SandboxScenarios id --scene=sandbox opens with. Empty = default.
 var sandbox_scenario := ""
+var view_3d := false ## --view=3d: show matches in 3D (until the 3D view is finished; F4 switches in debug, sandbox and web builds).
 
 
 func _ready() -> void:
@@ -35,6 +36,7 @@ func _ready() -> void:
 	report_path = str(options.get("report", ""))
 	open_scene = str(options.get("scene", ""))
 	test_role = str(options.get("test-role", "runner"))
+	view_3d = str(options.get("view", "2d")) == "3d"
 	sandbox_scenario = str(options.get("sandbox-scenario", ""))
 	if not sandbox_scenario.is_empty() and not SandboxScenarios.has(sandbox_scenario):
 		push_error("Unknown --sandbox-scenario '%s' (use %s)." % [

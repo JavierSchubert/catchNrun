@@ -1033,10 +1033,9 @@ func _ensure_ghost() -> void:
 
 
 func _world_mouse_position() -> Vector2:
-	var cam := get_viewport().get_camera_2d()
-	if cam == null:
+	if get_viewport().get_camera_2d() == null:
 		return Vector2.ZERO
-	return cam.get_global_mouse_position()
+	return WorldView.screen_to_world(get_viewport(), get_viewport().get_mouse_position())
 
 
 func _construction_manager() -> ConstructionManager:

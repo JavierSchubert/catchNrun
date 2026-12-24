@@ -10,7 +10,11 @@ extends Node2D
 @export var spawn_ring_radius := 220.0
 const ITEM_SHOP_SCENE := preload("res://src/buildings/item_shop/item_shop.tscn")
 
+## Loaded only when it is shown: servers, bots and headless tests never load the 3D models.
+const VIEW_3D_SCRIPT := "res://src/world3d/match_view_3d.gd"
+
 var _spawned: Dictionary = {}
+var _view_3d: Node
 
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
 @onready var players_root: Node2D = $Players
@@ -18,6 +22,7 @@ var _spawned: Dictionary = {}
 
 
 func _ready() -> void:
+	_show_3d(LaunchOptions.view_3d and DisplayServer.get_name() != "headless" and LaunchOptions.bot_role.is_empty())
 	_spawn_item_shop()
 	## After the shop: its sanctuary is a no-build zone the dummy placement has to respect.
 	_spawn_training_dummies()
@@ -31,6 +36,26 @@ func _ready() -> void:
 		GameManager.report_scene_ready()
 	else:
 		GameManager.report_scene_ready.rpc_id(1)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key.pressed and not key.echo and key.physical_keycode == KEY_F4 and LaunchOptions.sandbox_enabled:
+		LaunchOptions.view_3d = _view_3d == null
+		_show_3d(LaunchOptions.view_3d)
+		get_viewport().set_input_as_handled()
+
+
+func _show_3d(shown: bool) -> void:
+	if shown == (_view_3d != null):
+		return
+	if shown:
+		_view_3d = (load(VIEW_3D_SCRIPT) as GDScript).new()
+		add_child(_view_3d)
+	else:
+		remove_child(_view_3d)
+		_view_3d.queue_free()
+		_view_3d = null
 
 
 func _spawn_item_shop() -> void:

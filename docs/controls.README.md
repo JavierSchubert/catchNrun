@@ -360,6 +360,8 @@ The camera can move independently from the controlled character.
 
 Implementation: `game/camera/match_camera.gd` (`MatchCamera`).
 
+**3D view (in progress, `tasks/3d_conversion.README.md`):** the same camera also steers the 3D view (`src/world3d/match_view_3d.gd`): its position is the ground point the perspective camera looks at (58° down, never rotated), its zoom the visible width there. Start with `--view=3d`, or press `F4` during a match (debug, `--sandbox` and web builds). Every "where is the mouse in the world?" goes through `WorldView.mouse(self)` (`src/world3d/world_view.gd`), never `get_global_mouse_position()`: in 3D it follows the mouse ray to the real ground, ramps and plateaus included.
+
 ### 2.1. Edge Scrolling
 
 Moving the mouse cursor to the edges or corners of the screen moves the camera in the corresponding direction.
@@ -391,7 +393,7 @@ Edge scroll is **disabled** while the cursor hovers a blocking UI control (`View
 
 ### 2.1.1. Middle-mouse drag
 
-Hold the middle mouse button and move the mouse to drag the camera. Release middle mouse to stop. The map follows the cursor (camera moves opposite to the drag delta, zoom-aware).
+Hold the middle mouse button and move the mouse to drag the camera. Release middle mouse to stop. The map follows the cursor (the grabbed ground stays under it, at every zoom, in 2D and 3D).
 
 ### 2.1.2. Center / follow own unit (`F`)
 
@@ -417,6 +419,8 @@ pad_world  = bound_padding / zoom
 min_center = map_origin + half_view - pad_world
 max_center = map_end    - half_view + pad_world
 ```
+
+In 3D the same rule uses the ground visible at the padding lines (`WorldView.offset`); left and right are measured at the bottom of the screen, where the least ground is visible.
 
 If the view is wider/taller than the map, the camera centers on the map along that axis instead of clamping.
 

@@ -114,6 +114,14 @@ static func _material(model_name: StringName) -> ShaderMaterial:
 	return _materials[model_name]
 
 
+
+## Sets a shader parameter on every surface of the map.
+static func set_ground_parameter(parameter: StringName, value: Variant) -> void:
+	for key: String in _materials:
+		if key.begins_with("map/"):
+			(_materials[key] as ShaderMaterial).set_shader_parameter(parameter, value)
+
+
 static func _ground_material(surface: String) -> ShaderMaterial:
 	var key := "map/" + surface
 	if not _materials.has(key):

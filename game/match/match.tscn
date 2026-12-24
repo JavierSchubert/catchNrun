@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://d3r1y1odw7x0y" path="res://src/vision/world_fog_overlay.gd" id="13_fog"]
 
 [node name="Match" type="Node2D" unique_id=1631963897]
+visibility_layer = 2
 script = ExtResource("1_match")
 hunter_scene = ExtResource("2_hunter")
 runner_scene = ExtResource("3_runner")
