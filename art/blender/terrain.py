@@ -114,6 +114,9 @@ def cliff(m, line, rng, closed=False, skip=None, height=H, base=0.0):
         # rim stone with warm edges
         cap = box(w * rng.uniform(0.9, 1.02), rng.uniform(0.5, 0.62), 0.2, top=(0.82, 0.74))
         m.add(cap, "rim", loc=(c.x + out.x * 0.12, c.y + out.y * 0.12, base + height - 0.1), rot=(rng.uniform(-3, 3), 0, yaw + rng.uniform(-3, 3)), bevel=0.035)
+        if rng.random() < 0.55 and base == 0.0:
+            k, q = rng.uniform(0.14, 0.34), a + out * rng.uniform(0.5, 0.72)
+            m.add(rock(rng, k, k, k * 0.8, 9), "basalt", loc=(q.x, q.y, -0.03), rot=(0, 0, rng.uniform(0, 360)), bevel=0.012)
         if rng.random() < 0.38:
             q = a + out * 0.38
             m.add(box(0.05, 0.06, height * rng.uniform(0.35, 0.7), top=(0.3, 1)), "lava", loc=(q.x, q.y, base + 0.02), rot=(0, 0, yaw))
@@ -246,7 +249,7 @@ def plateau(m, outline, rng, ramp_quad=None, crack_at=()):
 
 def piece(name, fn, ground=False):
     def make():
-        m = Model(name, ground=ground)
+        m = Model(name, ground=ground, texture=0)
         fn(m, random.Random(sum(map(ord, name))))
         return m
     make.__name__ = name
@@ -315,7 +318,7 @@ def caldera_map():
     import volcano_map_scene
     data = volcano_map_scene.load_map()
     rng = random.Random(24)
-    m = Model("caldera_map", ground=False, rays=9)
+    m = Model("caldera_map", ground=False, rays=9, texture=0)
     polys = {}
     for part in data.parts:
         polys[part.name] = {k: [world(p) for p in part.to_map(v)] for k, v in part.polygons.items()}

@@ -8,6 +8,7 @@
     "@gltf-transform/extensions": "^4.0.0",
     "@gltf-transform/functions": "^4.0.0",
     "esbuild": "^0.25.0",
+    "meshoptimizer": "^0.22.0",
     "sharp": "^0.34.0",
     "three": "0.180.0"
   }

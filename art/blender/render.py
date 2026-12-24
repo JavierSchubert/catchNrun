@@ -13,7 +13,7 @@ def _shade_with_vertex_colours():
             continue
         nt = mat.node_tree
         p = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
-        if p is None:
+        if p is None or not any(ob.data.color_attributes for ob in bpy.data.objects if ob.type == "MESH"):
             continue
         col = nt.nodes.new("ShaderNodeVertexColor")
         col.name, col.layer_name = "AO", "Color"

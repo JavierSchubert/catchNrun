@@ -6,19 +6,21 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { MeshoptDecoder } from "./node_modules/meshoptimizer/meshopt_decoder_reference.js"; // plain JavaScript: works under strict page rules
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
-const { manifest, concept, thumbs, textures } = JSON.parse(document.getElementById("data").textContent);
-const info = Object.fromEntries(manifest.models.map((m) => [m.name, m]));
+const { versions, concept, thumbs } = JSON.parse(document.getElementById("data").textContent);
+for (const v of Object.values(versions)) v.info = Object.fromEntries(v.manifest.models.map((m) => [m.name, m]));
+const info = versions.v2.info;
 const $ = (s) => document.querySelector(s);
 
 // --- texts ---
 const GROUPS = [
-  ["Arena", { arena: ["Arena", "Eure Karte mit Shop, einer Basis und einer Verfolgungsjagd um die Lavanadel", "t_map"] }],
+  ["Arena", { arena: ["Arena", "Eure Karte mit Shop, Basis und einer Verfolgungsjagd", "t_map"] }],
   ["Hunter", {
-    hunter_guardian: ["Guardian", "V1: S-Hörner, Schultersicheln und Schweif"], hunter_specter: ["Specter", "V2: schlank, Energieflossen und Keramiktuch"],
-    hunter_archon: ["Archon", "V3: schwere Schultern und schwebende Krone"], hunter_phaseblade: ["Phaseblade", "V4: große Schulterflügel und gebogene Klingen"],
-    hunter_conduit: ["Conduit", "V5: Energiering hinter dem Kopf"] }],
+    hunter_guardian: ["Guardian", "Konzept V1: S-Hörner, Schultersicheln und Schweif"], hunter_specter: ["Specter", "Konzept V2: schlank, Energieflossen und Keramiktuch"],
+    hunter_archon: ["Archon", "Konzept V3: schwere Schultern und schwebende Krone"], hunter_phaseblade: ["Phaseblade", "Konzept V4: große Schulterflügel und gebogene Klingen"],
+    hunter_conduit: ["Conduit", "Konzept V5: Energiering hinter dem Kopf"] }],
   ["Runner", {
     runner_core: ["Core", "Variante A: hohe Finne und zwei Ringmodule"], runner_arc: ["Arc", "Variante B: offene Bögen und Seitenklingen"],
     runner_shield: ["Shield", "Variante C: Schildsegmente über dem Rumpf"], runner_orbit: ["Orbit", "Variante D: kreisender Ring"], runner_spire: ["Spire", "Variante E: Mittelturm und Krallenflügel"] }],
@@ -38,105 +40,91 @@ const TEXT = Object.assign({}, ...GROUPS.map((g) => g[1]));
 const ANIM = { idle: "Ruhe", walk: "Gehen", sprint: "Sprint", attack_a: "Hieb rechts", attack_b: "Hieb links", heavy: "Schwerer Hieb", cast: "Fähigkeit", hit: "Treffer", death: "Tod", spawn: "Erscheinen",
   move: "Fliegen", dodge: "Ausweichrolle", build: "Bauen", destroy: "Zerstört", upgrade: "Ausbau", fire: "Schuss", income: "Ertrag", heal: "Heilen", working: "Forschen", trade: "Handel" };
 
-// --- renderer ---
-const stage = $("#stage");
-const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance" });
-renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-stage.prepend(renderer.domElement);
-renderer.domElement.setAttribute("aria-label", "3D-Ansicht des gewählten Modells");
-const scene = new THREE.Scene();
-scene.background = new THREE.Color("#101927");
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.5;
-const sun = new THREE.DirectionalLight("#ffe7c8", 2.6);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.normalBias = 0.03;
-const rim = new THREE.DirectionalLight("#7fb4ff", 1.6);
-scene.add(sun, sun.target, rim, rim.target);
-const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 96), new THREE.MeshStandardMaterial({ color: "#1a2536", roughness: 0.95 }));
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 400);
-const orbit = new OrbitControls(camera, renderer.domElement);
-orbit.enableDamping = true;
-orbit.maxPolarAngle = 1.62;
-orbit.autoRotateSpeed = 1.4;
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.55, 1.0);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-
-function resize() {
-  const w = stage.clientWidth, h = stage.clientHeight;
-  if (!w || !h) return;
-  const ratio = Math.min(devicePixelRatio, 2);
-  renderer.setPixelRatio(ratio);
-  renderer.setSize(w, h, false);
-  composer.setPixelRatio(ratio);
-  composer.setSize(w, h);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+// --- images and models of one version ---
+const loader = new THREE.TextureLoader();
+function image(src, { colour = false, repeat = false } = {}) {
+  const t = loader.load(src);
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.flipY = false;
+  t.anisotropy = 8;
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
-new ResizeObserver(() => { resize(); frame(); }).observe(stage);
+// v2 terrain: material name -> tileable image (kit.py, TEXTURED)
+const TILE = { ground: "ground", slate: "slate", magma: "magma", lava: "magma", crystal: "vein", obsidian: "vein", basalt: "rock", basalt_light: "rock", basalt_dark: "rock", rim: "rock", rail: "rock", tread: "rock", heat: "rock" };
 
-// --- models ---
-const maps = {};
-function image(name, colour) {
-  if (!maps[name]) {
-    const t = maps[name] = new THREE.TextureLoader().load(textures[name]);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.flipY = false;
-    t.anisotropy = 8;
-    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+class Library {
+  constructor(id) {
+    this.id = id;
+    this.info = versions[id].info;
+    this.maps = {};
+    this.cache = {};
   }
-  return maps[name];
-}
-const GLOW = 2.2; // the page adds bloom, so glowing parts are brighter than in the files
-function paint(root, skin) {
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    const m = o.material, s = manifest.skins[skin][m.name];
-    if (!s) return;
-    m.color.set(s.color);
-    m.metalness = s.metallic;
-    m.roughness = s.roughness;
-    m.emissive.set(s.emission || "#000000");
-    m.emissiveIntensity = s.strength * GLOW;
-  });
-}
-const cache = {};
-function load(name) {
-  return cache[name] ??= (async () => {
-    const raw = Uint8Array.from(atob(document.getElementById("glb-" + name).textContent), (c) => c.charCodeAt(0));
-    const bin = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-    const gltf = await new GLTFLoader().parseAsync(bin, "");
-    gltf.scene.traverse((o) => {
+  map(key, src, options) { return this.maps[key] ??= image(src, options); }
+  tile(name, colour) { const src = versions[this.id].tiles[name]; return src && this.map(name, src, { colour, repeat: true }); }
+  paintedMap(model, kind) { return this.map(model + "/" + kind, versions[this.id].painted[model][kind], { colour: kind !== "normal" && kind !== "surface" }); }
+  load(name) {
+    return this.cache[name] ??= (async () => {
+      const raw = Uint8Array.from(atob(document.getElementById(`glb-${this.id}-${name}`).textContent), (c) => c.charCodeAt(0));
+      const bin = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bin, "");
+      gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.dress(o.material, name); } });
+      return gltf;
+    })();
+  }
+  dress(m, model) {
+    if (m.userData.dressed) return;
+    m.userData.dressed = true;
+    if (m.name === model) {
+      m.map = this.paintedMap(model, "original");
+      m.normalMap = this.paintedMap(model, "normal");
+      m.roughnessMap = m.metalnessMap = this.paintedMap(model, "surface");
+      m.roughness = m.metalness = 1;
+      m.color.set("#ffffff");
+    } else if (m.name === model + "_glow") {
+      m.emissiveMap = this.paintedMap(model, "original");
+      m.emissive.set("#ffffff");
+      m.emissiveIntensity = 1.5;
+      m.color.set("#000000");
+    } else {
+      const t = this.id === "v2" ? TILE[m.name] : ["ground", "slate", "magma"].includes(m.name) ? m.name : null;
+      if (t) {
+        m.map = this.tile(t, true);
+        const n = this.tile(t + "_n", false);
+        if (n) m.normalMap = n;
+      }
+      if (t === "magma") { m.emissiveMap = m.map; m.emissive.set("#ffffff"); m.emissiveIntensity = 0.95; m.color.set("#000000"); }
+      else if (m.name === "crystal") { m.emissive.set("#1a90b0"); m.emissiveIntensity = 0.55; m.emissiveMap = m.map; }
+      else if (m.name === "heat") m.emissiveIntensity = 0.25;
+      else if (m.name !== "lava") m.emissiveIntensity *= 2.2; // the page adds bloom
+    }
+    m.needsUpdate = true;
+  }
+  skin(root, model, skin) {
+    const flat = versions[this.id].manifest.skins?.[skin];
+    root.traverse((o) => {
       if (!o.isMesh) return;
-      o.castShadow = o.receiveShadow = true;
-      o.frustumCulled = false;
       const m = o.material;
-      m.emissiveIntensity *= GLOW;
-      if (["ground", "slate", "magma"].includes(m.name)) {
-        m.map = image(m.name, true);
-        if (m.name === "magma") { m.emissiveMap = m.map; m.emissive.set("#ffffff"); m.emissiveIntensity = 0.9; m.color.set("#000000"); } else m.normalMap = image(m.name + "_n");
-        m.needsUpdate = true;
+      if (m.name === model) m.map = this.paintedMap(model, skin);
+      else if (m.name === model + "_glow") m.emissiveMap = this.paintedMap(model, skin);
+      else if (flat?.[m.name]) {
+        const s = flat[m.name];
+        m.color.set(s.color);
+        m.metalness = s.metallic;
+        m.roughness = s.roughness;
+        m.emissive.set(s.emission || "#000000");
+        m.emissiveIntensity = s.strength * 2.2;
       }
     });
-    return gltf;
-  })();
+  }
 }
 class Actor {
-  constructor(gltf, skin = "original") {
+  constructor(library, name, gltf, skin = "original") {
     this.root = clone(gltf.scene);
     this.root.traverse((o) => { if (o.isMesh) o.material = o.material.clone(); });
     this.mixer = new THREE.AnimationMixer(this.root);
     this.clips = Object.fromEntries(gltf.animations.map((a) => [a.name, a]));
-    if (skin !== "original") paint(this.root, skin);
+    if (skin !== "original") library.skin(this.root, name, skin);
   }
   play(name, loop, fade = 0.15) {
     const next = this.mixer.clipAction(this.clips[name]);
@@ -154,11 +142,10 @@ class Actor {
 
 // --- arena scene: everything stands on the real map positions ---
 const H = 1.1;
-async function arena() {
+async function arena(library) {
   const group = new THREE.Group(), actors = [], movers = [];
   const add = async (name, x, z, { y = 0, yaw = 0, anim = "idle", tier = 1, skin, at = 0 } = {}) => {
-    const g = await load(name);
-    const a = new Actor(g, skin);
+    const a = new Actor(library, name, await library.load(name), skin);
     a.root.position.set(x, y, z);
     a.root.rotation.y = yaw;
     a.tier(tier);
@@ -193,49 +180,121 @@ async function arena() {
   return { root: group, actors, tick: move };
 }
 
+// --- one half of the comparison: own canvas, own scene ---
+class Pane {
+  constructor(id) {
+    this.id = id;
+    this.box = $("#pane-" + id);
+    this.library = new Library(id);
+    this.shown = null;
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.domElement.setAttribute("aria-label", "3D-Ansicht, Version " + id[1]);
+    this.box.prepend(r.domElement);
+    const s = this.scene = new THREE.Scene();
+    s.background = new THREE.Color("#101927");
+    s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+    s.environmentIntensity = 0.5;
+    this.sun = new THREE.DirectionalLight("#ffe9cc", 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.rim = new THREE.DirectionalLight("#7fb4ff", 1.8);
+    s.add(this.sun, this.sun.target, this.rim, this.rim.target);
+    this.floor = new THREE.Mesh(new THREE.CircleGeometry(1, 96), new THREE.MeshStandardMaterial({ color: "#1a2536", roughness: 0.95 }));
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.receiveShadow = true;
+    s.add(this.floor);
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 400);
+    const o = this.orbit = new OrbitControls(this.camera, r.domElement);
+    o.enableDamping = true;
+    o.maxPolarAngle = 1.62;
+    o.autoRotateSpeed = 1.4;
+    o.addEventListener("start", () => { lead = this; });
+    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+    this.composer.addPass(new RenderPass(s, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.5, 0.95));
+    this.composer.addPass(new OutputPass());
+    new ResizeObserver(() => this.resize()).observe(this.box);
+    this.resize();
+  }
+  get visible() { return !this.box.hidden; }
+  resize() {
+    const w = this.box.clientWidth, h = this.box.clientHeight;
+    if (!w || !h) return;
+    const ratio = Math.min(devicePixelRatio, 2);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.shown) this.composer.render();
+  }
+  async get(name) {
+    if (name === "arena") return this.arena ??= arena(this.library);
+    const a = new Actor(this.library, name, await this.library.load(name));
+    return { root: a.root, actors: [a] };
+  }
+  put(next, name) {
+    if (this.shown) this.scene.remove(this.shown.root);
+    this.shown = next;
+    this.name = name;
+    this.scene.add(next.root);
+  }
+  lights(c, r) {
+    const { sun, rim } = this;
+    sun.position.set(c[0] - r * 0.9, c[1] + r * 1.7, c[2] + r * 1.3);
+    sun.target.position.set(...c);
+    rim.position.set(c[0] + r, c[1] + r * 0.8, c[2] - r * 1.4);
+    rim.target.position.set(...c);
+    const s = sun.shadow.camera;
+    s.left = s.bottom = -r; s.right = s.top = r;
+    s.near = 0.1; s.far = r * 5;
+    s.updateProjectionMatrix();
+  }
+}
+let lead = null; // the half whose camera was moved last; the other one follows
+
 // --- page ---
-const state = { name: "", skin: "original", tier: 1, anim: "", spin: !matchMedia("(prefers-reduced-motion: reduce)").matches, wire: false, speed: 1 };
-let shown = null, clock = 0, last = 0, ticket = 0;
+const state = { name: "", skin: "original", tier: 1, anim: "", mode: "both", spin: !matchMedia("(prefers-reduced-motion: reduce)").matches, wire: false, speed: 1 };
+const panes = { v1: new Pane("v1"), v2: new Pane("v2") };
+const active = () => Object.values(panes).filter((p) => p.visible);
+const loaded = () => active().filter((p) => p.shown && p.name === state.name);
+let clock = 0, last = 0, ticket = 0, once = null, hold = 0;
+lead = panes.v2;
 
 function aim(target, dist, yaw, pitch) {
-  orbit.target.set(...target);
-  camera.position.set(target[0] + Math.sin(yaw) * Math.cos(pitch) * dist, target[1] + Math.sin(pitch) * dist, target[2] + Math.cos(yaw) * Math.cos(pitch) * dist);
-  orbit.update();
+  for (const { orbit, camera } of Object.values(panes)) {
+    orbit.target.set(...target);
+    camera.position.set(target[0] + Math.sin(yaw) * Math.cos(pitch) * dist, target[1] + Math.sin(pitch) * dist, target[2] + Math.cos(yaw) * Math.cos(pitch) * dist);
+    orbit.update();
+  }
 }
-const VIEWS = { Jagd: [[0, 0.5, 1.6], 24, 0.25, 0.8], Basis: [[-23.5, 1.4, -10.6], 21, 0.2, 0.75], "Ganze Karte": [[0, 0, 1], 82, 0, 0.95] };
+const VIEWS = { Jagd: [[0, 0.5, 1.6], 25, 0.25, 0.75], Basis: [[-23.5, 1.4, -10.6], 17, 0.2, 0.7], "Ganze Karte": [[0, 0, 1], 82, 0, 0.95] };
+// narrow halves need more distance for the same width
+const fit = () => Math.max(1, 1 / Math.min(...active().map((p) => p.camera.aspect)));
 
 function frameModel(name) {
   const big = name === "arena";
-  floor.visible = !big;
-  scene.fog = null;
-  orbit.maxDistance = big ? 110 : 40;
-  orbit.minDistance = big ? 6 : 1;
-  sun.shadow.normalBias = big ? 0.06 : 0.03;
-  // narrow stages need more distance for the same width
-  const fit = Math.max(1, 1.05 / Math.min(camera.aspect, 1.05));
-  if (big) {
-    const v = VIEWS.Jagd;
-    aim(v[0], v[1] * fit, v[2], v[3]);
-    lights([0, 0, 0], 44);
-    return;
+  for (const p of Object.values(panes)) {
+    p.floor.visible = !big;
+    p.orbit.maxDistance = big ? 130 : 40;
+    p.orbit.minDistance = big ? 4 : 0.8;
+    p.sun.shadow.normalBias = big ? 0.06 : 0.02;
+    if (big) { p.lights([0, 0, 0], 44); continue; }
+    const [w, d, h] = info[name].size, r = Math.max(w * 0.62, h * 0.62, d * 0.55);
+    p.floor.position.y = info[name].file.startsWith("terrain") ? -0.36 : 0;
+    p.floor.scale.setScalar(Math.max(r * 3, 3));
+    p.lights([0, h * 0.47, 0], r * 1.9);
   }
-  const [w, d, h] = info[name].size, r = Math.max(w * 0.62, h * 0.62, d * 0.55);
-  const y = name.startsWith("runner") ? 0.78 : h * 0.47;
-  const flat = h < 0.6;
-  aim([0, y, 0], r * 4.5 * fit, 0.55, flat ? 0.7 : 0.3);
-  floor.position.y = info[name].file.startsWith("terrain") ? -0.36 : 0;
-  floor.scale.setScalar(Math.max(r * 3, 3));
-  lights([0, y, 0], r * 2);
-}
-function lights(c, r) {
-  sun.position.set(c[0] - r * 0.9, c[1] + r * 1.9, c[2] + r * 1.1);
-  sun.target.position.set(...c);
-  rim.position.set(c[0] + r, c[1] + r * 0.8, c[2] - r * 1.4);
-  rim.target.position.set(...c);
-  const s = sun.shadow.camera;
-  s.left = s.bottom = -r; s.right = s.top = r;
-  s.near = 0.1; s.far = r * 5;
-  s.updateProjectionMatrix();
+  if (big) { const v = VIEWS.Jagd; return aim(v[0], v[1] * fit(), v[2], v[3]); }
+  const [w, d, h] = info[name].size;
+  const wide = Math.max(Math.hypot(w, d) * 0.46, 0.1), tall = h * 0.6;
+  const ratio = Math.min(...active().map((p) => p.camera.aspect));
+  const y = name.startsWith("runner") ? 0.8 : h * 0.47;
+  aim([0, y, 0], Math.max(tall, wide / ratio) * 3.7 + d * 0.3, 0.55, h < 0.6 ? 0.7 : 0.3);
 }
 
 function buttons(box, entries, active, pick) {
@@ -252,94 +311,106 @@ function buttons(box, entries, active, pick) {
 }
 function panel() {
   const m = info[state.name], anims = m?.animations ?? [];
+  buttons("#compare", [["both", "Nebeneinander"], ["v1", "Nur Version 1"], ["v2", "Nur Version 2"]], (k) => k === state.mode, (k) => { state.mode = k; show(state.name, true); });
   buttons("#anims", anims.map((a) => [a.name, ANIM[a.name] ?? a.name]), (k) => k === state.anim, play);
   const tiers = m ? Object.keys(m.triangles) : [];
-  buttons("#tiers", tiers.length > 1 ? tiers.map((t) => [+t, t]) : [], (k) => k === state.tier, (t) => { state.tier = t; shown.actors[0].tier(t); facts(); });
-  const skinned = anims.length > 0;
-  buttons("#skins", skinned ? [["original", "Original"], ["crimson", "Crimson Obsidian"]] : [], (k) => k === state.skin, (s) => { state.skin = s; paint(shown.root, s); look(); });
+  buttons("#tiers", tiers.length > 1 ? tiers.map((t) => [+t, t]) : [], (k) => k === state.tier, (t) => { state.tier = t; for (const p of loaded()) p.shown.actors[0].tier(t); tags(); });
+  buttons("#skins", anims.length ? [["original", "Original"], ["crimson", "Crimson Obsidian"]] : [], (k) => k === state.skin, (s) => { state.skin = s; for (const p of loaded()) p.library.skin(p.shown.root, state.name, s); look(); });
   buttons("#view", [
     ...(state.name === "arena" ? Object.keys(VIEWS).map((v) => [v, v]) : []),
     ["spin", "Drehen"], ["slow", "Zeitlupe"], ["wire", "Drahtgitter"],
   ], (k) => ({ spin: state.spin, slow: state.speed < 1, wire: state.wire })[k] ?? false, (k) => {
     if (k === "spin") state.spin = !state.spin;
     else if (k === "slow") state.speed = state.speed < 1 ? 1 : 0.25;
-    else if (k === "wire") { state.wire = !state.wire; wire(); } else aim(VIEWS[k][0], VIEWS[k][1] * Math.max(1, 1.05 / Math.min(camera.aspect, 1.05)), VIEWS[k][2], VIEWS[k][3]);
+    else if (k === "wire") { state.wire = !state.wire; wire(); } else aim(VIEWS[k][0], VIEWS[k][1] * fit(), VIEWS[k][2], VIEWS[k][3]);
   });
-  facts();
+  tags();
 }
-function facts() {
-  const m = info[state.name];
-  const rows = m ? [["Dreiecke", Object.entries(m.triangles).filter(([t]) => +t <= state.tier).reduce((s, [, n]) => s + n, 0).toLocaleString("de-DE")],
-    ["Höhe", m.size[2].toLocaleString("de-DE") + " Felder"], ...(m.bones ? [["Knochen", m.bones]] : [])] : [];
-  $("#facts").replaceChildren(...rows.map(([k, v]) => { const d = document.createElement("div"), a = document.createElement("dt"), b = document.createElement("dd"); a.textContent = k; b.textContent = v; d.append(a, b); return d; }));
+function tags() {
+  for (const p of Object.values(panes)) {
+    const m = p.library.info[state.name];
+    p.box.querySelector("small").textContent = m ? Object.entries(m.triangles).filter(([t]) => +t <= state.tier).reduce((s, [, n]) => s + n, 0).toLocaleString("de-DE") + " Dreiecke" : "";
+  }
 }
-function wire() { shown.root.traverse((o) => { if (o.isMesh) o.material.wireframe = state.wire; }); }
+function wire() { for (const p of loaded()) p.shown.root.traverse((o) => { if (o.isMesh) o.material.wireframe = state.wire; }); }
 function play(name) {
   state.anim = name;
   const a = info[state.name].animations.find((x) => x.name === name);
-  shown.actors[0].play(name, a.loop);
-  shown.once = a.loop ? null : a;
+  for (const p of loaded()) p.shown.actors[0].play(name, a.loop);
+  once = a.loop ? null : a;
+  hold = 0;
 }
 function look() {
-  const crimson = state.skin === "crimson" && info[state.name]?.animations.length > 0;
+  const n = state.name, crimson = state.skin === "crimson" && info[n]?.animations.length > 0;
   document.body.classList.toggle("crimson", crimson);
-  const n = state.name;
   const key = crimson && /^(hunter|runner)/.test(n) ? n.split("_")[0] + "_crimson" : TEXT[n][2] ?? n;
   $("#concept").hidden = !concept[key];
   if (concept[key]) { $("#concept img").src = concept[key]; $("#concept img").alt = "Konzeptbild: " + TEXT[n][0]; }
+  layout();
 }
-async function show(name, anim) {
+function layout() {
+  for (const [id, p] of Object.entries(panes)) p.box.hidden = state.mode !== "both" && state.mode !== id;
+  $("#stage").classList.toggle("one", state.mode !== "both");
+  $("#stage").classList.toggle("bare", $("#concept").hidden);
+  for (const p of active()) p.resize();
+}
+async function show(name, keep = false) {
   const mine = ++ticket;
   $("#busy").textContent = "Lädt …";
   for (const b of document.querySelectorAll("[data-model]")) b.setAttribute("aria-pressed", String(b.dataset.model === name));
+  const wanted = Object.values(panes).filter((p) => state.mode === "both" || state.mode === p.id);
   let next;
   try {
-    if (name === "arena") next = await (cache.arena ??= arena());
-    else { const a = new Actor(await load(name), "original"); next = { root: a.root, actors: [a] }; }
+    next = await Promise.all(wanted.map((p) => (keep && p.name === name && p.shown) || p.get(name)));
   } catch (e) {
     if (mine === ticket) $("#busy").textContent = "Dieses Modell konnte nicht geladen werden: " + e.message;
     return;
   }
   if (mine !== ticket) return;
-  if (shown) scene.remove(shown.root);
-  shown = next;
   state.name = name;
-  state.tier = 1;
-  scene.add(shown.root);
+  if (!keep) state.tier = 1;
+  once = null;
+  wanted.forEach((p, i) => p.put(next[i], name));
   $("#title h2").textContent = TEXT[name][0];
   $("#title p").textContent = TEXT[name][1];
   $("#busy").textContent = "";
-  if (name !== "arena") {
-    shown.actors[0].tier(1);
-    if (info[name].animations.length) { if (state.skin !== "original") paint(shown.root, state.skin); play(anim ?? "idle"); }
-  }
+  look();
   if (name === "arena") state.anim = "";
+  else for (const p of loaded()) {
+    p.shown.actors[0].tier(state.tier);
+    if (info[name].animations.length && state.skin !== "original") p.library.skin(p.shown.root, name, state.skin);
+  }
+  if (info[name]?.animations.length) play(keep && state.anim ? state.anim : "idle");
   wire();
   frameModel(name);
-  look();
   panel();
 }
-function frame() {
-  if (!shown) return;
-  composer.render();
-}
-renderer.setAnimationLoop((ms) => {
+function frame(ms) {
+  requestAnimationFrame(frame);
   const dt = Math.min(0.05, (ms - last) / 1000 || 0) * state.speed;
   last = ms;
-  if (!shown || document.hidden) return;
+  const now = loaded();
+  if (!now.length || document.hidden) return;
   clock += dt;
-  for (const a of shown.actors) a.mixer.update(dt);
-  shown.tick?.(clock);
-  // one-shot animations hold their last pose for a moment, then return to idle
-  const once = shown.once;
-  if (once && shown.actors[0].now.paused) {
-    shown.hold = (shown.hold ?? 0) + dt;
-    if (shown.hold > 0.7) { shown.hold = 0; play("idle"); panel(); }
+  for (const p of now) {
+    for (const a of p.shown.actors) a.mixer.update(dt);
+    p.shown.tick?.(clock);
   }
-  orbit.autoRotate = state.spin && state.name !== "arena";
-  orbit.update();
-  frame();
-});
+  // one-shot animations hold their last pose for a moment, then return to idle
+  if (once && now[0].shown.actors[0].now.paused && (hold += dt) > 0.7) { play("idle"); panel(); }
+  if (!now.includes(lead)) lead = now[0];
+  lead.orbit.autoRotate = state.spin && state.name !== "arena";
+  lead.orbit.update();
+  for (const p of now) {
+    if (p !== lead) {
+      p.camera.position.copy(lead.camera.position);
+      p.orbit.target.copy(lead.orbit.target);
+      p.camera.lookAt(p.orbit.target);
+    }
+    p.composer.render();
+  }
+}
+requestAnimationFrame(frame);
 
 for (const [title, models] of GROUPS) {
   const h = document.createElement("h2"), box = document.createElement("div");
@@ -359,6 +430,5 @@ for (const [title, models] of GROUPS) {
   $("#list").append(h, box);
 }
 // used by thumbs.mjs and the page check
-window.board = { show, state, names: Object.keys(TEXT), pick: (o) => { Object.assign(state, o); }, get shown() { return shown; }, VIEWS, aim };
-resize();
-show("arena");
+window.board = { show, state, panel, play, names: Object.keys(TEXT), VIEWS, aim, panes };
+show("hunter_guardian");

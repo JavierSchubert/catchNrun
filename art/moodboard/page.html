@@ -27,47 +27,60 @@ h1,h2,h3{margin:0;font-weight:650;line-height:1.2}
 .items button.wide{grid-column:1/-1}.items .wide img{aspect-ratio:2/1}
 .items button[aria-pressed=true]{background:var(--panel);color:var(--text);border-color:var(--accent);font-weight:600}
 main{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
-#stage{position:relative;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#1b2940,#0b111b 70%)}
-#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-#stage canvas:active{cursor:grabbing}
-#title{position:absolute;left:24px;top:20px;pointer-events:none;max-width:min(44ch,55%)}
-#title h2{font-size:28px;letter-spacing:-.01em}
-#title p{margin:4px 0 0;color:var(--muted)}
-#concept{position:absolute;right:16px;top:16px;width:clamp(120px,19vw,250px);margin:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#0b111b}
-#concept img{width:100%;max-height:44vh;object-fit:contain;display:block}
-#concept figcaption{font-size:12px;color:var(--muted);padding:5px 10px}
+#stage{position:relative;min-height:0;display:grid;grid-template-columns:clamp(150px,25%,380px) minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--line)}
+#stage.one{grid-template-columns:clamp(150px,25%,380px) minmax(0,1fr)}
+#stage.bare{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#stage.one.bare{grid-template-columns:minmax(0,1fr)}
+.pane{position:relative;min-width:0;min-height:0;overflow:hidden;background:#101927}
+.pane[hidden]{display:none}
+.pane canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.pane canvas:active{cursor:grabbing}
+.tag{position:absolute;left:16px;bottom:14px;pointer-events:none;font-weight:600}
+.tag small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+#concept{margin:0;background:var(--bg);display:flex;flex-direction:column;min-height:0;position:relative}
+#concept img{flex:1;min-height:0;width:100%;object-fit:contain;display:block;padding:64px 0 44px}
 #concept[hidden]{display:none}
-#busy{position:absolute;inset:auto 0 24px;text-align:center;color:var(--muted);pointer-events:none}
+#title{position:absolute;left:20px;top:16px;pointer-events:none;z-index:1;width:calc(clamp(150px,25%,380px) - 32px)}
+#stage.bare #title{width:60%}
+#title h2{font-size:26px;letter-spacing:-.01em}
+#title p{margin:3px 0 0;color:var(--muted)}
+#busy{position:absolute;inset:auto 0 50%;text-align:center;color:var(--muted);pointer-events:none}
 #controls{border-top:1px solid var(--line);background:var(--panel);padding:14px 20px 16px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-start}
 .ctl{display:grid;gap:6px;min-width:0}
 .ctl[hidden]{display:none}
 .ctl h3{font-size:12px;color:var(--muted);font-weight:500}
 .row{display:flex;flex-wrap:wrap;gap:6px}
-#facts{margin:0 0 0 auto;display:flex;gap:20px;font-size:13px}
 #facts div{display:grid}#facts dt{color:var(--muted);font-size:12px}#facts dd{margin:0;font-variant-numeric:tabular-nums}
 @media (max-width:820px){
  body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto;overflow:auto}
  main{order:-1;position:sticky;top:0;z-index:2;grid-template-rows:46svh auto;background:var(--bg)}
  #list{border:0;padding:16px;overflow:visible}
- #title{left:14px;top:12px;max-width:62%}#title h2{font-size:20px}#title p{font-size:12.5px;line-height:1.35}
- #concept{right:10px;top:10px;width:92px}#concept figcaption{display:none}
+ #title,#stage.bare #title{left:12px;top:8px;width:72%}#title h2{font-size:18px}#title p{font-size:12px;line-height:1.3}
+ #stage,#stage.bare{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#stage.one,#stage.one.bare{grid-template-columns:minmax(0,1fr)}
+ #concept{position:absolute;right:8px;top:8px;width:72px;height:88px;z-index:1;border:1px solid var(--line);border-radius:6px;overflow:hidden}#concept img{padding:0}#concept .tag{display:none}
+ .tag{left:10px;bottom:8px;font-size:13px}.tag small{display:none}
  #controls{padding:10px 14px;gap:8px 16px;border-bottom:1px solid var(--line)}
  .ctl{width:100%}.ctl h3{display:none}.row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}.row button{white-space:nowrap;flex:none}
- #tiers,#skins{width:auto}#facts{display:none}
- .items{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #tiers,#skins,#compare{width:auto} .items{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 </style>
 </head>
 <body>
 <nav id="list" aria-label="Modelle"><header><h1>Catch &amp; Run</h1><p>3D-Modelle aus Blender. Ziehen dreht, Scrollen oder zwei Finger zoomen.</p></header></nav>
 <main>
- <div id="stage"><div id="title"><h2></h2><p></p></div><figure id="concept"><img alt=""><figcaption>Dein Konzept</figcaption></figure><div id="busy" role="status"></div></div>
+ <div id="stage">
+  <div id="title"><h2></h2><p></p></div>
+  <figure id="concept"><img alt=""><figcaption class="tag">Dein Konzept</figcaption></figure>
+  <div class="pane" id="pane-v1"><div class="tag">Version 1<small></small></div></div>
+  <div class="pane" id="pane-v2"><div class="tag">Version 2<small></small></div></div>
+  <div id="busy" role="status"></div>
+ </div>
  <div id="controls">
+  <div class="ctl" id="compare"><h3>Vergleich</h3><div class="row"></div></div>
   <div class="ctl" id="anims"><h3>Animation</h3><div class="row"></div></div>
   <div class="ctl" id="tiers"><h3>Ausbaustufe</h3><div class="row"></div></div>
   <div class="ctl" id="skins"><h3>Skin</h3><div class="row"></div></div>
   <div class="ctl" id="view"><h3>Ansicht</h3><div class="row"></div></div>
-  <dl id="facts"></dl>
  </div>
 </main>
 <!--DATA-->

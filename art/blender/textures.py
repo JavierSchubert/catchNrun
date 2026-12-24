@@ -51,17 +51,54 @@ def normal(height, strength):
     return v / np.linalg.norm(v, axis=2, keepdims=True) * 0.5 + 0.5
 
 
-def stone(name, seed, colour, count, spread):
+def stone(name, seed, colour, slabs, spread, rubble=0.5):
+    """Worn slabs: large plates, finer cracks inside some of them, chipped rims, light from the upper left."""
     rng = np.random.default_rng(seed)
-    gap, ids, n = cells(rng, count, 0.05)
-    edge = np.clip(gap / 0.022, 0, 1)
-    height = edge ** 0.5 * 0.8 + noise(rng, 1.4) * 0.35 + rng.uniform(0, 0.25, n)[ids]
-    tone = 1 + rng.uniform(-spread, spread, n)[ids] + (noise(rng, 1.8) - 0.5) * 0.7 + (noise(rng, 0.6) - 0.5) * 0.35
-    warm = (noise(rng, 2.0) - 0.45)[..., None] * np.array([0.10, 0.02, -0.03])
-    rgb = np.array(colour) * (tone * (0.42 + 0.58 * edge))[..., None] + warm * np.array(colour)[0] * 2
-    light = np.clip((np.roll(height, 3, (0, 1)) - height) * -0.9, -0.3, 0.4)
-    save(name, rgb * (1 + light)[..., None])
-    save(name + "_n", normal(height, 5.0))
+    gap, ids, n = cells(rng, slabs, 0.07)
+    small, sid, k = cells(rng, slabs * 9, 0.06)
+    pits, fibre = noise(rng, 0.9), noise(rng, 1.5)
+    chip = np.clip((gap + (pits - 0.5) * 0.030) / 0.024, 0, 1)
+    slab = chip * chip * (3 - 2 * chip)
+    hair = np.clip((small + (pits - 0.5) * 0.010) / 0.0075, 0, 1)
+    hair = 1 - (1 - hair) * np.clip((noise(rng, 1.7) - 0.47) * 7, 0, 1) * rubble  # only in patches
+    level = rng.uniform(0, 0.35, n)[ids] + rng.uniform(0, 0.10, k)[sid] * (1 - hair * 0.3)
+    height = slab * 0.9 + hair * 0.28 + fibre * 0.55 + pits * 0.35 + level
+    lit = np.clip((height - np.roll(height, (4, 4), (0, 1))) * 1.1, -0.32, 0.42)
+    fine = np.clip((height - np.roll(height, (1, 1), (0, 1))) * 1.6, -0.25, 0.3)
+    tone = 1 + rng.uniform(-spread, spread, n)[ids] + (noise(rng, 1.9) - 0.5) * 0.55 + (fibre - 0.5) * 0.35 + (pits - 0.5) * 0.25
+    shade = tone * (0.30 + 0.70 * slab) * (0.55 + 0.45 * hair) * (1 + lit) * (1 + fine)
+    warm = (noise(rng, 2.0) - 0.46)[..., None] * np.array([0.42, 0.10, -0.10])
+    save(name, np.array(colour) * shade[..., None] * (1 + warm))
+    save(name + "_n", normal(height, 4.5))
+
+
+def rock():
+    """Light grey, chiselled stone for columns and boulders; the material tints it."""
+    rng = np.random.default_rng(11)
+    gap, ids, n = cells(rng, 25, 0.16)
+    facets = rng.uniform(-1, 1, (n, 2))
+    y, x = np.meshgrid(np.arange(SIZE) / SIZE, np.arange(SIZE) / SIZE, indexing="ij")
+    planes = np.sin(2 * np.pi * x) * facets[ids, 0] * 0.12 + np.sin(2 * np.pi * y) * facets[ids, 1] * 0.12
+    crack = np.clip(gap / 0.014, 0, 1) ** 0.6
+    keep = np.clip((noise(rng, 1.7) - 0.42) * 6, 0, 1)
+    crack = 1 - (1 - crack) * keep
+    pits, fibre = noise(rng, 0.8), noise(rng, 1.35)
+    height = planes + crack * 0.35 + fibre * 0.9 + pits * 0.4
+    lit = np.clip((height - np.roll(height, (3, 3), (0, 1))) * 1.6, -0.35, 0.5)
+    tone = 0.80 + rng.uniform(-0.10, 0.10, n)[ids] + (fibre - 0.5) * 0.55 + (pits - 0.5) * 0.3
+    warm = (noise(rng, 2.0) - 0.5)[..., None] * np.array([0.20, 0.04, -0.10])
+    save("rock", (tone * (0.4 + 0.6 * crack) * (1 + lit))[..., None] * (1 + warm))
+    save("rock_n", normal(height, 5.0))
+
+
+def vein():
+    """Inside of a crystal: bright fractures and clouds."""
+    rng = np.random.default_rng(19)
+    gap, ids, n = cells(rng, 25, 0.12)
+    line = np.exp(-gap / 0.012)
+    cloud = noise(rng, 1.8)
+    v = 0.38 + 0.5 * (cloud - 0.3) + rng.uniform(-0.12, 0.16, n)[ids] + 0.55 * line
+    save("vein", np.dstack([v * 0.9 + 0.35 * line, v + 0.08, v + 0.12]))
 
 
 def magma():
@@ -75,6 +112,8 @@ def magma():
 
 
 if __name__ == "__main__":
-    stone("ground", 3, (0.235, 0.215, 0.225), 144, 0.13)
-    stone("slate", 5, (0.40, 0.355, 0.345), 196, 0.10)
-    magma()
+    from multiprocessing import Pool
+    jobs = [(stone, ("ground", 3, (0.250, 0.222, 0.235), 36, 0.13)), (stone, ("slate", 5, (0.42, 0.37, 0.355), 49, 0.10, 0.35)), (magma, ()), (rock, ()), (vein, ())]
+    with Pool(3) as pool:
+        for r in [pool.apply_async(f, a) for f, a in jobs]:
+            r.get()

@@ -11,15 +11,16 @@ fs.mkdirSync(path.join(here, "thumbs"), { recursive: true });
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 560, height: 400 }, reducedMotion: "reduce" });
 await page.goto("file://" + path.join(here, "dist/moodboard.html"));
-await page.addStyleTag({ content: "body{display:block!important}#list,#controls,#title,#concept,#busy{display:none!important}main{position:static!important;display:block!important}#stage{width:200px!important;height:200px!important}#stage.wide{width:400px!important}" });
+await page.addStyleTag({ content: "body{display:block!important}#list,#controls,#title,#concept,#busy{display:none!important}main{position:static!important;display:block!important}#stage{display:block!important;width:200px!important;height:200px!important}#stage.wide{width:400px!important}.pane{width:100%!important;height:100%!important}.tag{display:none!important}" });
+await page.evaluate(() => { board.state.mode = 'v2'; });
 const only = process.argv.slice(2);
 for (const name of await page.evaluate(() => board.names)) {
   if (only.length && !only.includes(name)) continue;
-  await page.evaluate((n) => { document.querySelector("#stage").className = n === "arena" ? "wide" : ""; }, name);
+  await page.evaluate((n) => { document.querySelector("#stage").classList.toggle("wide", n === "arena"); }, name);
   await page.waitForTimeout(60);
   await page.evaluate((n) => board.show(n), name);
   await page.waitForTimeout(250);
-  const png = await page.locator("#stage canvas").screenshot();
+  const png = await page.locator("#pane-v2 canvas").screenshot();
   await sharp(png).webp({ quality: 80 }).toFile(path.join(here, "thumbs", name + ".webp"));
 }
 await browser.close();
