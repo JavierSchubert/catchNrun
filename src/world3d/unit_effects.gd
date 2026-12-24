@@ -1,7 +1,7 @@
 class_name UnitEffects
 extends Node3D
-## The Hunter's running skills on his 3D model (2D: SkillEffects). Child of a UnitModel, so it is
-## hidden with it. Reads only Unit.skill_effect_left.
+## The Hunter's running skills on his 3D model; rings and icons are SkillEffects. Child of a
+## UnitModel, so it is hidden with it. Reads only Unit.skill_effect_left.
 ##
 ##   Sprint   a fading streak of light behind him
 ##   Breaker  blades and crystals blaze orange until the strike is used
@@ -14,9 +14,10 @@ const STREAK_COLOR := Color(1.0, 0.22, 0.16)
 const STREAK_SECONDS := 0.4
 const STREAK_WIDTH := 0.55
 const STREAK_HEIGHT := 0.75
+const BREAKER_COLOR := Color(1.0, 0.5, 0.1)
+const CRYSTAL_COLOR := Color(0.45, 0.88, 1.0)
+const CRYSTAL_COUNT := 4
 const CRYSTAL_ORBIT := 1.0
-## The rings on the ground must reach out from under the model.
-const RING_SCALE := 2.0
 
 var unit: Unit
 var view: ModelView
@@ -31,25 +32,6 @@ var _crystals: Array[MeshInstance3D] = []
 func setup(p_unit: Unit, p_view: ModelView) -> void:
 	unit = p_unit
 	view = p_view
-	for kind in [SkillEffects.Kind.SPRINT, SkillEffects.Kind.PLUNDER]:
-		var layer := _flat_layer(kind)
-		if layer != null:
-			layer.visibility_layer = WorldView.ART_LAYER
-	for kind in [SkillEffects.Kind.FRENZY, SkillEffects.Kind.PHASE]:
-		var ring := _flat_layer(kind)
-		if ring != null:
-			ring.scale = Vector2.ONE * RING_SCALE
-
-
-func release() -> void:
-	for kind in [SkillEffects.Kind.FRENZY, SkillEffects.Kind.PHASE]:
-		var ring := _flat_layer(kind)
-		if ring != null:
-			ring.scale = Vector2.ONE
-
-
-func _flat_layer(kind: SkillEffects.Kind) -> Node2D:
-	return unit.get_node_or_null("SkillEffects/Layer%s" % SkillEffects.Kind.keys()[kind].capitalize()) as Node2D
 
 
 func running(skill: int) -> bool:
@@ -61,7 +43,7 @@ func follow(delta: float) -> void:
 	var pulse := 0.5 + 0.5 * sin(_time * 9.0)
 	var charge := Color(0.0, 0.0, 0.0, 0.0)
 	if running(HunterSkills.Index.BREAKER):
-		charge = Color(HunterWeapon.GLOW_COLOR, 0.7 + 0.3 * pulse)
+		charge = Color(BREAKER_COLOR, 0.7 + 0.3 * pulse)
 	view.set_shader_value(&"charge", charge)
 	var edge := EDGE_COLOR
 	if running(HunterSkills.Index.FRENZY):
@@ -136,8 +118,8 @@ func _follow_crystals(on: bool) -> void:
 		shape.rings = 1
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = SkillEffects.PLUNDER_COLOR
-		for i in SkillEffects.SPARK_COUNT:
+		material.albedo_color = CRYSTAL_COLOR
+		for i in CRYSTAL_COUNT:
 			var crystal := MeshInstance3D.new()
 			crystal.mesh = shape
 			crystal.material_override = material

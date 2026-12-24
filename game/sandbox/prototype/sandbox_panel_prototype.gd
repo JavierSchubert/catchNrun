@@ -26,8 +26,8 @@ extends Node
 ## The status line under the pages is shared: every control reports there.
 
 const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
-const RUNNER_ICON := preload("res://assets/sprites/units/Player_1.png")
-const HUNTER_ICON := preload("res://assets/sprites/units/Enemy_1.png")
+const RUNNER_ICON := preload("res://assets/pictures/runner_core.webp")
+const HUNTER_ICON := preload("res://assets/pictures/hunter_guardian.webp")
 const INSPECT_ICON := "res://assets/sprites/ui/stats_button.png"
 const ALL_VALUES_ICON := "res://assets/sprites/ui/inventory_button.png"
 const LOG_ICON := "res://assets/sprites/ui/refresh.png"

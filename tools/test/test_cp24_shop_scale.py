@@ -60,9 +60,10 @@ def test_crystal_icon_uses_asset() -> None:
     assert asset.is_file(), f"missing currency asset: {asset}"
 
 
-def test_shop_sprite_asset_exists() -> None:
-    asset = ROOT / "assets/sprites/buildings/shop_128/shop_128.png"
-    assert asset.is_file(), f"missing shop asset: {asset}"
+def test_shop_model_exists() -> None:
+    ## The shop is a 3D model; its panel shows a picture of it.
+    for rel in ("assets/models/buildings/item_shop.glb", "assets/pictures/item_shop.webp"):
+        assert (ROOT / rel).is_file(), f"missing shop asset: {rel}"
 
 
 def test_item_shop_entity() -> None:
@@ -71,7 +72,6 @@ def test_item_shop_entity() -> None:
     assert "FOOTPRINT := Vector2i(3, 3)" in shop
     assert "is_attackable" in shop
     assert "return false" in shop.split("func is_attackable")[1].split("func ")[0]
-    assert "shop_128.png" in shop
     assert "item_shop" in shop
     tscn = _read("src/buildings/item_shop/item_shop.tscn")
     assert "item_shop.gd" in tscn
@@ -141,12 +141,8 @@ def test_item_shop_panel_wiring() -> None:
     assert "ItemShopPanel" in hud
 
 
-def test_volcano_art_covers_bounds() -> None:
-    ## ground.png 3840x2560 at x1.2 = 4608x3072 (built by tools/volcano_map_art.py) from the map's top-left (PlateauMap.MAP_ORIGIN).
-    tscn = _read("assets/maps/volcano_map/volcano_map.tscn")
-    art = tscn.split('[node name="Ground"')[1].split("[node")[0]
-    assert "scale = Vector2(1.2, 1.2)" in art and "centered = false" in art
-    assert 'path="res://assets/sprites/maps/volcano_map/ground.png"' in tscn
+def test_volcano_map_origin() -> None:
+    ## The map's shapes count from its top-left corner (PlateauMap.MAP_ORIGIN).
     match = _read("game/match/match.tscn")
     assert "position = Vector2(-2304, -1536)" in match.split('[node name="VolcanoMap"')[1].split("[node")[0]
 

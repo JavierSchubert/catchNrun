@@ -1,7 +1,8 @@
 class_name EntityModels
 extends Node3D
 ## Keeps one 3D model per unit, structure, shop, remembered structure and Tower shot of the match,
-## the placement preview, and puts damage numbers above the models. Finds everything through groups, so spawning code does not know about the 3D view.
+## the placement preview, and puts damage numbers beside the health bars. Finds everything through
+## groups, so spawning code does not know about the 3D view.
 
 ## Game px around the visible ground in which models are still animated (they are taller than flat).
 const SCREEN_MARGIN := 220.0
@@ -35,17 +36,11 @@ func _ready() -> void:
 	var game := get_parent().get_parent()
 	_fog = game.get_node_or_null(^"WorldFogOverlay") as WorldFogOverlay
 	_ghost_layer = game.get_node_or_null(^"LastKnownBuildingLayer") as LastKnownBuildingLayer
-	if _ghost_layer != null:
-		_ghost_layer.visibility_layer = WorldView.ART_LAYER
 	refresh(0.0)
 
 
 func _exit_tree() -> void:
 	WorldView.pick_model = Callable()
-	for model: EntityModel in _models.values():
-		model.release()
-	for node in get_tree().get_nodes_in_group(FloatingNumber.GROUP):
-		(node as FloatingNumber).show_flat()
 
 
 func _process(delta: float) -> void:
@@ -141,7 +136,6 @@ func _remove_gone() -> void:
 			continue
 		var model := _models[id] as EntityModel
 		_models.erase(id)
-		model.release()
 		## A structure that fell or was torn down in view sinks into the ground first.
 		if model is StructureModel and model.visible:
 			model.play_once(&"destroy")

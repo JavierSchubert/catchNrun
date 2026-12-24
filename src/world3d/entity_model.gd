@@ -40,16 +40,6 @@ func setup(p_entity: Node2D, model_name: StringName, size := 1.0) -> void:
 			child.visibility_layer = WorldView.CHROME_LAYER
 
 
-## Gives the 2D node its name and bars back.
-func release() -> void:
-	for control: Variant in _chrome:
-		if is_instance_valid(control):
-			control.top_level = false
-			control.visibility_layer = 1
-			control.position = _chrome[control]
-	_chrome.clear()
-
-
 ## Every frame. `on_screen`: the model may be visible to the camera.
 func follow(delta: float, on_screen: bool) -> void:
 	_busy = maxf(_busy - delta, 0.0)

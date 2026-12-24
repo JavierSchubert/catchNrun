@@ -134,11 +134,12 @@ def test_construction_manager_wiring() -> None:
 
 def test_building_icons() -> None:
     icons = _read("src/buildings/building_icons.gd")
-    assert '"heal_tower": [' in icons
     assert "BuildingDef.Kind.HEAL_TOWER:\n\t\t\treturn \"heal_tower\"" in _func_body(icons, "key_for_kind")
-    block = icons[icons.index('"heal_tower": ['):]
-    block = block[: block.index("],")]
-    for path in re.findall(r'preload\("res://([^"]+)"\)', block):
+    pictures = _read("ui/widgets/model_pictures.gd")
+    block = pictures[pictures.index('"heal_tower": ['):]
+    paths = re.findall(r'preload\("res://([^"]+)"\)', block[: block.index("]")])
+    assert paths
+    for path in paths:
         assert (ROOT / path).is_file(), path
 
 
@@ -213,8 +214,8 @@ def test_ui_and_vision_kind_matches() -> None:
     assert "current_heal_amount()" in body and "current_heal_interval()" in body
     assert "HealTargetsText.radius_and_targets(building)" in body
     assert "heal_per_second" not in sel
-    layer = _read("src/vision/last_known_building_layer.gd")
-    assert "BuildingDef.Kind.HEAL_TOWER: Color(" in layer
+    ## Live, remembered and previewed structures are all built from this list.
+    assert 'BuildingDef.Kind.HEAL_TOWER: &"heal_tower"' in _read("src/world3d/structure_model.gd")
     ## Every file that has a CRYSTAL_MINE match arm also handles HEAL_TOWER.
     for path in list((ROOT / "src").rglob("*.gd")) + list((ROOT / "ui").rglob("*.gd")):
         text = path.read_text(encoding="utf-8")

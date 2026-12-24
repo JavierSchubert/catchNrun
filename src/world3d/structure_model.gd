@@ -41,7 +41,6 @@ static func create(p_building: Building) -> StructureModel:
 	model._tint = DUMMY_TINT if dummy else Color.WHITE
 	model._last_health = p_building.health.current
 	model._show_level()
-	p_building.art.visibility_layer = WorldView.ART_LAYER
 	p_building.fired.connect(model._on_fired)
 	return model
 
@@ -49,7 +48,6 @@ static func create(p_building: Building) -> StructureModel:
 static func create_shop(shop: ItemShop) -> StructureModel:
 	var model := StructureModel.new()
 	model.setup(shop, SHOP)
-	shop.art.visibility_layer = WorldView.ART_LAYER
 	model.place_at(shop.global_position)
 	model.view.play(&"idle")
 	return model
@@ -78,7 +76,7 @@ static func create_preview(kind: BuildingDef.Kind) -> StructureModel:
 	return model
 
 
-## Parts are added in equal steps over all levels, like the 2D art (BuildingIcons).
+## Parts are added in equal steps over all levels.
 static func tier_for(model_name: StringName, level: int, max_level: int) -> int:
 	return BuildingIcons.stage(level, max_level, ModelView.tier_count(model_name)) + 1
 

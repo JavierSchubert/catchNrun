@@ -218,26 +218,21 @@ func _test_client_reads_replicated_status() -> void:
 	hunter.get_parent().free()
 
 
-## F-7: every player sees the effect — the Hunter sprite is tinted; Phase alpha is kept.
+## F-7: every player sees the effect — the Hunter is tinted; Phase alpha is kept.
 func _test_tint() -> void:
 	var hunter := await _hunter("75", Vector2(100.0, 0.0))
-	hunter._apply_phase_look()
-	_check(hunter.sprite.self_modulate.is_equal_approx(Color.WHITE), "no status: no tint")
+	_check(hunter.appearance().is_equal_approx(Color.WHITE), "no status: no tint")
 	hunter.apply_tower_status(HunterStatus.Kind.FROST, 0.2, 2.0)
-	hunter._apply_phase_look()
-	_check(_rgb_equal(hunter.sprite.self_modulate, HunterStatus.FROST_TINT), "Frost tints bluish")
+	_check(_rgb_equal(hunter.appearance(), HunterStatus.FROST_TINT), "Frost tints bluish")
 	hunter.apply_tower_status(HunterStatus.Kind.WOUND, 0.4, 3.0)
-	hunter._apply_phase_look()
-	_check(_rgb_equal(hunter.sprite.self_modulate, HunterStatus.FROST_TINT * HunterStatus.WOUND_TINT),
+	_check(_rgb_equal(hunter.appearance(), HunterStatus.FROST_TINT * HunterStatus.WOUND_TINT),
 		"Frost + Wound mix")
 	hunter.skill_active[HunterSkills.ULTIMATE_SLOT] = 2.0
 	hunter.skill_loadout[HunterSkills.ULTIMATE_SLOT] = HunterSkills.Index.PHASE
-	hunter._apply_phase_look()
-	_near(hunter.sprite.self_modulate.a, Unit.PHASE_ALPHA, "Phase alpha survives the tint")
+	_near(hunter.appearance().a, Unit.PHASE_ALPHA, "Phase alpha survives the tint")
 	hunter._tick_tower_status(5.0)
 	hunter.skill_active[HunterSkills.ULTIMATE_SLOT] = 0.0
-	hunter._apply_phase_look()
-	_check(hunter.sprite.self_modulate.is_equal_approx(Color.WHITE), "tint and alpha clear when both end")
+	_check(hunter.appearance().is_equal_approx(Color.WHITE), "tint and alpha clear when both end")
 	_check(hunter.modulate.is_equal_approx(Color.WHITE), "the eliminated look on modulate is untouched")
 	hunter.get_parent().free()
 

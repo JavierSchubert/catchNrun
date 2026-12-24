@@ -7,11 +7,12 @@ extends Node2D
 ## PlateauMap.MAP_ORIGIN in match.tscn, so world (0, 0) is the map centre. Every getter returns
 ## WORLD positions (to_global), so callers never deal with the offset.
 ##
+## Only shapes: what the players see is the 3D map (assets/models/map), built from them.
+##
 ## Built from parts (assets/maps/volcano_map/parts/*.tscn) that can be moved and scaled:
-##   Ground        Sprite2D: the plain lowland under everything.
-##   Lava/*        lava pools: Art (lava.gdshader) + Body (StaticBody2D, obstacle layer).
-##   Props/*       stones (the lava spire): Art + Body.
-##   Plateaus/*    PlateauN: Art + Top (Area2D data, the walkable top) + Ramp (Area2D data, the
+##   Lava/*        lava pools: Body (StaticBody2D, obstacle layer).
+##   Props/*       stones (the lava spire): Body.
+##   Plateaus/*    PlateauN: Top (Area2D data, the walkable top) + Ramp (Area2D data, the
 ##                 stairs). Gate metadata (gate_cells / gate_axis / gate_door) on PlateauN.
 ##   Obstacles/*   map border + the generated cliff rim / band / ramp rails (world space, rebuilt
 ##                 by tools/volcano_map_terrain.py after moving a plateau).
@@ -151,45 +152,6 @@ func obstacle_bodies() -> Array[StaticBody2D]:
 	for node in find_children("*", "StaticBody2D", true, false):
 		bodies.append(node as StaticBody2D)
 	return bodies
-
-
-## The map as one small image (ground + every part where it stands now, like the game draws
-## it), `width` px wide: the minimap. Built once per call from the part textures, so a moved or
-## scaled part shows up without any baked preview.
-func preview_image(width := 512) -> Image:
-	var ground := get_node_or_null("Ground") as Sprite2D
-	if ground == null or ground.texture == null:
-		return null
-	var k := float(width) / PlateauMap.SIZE.x
-	var result := _image_of(ground.texture)
-	result.resize(width, roundi(PlateauMap.SIZE.y * k), Image.INTERPOLATE_BILINEAR)
-	var to_map := global_transform.affine_inverse()
-	for group in ["Lava", "Props", "Plateaus"]:
-		var root := get_node_or_null(group)
-		if root == null:
-			continue
-		for part in root.get_children():
-			var art := part.get_node_or_null("Art") as Sprite2D
-			if art == null or art.texture == null:
-				continue
-			var xform := to_map * art.global_transform
-			var size := art.texture.get_size() * xform.get_scale() * k
-			if size.x < 1.0 or size.y < 1.0:
-				continue
-			var image := _image_of(art.texture)
-			image.resize(roundi(size.x), roundi(size.y), Image.INTERPOLATE_BILINEAR)
-			var top_left := xform.origin * k - size * 0.5
-			result.blend_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i(top_left.round()))
-	return result
-
-
-static func _image_of(texture: Texture2D) -> Image:
-	var image := texture.get_image()
-	if image.is_compressed():
-		image.decompress()
-	image.clear_mipmaps()
-	image.convert(Image.FORMAT_RGBA8)
-	return image
 
 
 ## The first VolcanoMap in the tree (null in tests without a map).

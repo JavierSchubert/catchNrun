@@ -341,14 +341,17 @@ func _test_minimap_camera_frame() -> void:
 	minimap.size = Vector2(220.0, 146.0)
 	var bounds := minimap.map_bounds
 	var view := Vector2(1920.0, 1080.0)
-	var rect: Rect2 = MINIMAP_DOTS.camera_view_rect(minimap, bounds.get_center(), view, Vector2.ONE)
+	var frame: PackedVector2Array = MINIMAP_DOTS.camera_frame(minimap, bounds.get_center(), view, 1.0)
+	var rect := Rect2(frame[0], Vector2.ZERO)
+	for point in frame:
+		rect = rect.expand(point)
 	var full := minimap.draw_area_size() * (view / bounds.size)
 	_check(MINIMAP_DOTS.VIEW_RECT_SCALE < 1.0, "the camera frame is drawn smaller than the view")
 	_near(rect.size.x, full.x * MINIMAP_DOTS.VIEW_RECT_SCALE, "frame width is the scaled view width", 0.5)
 	_near(rect.size.y, full.y * MINIMAP_DOTS.VIEW_RECT_SCALE, "frame height is the scaled view height", 0.5)
 	_check(rect.get_center().distance_to(minimap.world_to_minimap(bounds.get_center())) < 0.5,
 		"the frame stays centred on the camera")
-	_check(MINIMAP_DOTS.camera_view_rect(minimap, Vector2.ZERO, view, Vector2.ZERO).size == Vector2.ZERO,
+	_check(MINIMAP_DOTS.camera_frame(minimap, Vector2.ZERO, view, 0.0).is_empty(),
 		"a degenerate zoom draws no frame")
 	minimap.free()
 

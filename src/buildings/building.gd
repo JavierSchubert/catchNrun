@@ -84,7 +84,6 @@ var _emergency_cooldown_left := 0.0
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var visual: Polygon2D = $Visual
-@onready var art: Sprite2D = $Art
 @onready var health: HealthComponent = $Health
 @onready var health_bar: HealthBar = $HealthBar
 @onready var shield: ShieldComponent = $Shield
@@ -901,7 +900,6 @@ func _refresh_visuals() -> void:
 		progress_bar.visible = state != State.IDLE
 		progress_bar.value = progress_ratio * 100.0
 	modulate = Color(1, 1, 1, 0.6) if state == State.UNDER_CONSTRUCTION else Color.WHITE
-	_refresh_building_art()
 
 
 func _on_health_changed(current: float, maximum: float) -> void:
@@ -1004,7 +1002,7 @@ func _exit_tree() -> void:
 	_notify_selection_cleared()
 
 
-## Base plate under structures with art: shows the solid footprint (see _apply_footprint_visual).
+## Base plate under the 3D model: shows the solid footprint (see _apply_footprint_visual).
 const FOOTPRINT_PLATE_COLOR := Color(0.05, 0.02, 0.02, 0.5)
 const FOOTPRINT_EDGE_COLOR := Color(0.0, 0.0, 0.0, 0.65)
 
@@ -1038,18 +1036,15 @@ func _apply_footprint_visual() -> void:
 		Vector2(half.x, half.y),
 		Vector2(-half.x, half.y),
 	])
-	## With art, the polygon becomes a dark base plate the size of the real footprint: Tower /
-	## Mine art is narrower than its cells, and without the plate a gap between two structures
-	## looks walkable although their colliders touch (2026-12-02 feedback).
+	## A dark base plate the size of the real footprint: models are narrower than their cells, and
+	## without the plate a gap between two structures looks walkable although their colliders touch
+	## (2026-12-02 feedback).
 	visual.color = fill_color if def == null else FOOTPRINT_PLATE_COLOR
 	visual.visible = true
 	_apply_footprint_edge(half, def != null)
-	if art != null:
-		art.visible = def != null
-		_refresh_building_art()
 
 
-## Dark outline around the base plate (only under structures with art).
+## Dark outline around the base plate.
 func _apply_footprint_edge(half: Vector2, shown: bool) -> void:
 	var edge := get_node_or_null("FootprintEdge") as Line2D
 	if edge == null:
@@ -1066,15 +1061,3 @@ func _apply_footprint_edge(half: Vector2, shown: bool) -> void:
 		Vector2(inset.x, inset.y), Vector2(-inset.x, inset.y),
 	])
 	edge.visible = shown
-
-
-func _refresh_building_art() -> void:
-	if def == null or art == null:
-		return
-	var texture := BuildingIcons.art_for_def(def, level)
-	if art.texture != texture:
-		art.texture = texture
-	var size_cells := BuildGrid.positive_footprint(footprint)
-	var cell := grid.cell_size if grid != null else 32.0
-	var pixel_size := Vector2(size_cells) * cell
-	art.scale = pixel_size / Vector2(texture.get_size())

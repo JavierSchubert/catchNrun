@@ -1,7 +1,7 @@
 class_name UnitModel
 extends EntityModel
 ## Hunter or Runner in 3D. Everything is derived from what every peer already knows about the
-## Unit: its movement, health, skills and the HunterWeapon swing.
+## Unit: its movement, health, skills and Unit.swung.
 
 ## The five looks of the lobby (sprite_index 0-4) per role.
 const HUNTERS: Array[StringName] = [&"hunter_guardian", &"hunter_specter", &"hunter_archon", &"hunter_phaseblade", &"hunter_conduit"]
@@ -50,30 +50,12 @@ func setup(p_entity: Node2D, model_name: StringName, size := 1.0) -> void:
 	_last_health = unit.health.current
 	_last_timers = _skill_timers()
 	place_at(_last_place)
-	## The 2D figure and its sword stay out of the picture on the ground.
-	unit.sprite.visibility_layer = WorldView.ART_LAYER
-	var weapon := unit.get_node_or_null(Unit.WEAPON_NODE) as HunterWeapon
-	if weapon != null:
-		weapon.visibility_layer = WorldView.ART_LAYER
-		weapon.swung.connect(_on_swung)
 	if unit.role() == RoleConfig.Role.HUNTER:
+		unit.swung.connect(_on_swung)
 		effects = UnitEffects.new()
 		add_child(effects)
 		effects.setup(unit, view)
 	view.play(&"idle")
-
-
-func release() -> void:
-	super()
-	if not is_instance_valid(unit):
-		return
-	if effects != null:
-		effects.release()
-	var icons := _status_icons()
-	if icons != null:
-		icons.top_level = false
-		icons.visibility_layer = 1
-		icons.position.x = 0.0
 
 
 func follow(delta: float, on_screen: bool) -> void:
@@ -106,7 +88,7 @@ func follow(delta: float, on_screen: bool) -> void:
 		_play_base(speed)
 	_yaw = lerp_angle(_yaw, _wanted_yaw, 1.0 - exp(-TURN_SPEED * delta))
 	view.rotation.y = _yaw
-	shade(1.0, unit.sprite.self_modulate, delta)
+	shade(1.0, unit.appearance(), delta)
 	_refresh_outline()
 	if effects != null:
 		effects.follow(delta)
@@ -213,7 +195,7 @@ func _fall(delta: float) -> void:
 
 
 func _refresh_outline() -> void:
-	var color := Color(unit.selection_affinity_color(GameManager.local_peer_id()), 0.55 * unit.sprite.self_modulate.a)
+	var color := Color(unit.selection_affinity_color(GameManager.local_peer_id()), 0.55 * unit.appearance().a)
 	if not color.is_equal_approx(_outline_color):
 		_outline_color = color
 		view.set_shader_value(&"team_color", color)

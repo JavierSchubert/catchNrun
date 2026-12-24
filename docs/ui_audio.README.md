@@ -96,7 +96,7 @@ Layout:
 
 - Gear button (`AnimatedButton` 64px) docks **top-right**: offsets L −88 / T 12 / R −16 / B 92, exposed as `SettingsMenu.DOCK_OFFSET_*` constants. It stays clear of the bottom-right build/manage panel.
 - **Reserved gear area (WP-20 A):** `SettingsMenu.DOCK_RESERVED_RIGHT` = `DOCK_OFFSET_LEFT − DOCK_GAP` = −(88 + 12) = **−100**. Reserved for any top-right chrome placed left of the gear. Since 2026-11-28 all sandbox / god-mode chrome lives in the **left** half (§6), so nothing of it is near the gear or its audio overlay.
-- Opens an audio overlay with Music + SFX rows (`audio_control_v2`), mute icons from `assets/sprites/buttons/sound.png` atlases. **The overlay opens to the LEFT of the gear (WP-20 B):** `x = gear.x − overlay.width − 8`, `y = gear.y` (top-aligned with the gear), then clamped into the screen with a 16 px margin (`SettingsMenu._place_overlay`). A left click outside overlay and gear closes it (unchanged).
+- Opens a settings overlay (`audio_overlay`) with Music + SFX rows (`audio_control_v2`, mute icons from `assets/sprites/buttons/sound.png` atlases) and the **Graphics** choice (`ViewQuality`: Auto / High / Medium / Low, saved in `user://settings.cfg`; applies at once). Auto starts high and steps down while a match stays below 40 fps; if even Low is no faster, it returns to High. **The overlay opens to the LEFT of the gear (WP-20 B):** `x = gear.x − overlay.width − 8`, `y = gear.y` (top-aligned with the gear), then clamped into the screen with a 16 px margin (`SettingsMenu._place_overlay`). A left click outside overlay and gear closes it (unchanged).
 
 Attached from:
 
@@ -158,24 +158,24 @@ The lobby's **Sandbox** button (hidden in browsers; also `--scene=sandbox`) call
 
 ## 7. Hunter skill effects in the world (WP-32)
 
-Every player must be able to read what the Hunter is doing, without extra numbers. `SkillEffects` (`src/skills/skill_effects.gd`) is created as a child of every Hunter unit (`Unit._ready`), so fog / visibility hide it together with the Hunter. It only reads the replicated skill state (`Unit.skill_effect_left`, slot-based, any loadout), so host and clients draw the same.
+Every player must be able to read what the Hunter is doing, without extra numbers. `SkillEffects` (`src/skills/skill_effects.gd`: rings on the ground, status icons) is a child of every Hunter unit (`Unit._ready`), `UnitEffects` (`src/world3d/unit_effects.gd`: effects on the body) of his 3D model, so fog / visibility hide both together with the Hunter. They only read the replicated skill state (`Unit.skill_effect_left`, slot-based, any loadout), so host and clients draw the same.
 
 | Skill | World effect |
 | --- | --- |
-| Sprint | Faint afterimages of the Hunter sprite behind him (5-sample ring buffer, every 0.05 s) |
-| Breaker (armed) | The sword glows orange (additive pulse over the blade, `HunterWeapon.set_glow`) until the strike is used |
-| Frenzy | Pulsing red aura ring under the Hunter |
-| Plunder | Four light blue crystal sparks circling him |
-| Phase | The unit draws him see-through (`Unit.PHASE_ALPHA`); a soft pale shimmer ring on top |
+| Sprint | A streak of light behind him |
+| Breaker (armed) | His blades glow orange until the strike is used |
+| Frenzy | Red edge on the body, pulsing red ring on the ground |
+| Plunder | Light blue crystals circling him |
+| Phase | See-through (`Unit.PHASE_ALPHA`) with a pale edge; a soft pale ring on the ground |
 | Seek | Caster only: dashed aim ring at the cursor, then a blue ring around the revealed area (`SeekOverlay`, above the fog) and on the minimap |
 
-Above the name label a small row of **status icons** (18 px, `SkillIcons`, dark backdrop) lists every running effect in the order Sprint, Breaker, Frenzy, Plunder, Phase. Aura and afterimages draw under the sprite (`z_index -1`), the icons above it. Cost: one `_process` per Hunter reading five timers; a layer only redraws while visible; no per-frame allocations. No cast sounds: `SoundManager` has no fitting positional one-shot yet. Test: `tests/skills/skill_effects_test.tscn`.
+Above the name label a small row of **status icons** (18 px, `SkillIcons`, dark backdrop) lists every running effect in the order Sprint, Breaker, Frenzy, Plunder, Phase. Cost: one `_process` per Hunter reading five timers; a ring only redraws while visible. No cast sounds: `SoundManager` has no fitting positional one-shot yet. Tests: `tests/skills/skill_effects_test.tscn`, `tests/world3d/world3d_test.tscn`.
 
 ---
 
 ## 8. Related map / camera notes
 
-- Active match map: `assets/maps/volcano_map/volcano_map.tscn` (ground + parts, docs/volcano_map.README.md §3); the minimap shows a picture of the 3D map (`ModelPictures.MINIMAP`; 2D view: the same art composed at match start, `VolcanoMap.preview_image`), scaled to its 220×146 frame (3:2).
+- Active match map: `assets/maps/volcano_map/volcano_map.tscn` (docs/volcano_map.README.md §3); the minimap shows a picture of the 3D map (`ModelPictures.MINIMAP`), scaled to its 220×146 frame (3:2).
 - Optional props + editor spawn-ring preview on the arena; gizmos hide at runtime.
 - Camera overscroll, UI-aware edge scroll, and no kill-recenter: `docs/controls.README.md` §2.
 - Context mouse cursors (sword, wrench, heal cross, ...): `docs/controls.README.md` §6.

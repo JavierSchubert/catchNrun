@@ -149,7 +149,7 @@ All queries answer for the local player's team. Get the node with `VisionSystem.
 | `can_see_unit(unit) -> bool` | Own team always; enemy only in current vision |
 | `can_see_building(building) -> bool` | Own team always; enemy when any footprint cell is visible |
 | `last_known_buildings()` | All remembered enemy structures (`VisionKnowledge.LastKnownBuilding`) |
-| `hidden_last_known_buildings()` | Remembered structures not currently visible: what ghosts draw |
+| `hidden_last_known_buildings()` | Remembered structures not currently visible: what ghosts show |
 | `get_vision_range(node) -> float` | Range of a Unit or Building |
 | `viewer_role() -> int` | `RoleConfig.Role` of the viewing team |
 | `update_vision()` | Force an immediate refresh (tests / tools) |

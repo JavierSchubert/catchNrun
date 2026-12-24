@@ -1,22 +1,20 @@
 class_name WorldView
 extends RefCounted
-## The one place that converts between the screen and 2D game positions, for the 2D and the 3D
-## view. Everything that asks "where in the world is the mouse?" calls WorldView.mouse(self)
+## The one place that converts between the screen and flat (2D) game positions. Everything that asks "where in the world is the mouse?" calls WorldView.mouse(self)
 ## instead of get_global_mouse_position().
 ##
-## The match camera (Camera2D: position + zoom) steers both views. In 3D it is the point the
-## perspective camera looks at; zoom 1 shows as many cells across the middle of the screen as in 2D.
+## The match camera (Camera2D: position + zoom) steers the 3D camera: its position is the point the
+## 3D camera looks at, zoom 1 shows one game px per screen px across the middle of the screen.
+## Without the 3D view (headless tests, isolated scenes) positions are read from the flat world.
 
 ## How steep the 3D camera looks down (90 = straight from above).
 const PITCH := deg_to_rad(58.0)
 ## Vertical opening angle of the 3D camera.
 const FOV := deg_to_rad(30.0)
-## Canvas layer (bit) of everything drawn in the 2D world. The 3D view takes it off the screen.
+## Canvas layer (bit) of everything drawn in the 2D world. The 3D view puts it on the ground.
 const WORLD_LAYER := 2
-## Canvas layer (bit) of the 2D art that a 3D model replaces: only the 2D view shows it.
-const ART_LAYER := 4
 ## Canvas layer (bit) of names and bars that the 3D view places above the models.
-const CHROME_LAYER := 8
+const CHROME_LAYER := 4
 ## Steps of the search along a mouse ray between plateau height and lowland.
 const RAY_STEPS := 16
 

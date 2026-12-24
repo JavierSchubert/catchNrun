@@ -1,7 +1,7 @@
 extends Node
 ## The 3D view of a match: the models (assets/models, ModelView: every model opens, has its
 ## images, tiers and animations), ground heights, screen <-> world conversion, the match camera
-## in 3D, switching between the 2D and the 3D view, and the models that follow units and structures.
+## in 3D, its quality levels, and the models that follow units and structures.
 ##   godot --headless --path . res://tests/world3d/world3d_test.tscn
 
 const REQUIRED := {
@@ -23,7 +23,8 @@ func _ready() -> void:
 	_test_ground_height()
 	_test_screen_conversion()
 	await _test_camera()
-	await _test_switch()
+	_test_quality()
+	await _test_view()
 	await _test_entity_models()
 	print("world3d_test: %s" % ("OK" if _failed == 0 else "%d FAILED" % _failed))
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -170,7 +171,7 @@ func _test_screen_conversion() -> void:
 				_check(seen.distance_to(screen) < 0.5, "%s, zoom %.1f: same place as the 3D camera shows" % [text, zoom])
 	WorldView.is_3d = false
 	WorldView.ground = null
-	_check(WorldView.offset(VIEW, VIEW, 2.0) == VIEW * 0.25, "2D: plain zoomed screen distance")
+	_check(WorldView.offset(VIEW, VIEW, 2.0) == VIEW * 0.25, "without the view: plain zoomed screen distance")
 	viewport.free()
 	map.free()
 
@@ -188,7 +189,7 @@ func _test_camera() -> void:
 	var before: Vector2 = camera.global_position + WorldView.offset(cursor, view, camera.zoom_factor)
 	camera.zoom_by_wheel(2, cursor)
 	var after: Vector2 = camera.global_position + WorldView.offset(cursor, view, camera.zoom_factor)
-	_check(before.distance_to(after) < 0.5, "3D: the ground under the cursor stays while zooming")
+	_check(before.distance_to(after) < 0.5, "the ground under the cursor stays while zooming")
 	## Scrolled fully out, each map corner is on the screen, at least the padding away from its edges.
 	camera.zoom_factor = 1.0
 	for x in [-1.0, 1.0]:
@@ -199,37 +200,79 @@ func _test_camera() -> void:
 			var seen := WorldView.project(corner, 0.0, view, camera.global_position, 1.0)
 			var room: float = camera.bound_padding - 1.0
 			_check(Rect2(Vector2.ZERO, view).grow_individual(-room if x < 0 else 0.0, -room if y < 0 else 0.0,
-				-room if x > 0 else 0.0, -room if y > 0 else 0.0).has_point(seen), "3D: map corner %s can be scrolled into view (%s)" % [Vector2(x, y), seen])
+				-room if x > 0 else 0.0, -room if y > 0 else 0.0).has_point(seen), "map corner %s can be scrolled into view (%s)" % [Vector2(x, y), seen])
 	camera.free()
 	WorldView.is_3d = false
 
 
-func _test_switch() -> void:
+func _test_view() -> void:
 	GameManager.prepare_game_test()
 	var game := (load(MATCH) as PackedScene).instantiate()
 	add_child(game)
 	await get_tree().process_frame
-	var map := game.get_node("VolcanoMap") as VolcanoMap
-	_check(not WorldView.is_3d and game.get_node_or_null("MatchView3D") == null, "a match starts in 2D")
-	game._show_3d(true)
+	_check(not WorldView.is_3d and game.get_node_or_null("MatchView3D") == null, "a headless match runs without the view")
+	game.show_3d()
 	await get_tree().process_frame
-	_check(WorldView.is_3d and not map.visible, "3D replaces the 2D map art")
-	_check(get_viewport().canvas_cull_mask & game.visibility_layer == 0, "3D takes the 2D world off the screen")
+	_check(WorldView.is_3d and get_viewport().get_camera_3d() != null, "the view shows the match in 3D")
+	_check(get_viewport().canvas_cull_mask & game.visibility_layer == 0, "what lies flat is taken off the screen")
 	_check(get_viewport().canvas_cull_mask & 1 == 1, "the HUD stays on the screen")
-	_test_pictures(map)
-	var minimap := (load("res://ui/hud/minimap/minimap.tscn") as PackedScene).instantiate() as MatchMinimap
-	game.add_child(minimap)
-	await _frames(2)
-	_check(minimap.map_texture == ModelPictures.MINIMAP, "3D: the minimap shows the 3D map")
-	game._show_3d(false)
-	await get_tree().process_frame
-	_check(not WorldView.is_3d and map.visible and get_viewport().get_camera_3d() == null, "back to 2D")
-	await _frames(2)
-	_check(minimap.map_texture != ModelPictures.MINIMAP, "2D: the minimap shows the 2D map")
-	_check(get_viewport().canvas_cull_mask & game.visibility_layer != 0, "the 2D world is back on the screen")
-	game._show_3d(true)
+	_test_pictures(game.get_node("VolcanoMap") as VolcanoMap)
+
+	## The player's quality setting reaches the picture.
+	var kept := SettingsManager.graphics
+	var picture := game.get_node("MatchView3D/WorldPicture") as SubViewport
+	SettingsManager.graphics = ViewQuality.Setting.HIGH
+	SettingsManager.graphics_changed.emit()
+	var fine := picture.size
+	_check(get_viewport().msaa_3d != Viewport.MSAA_DISABLED and _sun(game).shadow_enabled, "high: smooth edges and shadows")
+	SettingsManager.graphics = ViewQuality.Setting.LOW
+	SettingsManager.graphics_changed.emit()
+	_check(get_viewport().msaa_3d == Viewport.MSAA_DISABLED and not _sun(game).shadow_enabled, "low: neither")
+	_check(get_viewport().scaling_3d_scale < 1.0 and picture.size.x < fine.x, "low: fewer pixels")
+	SettingsManager.graphics = kept
 	game.free()
-	_check(not WorldView.is_3d, "leaving the match ends the 3D view")
+	_check(not WorldView.is_3d and get_viewport().canvas_cull_mask & WorldView.WORLD_LAYER != 0 \
+		and is_equal_approx(get_viewport().scaling_3d_scale, 1.0), "leaving the match ends the view")
+
+
+func _sun(game: Node) -> DirectionalLight3D:
+	return game.find_children("*", "DirectionalLight3D", true, false)[0] as DirectionalLight3D
+
+
+## AUTO: down while the game is slow, back up when that does not help.
+func _test_quality() -> void:
+	var slow := ViewQuality.SLOW_FPS * 0.5
+	var fast := ViewQuality.SLOW_FPS * 1.5
+	var quality := ViewQuality.new()
+	_run(quality, fast, 60.0)
+	_check(quality.level == ViewQuality.Level.HIGH, "a fast game stays at high")
+
+	quality = ViewQuality.new()
+	_run(quality, slow, ViewQuality.WARM_UP)
+	_check(quality.level == ViewQuality.Level.HIGH, "a slow start does not count")
+	_run(quality, slow, ViewQuality.WINDOW * 1.2)
+	_run(quality, fast, 60.0)
+	_check(quality.level == ViewQuality.Level.HIGH, "nor does a short dip")
+	_run(quality, slow, ViewQuality.WINDOW * (ViewQuality.SLOW_WINDOWS + 1))
+	_check(quality.level == ViewQuality.Level.MEDIUM, "a slow game steps down")
+	_run(quality, fast, 60.0)
+	_check(quality.level == ViewQuality.Level.MEDIUM, "and stays where it is fast enough")
+
+	quality = ViewQuality.new()
+	_run(quality, slow, 60.0)
+	_check(quality.level == ViewQuality.Level.HIGH, "no gain at low: something else is slow, back to high")
+	_run(quality, slow, 60.0)
+	_check(quality.level == ViewQuality.Level.HIGH, "for good")
+
+	quality = ViewQuality.new()
+	_run(quality, slow * 0.5, ViewQuality.WARM_UP + ViewQuality.WINDOW * (ViewQuality.SLOW_WINDOWS + 1))
+	_run(quality, slow, 60.0)
+	_check(quality.level == ViewQuality.Level.LOW, "low stays when it is clearly faster, even if still slow")
+
+
+func _run(quality: ViewQuality, fps: float, seconds: float) -> void:
+	for i in int(seconds * fps):
+		quality.measure(1.0 / fps)
 
 
 func _test_entity_models() -> void:
@@ -250,14 +293,14 @@ func _test_entity_models() -> void:
 	camera.enabled = true
 	camera.make_current()
 	camera.set_process(false)
-	game._show_3d(true)
+	game.show_3d()
 	await _frames(2)
 	var models := game.get_node("MatchView3D/EntityModels") as EntityModels
 	var shop := get_tree().get_first_node_in_group("item_shop") as ItemShop
 	_check(models.model_of(runner) != null and models.model_of(hunter) != null and models.model_of(shop) != null,
 		"units and the shop have models")
 	var picture := game.get_node("MatchView3D/WorldPicture") as SubViewport
-	for art: CanvasItem in [runner.sprite, hunter.get_node(Unit.WEAPON_NODE), shop.art, runner.name_label]:
+	for art: CanvasItem in [runner.name_label, runner.health_bar, hunter.name_label]:
 		_check(picture.canvas_cull_mask & art.visibility_layer == 0, "%s is not drawn on the ground" % art.name)
 
 	## A Runner on the move: place, facing, animation.
@@ -288,7 +331,7 @@ func _test_entity_models() -> void:
 	var hunter_model := models.model_of(hunter) as UnitModel
 	_check(hunter.visible and hunter_model.visible, "the Hunter next to the Runner is shown")
 	_check(_picked(models, hunter_model) == hunter, "his body can be clicked")
-	(hunter.get_node(Unit.WEAPON_NODE) as HunterWeapon).play_swing(runner.global_position, 0.2)
+	hunter.call("_broadcast_swing", runner.global_position)
 	_check(hunter_model.view.current_animation() in [&"attack_a", &"attack_b"], "a swing plays an attack")
 	await _frames(20)
 	_check(hunter_model.view.basis.z.normalized().x < -0.85, "he turns to his target")
@@ -301,10 +344,7 @@ func _test_entity_models() -> void:
 	await _test_structure_models(game, models, runner, hunter)
 	await _test_effects(models, camera, runner, hunter)
 
-	_check(runner.name_label.top_level and runner.name_label.position.distance_to(name_home) > 1.0, "3D: the name is placed above the model")
-	game._show_3d(false)
-	await _frames(1)
-	_check(runner.name_label.position.is_equal_approx(name_home) and not runner.name_label.top_level, "2D: the name is back in its place")
+	_check(runner.name_label.top_level and runner.name_label.position.distance_to(name_home) > 1.0, "the name is placed above the model")
 	game.free()
 
 
@@ -368,7 +408,7 @@ func _test_effects(models: EntityModels, camera: Camera2D, runner: Unit, hunter:
 	await _frames(20)
 	var hunter_model := models.model_of(hunter) as UnitModel
 
-	## A shot: from the gun down to the body, then it is gone. Only its flat picture is off the ground.
+	## A shot: from the gun down to the body, then it is gone.
 	var shot := (load("res://src/combat/projectile.tscn") as PackedScene).instantiate() as Projectile
 	runner.get_parent().add_child(shot)
 	shot.setup(runner.global_position, hunter, 600.0)
@@ -412,7 +452,7 @@ func _test_effects(models: EntityModels, camera: Camera2D, runner: Unit, hunter:
 		hunter.sync_position = hunter.position
 		await get_tree().process_frame
 	_check(_shader_value(hunter_model, &"charge").a > 0.5, "Breaker: the blades glow")
-	_check(hunter_model.effects.crystal_count() == SkillEffects.SPARK_COUNT, "Plunder: crystals circle him")
+	_check(hunter_model.effects.crystal_count() == UnitEffects.CRYSTAL_COUNT, "Plunder: crystals circle him")
 	_check(hunter_model.effects.is_streaking(), "Sprint: a streak of light")
 	for slot in 3:
 		hunter.skill_active[slot] = 0.0

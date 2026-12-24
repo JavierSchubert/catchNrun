@@ -25,7 +25,6 @@ static var _flash_mesh: Mesh
 
 func setup(p_projectile: Projectile) -> void:
 	projectile = p_projectile
-	projectile.sprite.visibility_layer = WorldView.ART_LAYER
 	_start = projectile.global_position
 	_start_height = WorldView.height_at(_start) + GUN_HEIGHT
 	if _bolt_mesh == null:

@@ -347,14 +347,6 @@ func _test_sprite_sync_data() -> void:
 	})
 	_check(int(normalized[1].sprite_index) == 3, "sprite selection survives roster synchronization")
 	_check(int(normalized[2].sprite_index) == 0, "missing sprite selection gets the default")
-	_check(
-		Unit.sprite_texture(2, RoleConfig.Role.RUNNER).resource_path.ends_with("Player_3.png"),
-		"Runner sprite indices use Player assets"
-	)
-	_check(
-		Unit.sprite_texture(2, RoleConfig.Role.HUNTER).resource_path.ends_with("Enemy_3.png"),
-		"Hunter sprite indices use Enemy assets"
-	)
 
 
 func _test_health_bar() -> void:
@@ -394,7 +386,7 @@ func _test_match_presentation() -> void:
 		"res://src/units/hunter/hunter.tscn",
 	]
 	var peer_ids := [1, 2]
-	var expected_sprites := ["Player_3.png", "Enemy_5.png"]
+	var expected_looks := [2, 4]
 	var shapes: Array[Shape2D] = []
 	for index in scene_paths.size():
 		var scene_path: String = scene_paths[index]
@@ -406,19 +398,12 @@ func _test_match_presentation() -> void:
 		unit.name = str(peer_ids[index])
 		add_child(unit)
 		_check(unit.get_node_or_null("HealthBar") is HealthBar, "%s includes a health bar" % scene_path)
-		var sprite := unit.get_node_or_null("Sprite") as Sprite2D
 		var health_bar := unit.get_node_or_null("HealthBar") as HealthBar
 		var name_label := unit.get_node_or_null("NameLabel") as Label
 		var collision := unit.get_node_or_null("CollisionShape2D") as CollisionShape2D
 		var collision_circle := collision.shape as CircleShape2D if collision != null else null
-		## WP-38: the body radius comes from RoleConfig (Runner 14, Hunter 28) and the sprite
-		## scales with it from the 16 px / 0.24 reference.
+		## WP-38: the body radius comes from RoleConfig.
 		var radius: float = (unit as Unit).config.body_radius
-		_check(
-			sprite != null and health_bar != null
-				and is_equal_approx(sprite.scale.x, 0.24 * radius / Unit.REFERENCE_BODY_RADIUS),
-			"%s scales the sprite with its body size" % scene_path
-		)
 		_check(
 			name_label != null and health_bar != null
 				and name_label.offset_bottom < health_bar.offset_top
@@ -426,17 +411,15 @@ func _test_match_presentation() -> void:
 			"%s places the name above an unscaled health bar" % scene_path
 		)
 		_check(
-			sprite != null and collision_circle != null
-				and is_equal_approx(collision_circle.radius, radius)
-				and collision_circle.radius * 2.0 < 150.0 * sprite.scale.x,
-			"%s uses a circular collision shape (r %s) slightly smaller than the sprite" % [scene_path, radius]
+			collision_circle != null and is_equal_approx(collision_circle.radius, radius),
+			"%s uses a circular collision shape of its body size (r %s)" % [scene_path, radius]
 		)
 		if collision_circle != null:
 			_check(not shapes.has(collision_circle), "%s owns its collision shape (not the shared one)" % scene_path)
 			shapes.append(collision_circle)
 		_check(
-			sprite != null and sprite.texture.resource_path.ends_with(expected_sprites[index]),
-			"%s displays the selected role sprite" % scene_path
+			(unit as Unit).look() == expected_looks[index],
+			"%s has the look chosen in the lobby" % scene_path
 		)
 		_check(
 			health_bar != null and is_equal_approx(health_bar.progress_bar.value, 1.0),
@@ -457,7 +440,6 @@ func _test_match_presentation() -> void:
 		return
 	var match_root := match_scene.instantiate()
 	var arena := match_root.get_node_or_null("VolcanoMap") as Node2D
-	var artwork := arena.get_node_or_null("Ground") as Sprite2D if arena != null else null
 	var camera := match_root.get_node_or_null("MatchCamera") as Camera2D
 	var camera_script := load("res://game/camera/match_camera.gd") as Script
 	var default_camera := Camera2D.new()
@@ -465,11 +447,6 @@ func _test_match_presentation() -> void:
 	_check(
 		arena != null and arena.position.is_equal_approx(PlateauMap.MAP_ORIGIN),
 		"the match scene uses the Volcano map at PlateauMap.MAP_ORIGIN (WP-38)"
-	)
-	_check(
-		artwork != null and artwork.texture != null
-			and str(artwork.texture.resource_path).ends_with("maps/volcano_map/ground.png"),
-		"the Volcano map shows its ground art"
 	)
 	_check(
 		PlateauMap.world_bounds().is_equal_approx(Unit.MAP_BOUNDS),

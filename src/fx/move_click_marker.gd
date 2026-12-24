@@ -74,8 +74,8 @@ static func spawn_on(target: Node2D, color: Color = ATTACK_COLOR) -> MoveClickMa
 		return null
 	var marker := MoveClickMarker.new()
 	marker.ring_color = color
-	## In 3D the model covers the middle: the ring runs around it.
-	if WorldView.is_3d and target.has_method("selection_hit_radius"):
+	## The model covers the middle: the ring runs around it.
+	if target.has_method("selection_hit_radius"):
 		marker.ring_radius = maxf(RING_RADIUS, float(target.call("selection_hit_radius")) * 1.2)
 	target.add_child(marker)
 	marker.position = Vector2.ZERO

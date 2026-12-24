@@ -1,6 +1,6 @@
 # 3D art of CatchNRun
 
-Sources and detailed models for the move to 3D. Godot ignores this folder (`.gdignore`); the game loads the
+Sources and detailed models. Godot ignores this folder (`.gdignore`); the game loads the
 reduced models in `assets/models`, built by `game/`.
 
 | Path | What |
@@ -9,11 +9,12 @@ reduced models in `assets/models`, built by `game/`.
 | `models/v2/` | Current models: `units`, `buildings`, `terrain` as `.glb`, `*_crimson.jpg` = colours of the second skin, `manifest.json` = sizes, triangles, animations |
 | `models/v1/` | First iteration (flat colours), only kept for comparison. Its scripts: `git show 5121dfd:art/blender/...` |
 | `game/` | Makes `assets/models` from `models/v2`: about 1/7 of the triangles, the look baked into 512 px images (`build.mjs`, `hidden.py`, `bake.py`). Triangle budgets, image size and the shipped skin per type are at the top of `build.mjs` |
+| `ui/` | UI pictures and icon variants the game does not use at the moment |
 | `moodboard/` | Builds the self-contained comparison page |
 
 ## Conventions
 
-- 1 unit = 1 build cell (64 px in the 2D game). Models stand on 0 and face -Y in Blender (+Z in Godot).
+- 1 unit = 1 build cell (64 px in the game rules). Models stand on 0 and face -Y in Blender (+Z in Godot).
 - Upgrade levels are separate meshes `<model>_tier1` ... `_tier4`: show all up to the current level.
 - Every unit and building has two materials: `<model>` and `<model>_glow` (self-lit parts). Skins swap the colour image of both.
 - `caldera_map` is generated from `assets/maps/volcano_map` (same plateaus, ramps, lava): rebuild it after map changes.

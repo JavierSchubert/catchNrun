@@ -1,9 +1,13 @@
 extends Node
 ## Persists audio / display preferences and applies them at boot.
 
+signal graphics_changed
+
 const SAVE_PATH := "user://settings.cfg"
 
 var fullscreen: bool = false
+## ViewQuality.Setting: how finely the 3D view is drawn.
+var graphics: int = ViewQuality.Setting.AUTO
 
 
 func _ready() -> void:
@@ -22,6 +26,12 @@ func apply_display() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 
+func set_graphics(setting: int) -> void:
+	graphics = clampi(setting, 0, ViewQuality.SETTING_NAMES.size() - 1)
+	graphics_changed.emit()
+	save_settings()
+
+
 func persist_audio() -> void:
 	if SoundManager == null:
 		return
@@ -36,6 +46,7 @@ func save_settings() -> void:
 		config.set_value("audio", "music_muted", SoundManager.music_muted)
 		config.set_value("audio", "sfx_muted", SoundManager.sfx_muted)
 	config.set_value("video", "fullscreen", fullscreen)
+	config.set_value("video", "graphics", graphics)
 	config.save(SAVE_PATH)
 
 
@@ -44,6 +55,7 @@ func load_settings() -> void:
 	if config.load(SAVE_PATH) != OK:
 		return
 	fullscreen = bool(config.get_value("video", "fullscreen", fullscreen))
+	graphics = clampi(int(config.get_value("video", "graphics", graphics)), 0, ViewQuality.SETTING_NAMES.size() - 1)
 
 
 func _sync_audio_from_disk() -> void:

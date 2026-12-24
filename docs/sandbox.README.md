@@ -236,7 +236,6 @@ written to disk by a careless Save.
 | --- | --- |
 | `G` | Minimize / expand the god-mode panel |
 | `F2` | God-mode panel → All values (again: back to the previous tab) |
-| `F4` | Switch the match between the 3D view (default) and the old 2D view |
 | `Esc` | Leave All values, or close the scenario picker |
 
 `F2` is free of gameplay bindings (`Q` `W` `E` `R`, `1`–`4`, `A`, `C`, `F`, `G`, `H`, `T`,

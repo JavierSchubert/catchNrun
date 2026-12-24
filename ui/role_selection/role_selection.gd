@@ -122,7 +122,7 @@ func _player_row(peer_id: int, player_name: String, displayed_role: int, sprite_
 	for index in GameManager.SPRITE_COUNT:
 		var sprite_button := TextureButton.new()
 		sprite_button.name = "SpriteOption%d" % (index + 1)
-		sprite_button.custom_minimum_size = Vector2(32, 32)
+		sprite_button.custom_minimum_size = Vector2(56, 56)
 		sprite_button.ignore_texture_size = true
 		## The pictures are much larger than the button.
 		sprite_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS

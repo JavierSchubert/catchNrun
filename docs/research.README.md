@@ -12,7 +12,7 @@ The Runner's long-term progression: a **Research Center** researches upgrades th
 | Research tier opened | 1 | 2 | 3 |
 
 - Build key `R` in the build panel, 2 × 2, **one per player** (`ConstructionManager.is_capped`, same rule as the Crystal Mine). Upgrade with `[R] Upgrade`.
-- Data: `balance/buildings/research_center.tres` (kind `RESEARCH_CENTER`, `research_cancel_refund` = 0.5). Scene: `src/buildings/research_center.tscn`. HUD icon: picture of the 3D model (`ModelPictures`); 2D view: placeholder `BuildingIcons.research_center_icon()`.
+- Data: `balance/buildings/research_center.tres` (kind `RESEARCH_CENTER`, `research_cancel_refund` = 0.5). Scene: `src/buildings/research_center.tscn`. HUD icon: picture of the 3D model (`ModelPictures`).
 
 ## 2. Research system
 
@@ -73,7 +73,7 @@ A Tower takes **one** specialization, free, once, never switched (`Building.towe
 | Wound | `tower_wound` | −40 / 60 / 80 % for 3 s | Every landed shot cuts the Hunter's **health regeneration and lifesteal chance**. The cut is a PERCENT modifier, applied after flat bonuses, so Frenzy's and Bloodthirst's lifesteal shrink too. |
 | Warden | `tower_warden` | +25 / 40 / 60 % range | A PERCENT `ATTACK_RANGE` modifier on the Tower (attack and acquisition range). |
 
-- **Status effects (F-7):** Frost and Wound run on the Hunter as timers, host-side (`Unit.apply_tower_status`). A new hit resets the timer to the full duration; when two Towers of different research levels hit, the stronger effect wins. A shot that Phase swallowed (0 damage) applies nothing. The seconds left and the strength are replicated on the Unit (`status_frost_left` / `_value`, `status_wound_left` / `_value`), so every peer builds the same stat cuts (movement, attack speed, regeneration, lifesteal in the selection panel) and draws the same **tint**: Frost bluish, Wound reddish, both together a purple mix. The tint lives in the sprite's `self_modulate` RGB; its alpha stays Phase's see-through, and the eliminated look on `modulate` is untouched.
+- **Status effects (F-7):** Frost and Wound run on the Hunter as timers, host-side (`Unit.apply_tower_status`). A new hit resets the timer to the full duration; when two Towers of different research levels hit, the stronger effect wins. A shot that Phase swallowed (0 damage) applies nothing. The seconds left and the strength are replicated on the Unit (`status_frost_left` / `_value`, `status_wound_left` / `_value`), so every peer builds the same stat cuts (movement, attack speed, regeneration, lifesteal in the selection panel) and draws the same **tint**: Frost bluish, Wound reddish, both together a purple mix. `Unit.appearance()` returns the tint as RGB and Phase's see-through as alpha; the 3D model shows it.
 - **Applies at once (F-9):** every Tower re-reads its (spec, research level) on each tick (host) and on each sync (clients) and rebuilds its stats when either changed, so choosing a spec or finishing a research level changes existing Towers immediately.
 - Tests: `tests/research/tower_research_test` (every spec at Lv 1–3, Focus reset, refresh / expiry, Frenzy lifesteal under Wound, Phase, replicated values, tint).
 

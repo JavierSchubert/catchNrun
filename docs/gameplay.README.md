@@ -59,8 +59,8 @@ Right side
 ```
 
 Each player chooses a side. The choice is a request. The host resolves the requests when selection closes.
-Players also choose a sprite for their requested side: Runners use `Player_1`–`Player_5`, while Hunters use `Enemy_1`–`Enemy_5`.
-If no side is requested, the Runner sprite list is shown; a player selected as Hunter uses the corresponding Enemy sprite number.
+Players also choose one of five looks for their requested side (`sprite_index` 0–4 = five Runner or five Hunter models, `UnitModel`).
+If no side is requested, the Runner looks are shown; a player selected as Hunter gets the Hunter look with the same number.
 
 There is exactly one Hunter. Every other player is a Runner.
 
@@ -84,7 +84,7 @@ The resolved Hunter remains the Hunter when the game starts; every other connect
 The game scene starts only after roles are resolved. Runner preparation, the delayed Hunter spawn, combat, the item shop, and building happen inside this scene.
 
 Those in-game systems are specified by their own documents. Each of them can be tested on its own, without walking through the lobby and the role selection screen first.
-Runners and Hunters inherit a shared Unit scene for their stats, health, and health bar. Their movement is clamped to the map bounds. The health bar matches the sprite's 36-world-unit width. Camera zoom is configurable through `zoom_factor`, currently defaulting to 1.0. The current match uses the lava map sprite.
+Runners and Hunters inherit a shared Unit scene for their stats, health, and health bar. Their movement is clamped to the map bounds. Camera zoom is configurable through `zoom_factor`, currently defaulting to 1.0. The current match uses the Volcano map (`docs/volcano_map.README.md`).
 
 ## 3. Teams and Match Flow
 
@@ -179,11 +179,11 @@ Find Runner Defenses
 
 The Hunter becomes stronger through active combat and purchases made with earned Crystals.
 
-### 5.1. Presentation: sword swing (WP-11)
+### 5.1. Presentation: swing (WP-11)
 
-The Hunter carries a sword (`assets/sprites/items/melee/Weapon_sword.png`) as `WeaponPivot` → `Sword` in `src/units/hunter/hunter.tscn`, driven by `HunterWeapon` (`src/units/hunter/hunter_weapon.gd`). The swing plays **when the swing starts** (every host melee swing in `Unit._perform_melee`, against Runners and structures alike, whether or not it deals damage): the blade sweeps a ~126° arc centred on the target with a Tween, then returns to its resting pose. Duration is `min(0.2 s, attack_interval)`, so it never outlasts the attack cooldown.
+`Unit.swung(target, duration)` is emitted on every peer **when the swing starts** (every host melee swing in `Unit._perform_melee`, against Runners and structures alike, whether or not it deals damage). The Hunter's 3D model (`UnitModel`) turns to the target and plays an attack, alternating the blades, the heavy one while Breaker is armed. It is never longer than the time to the next strike.
 
-The host plays it locally and broadcasts an unreliable `Unit._rpc_play_swing(target_pos, duration)` so every client sees it (same pattern as floating numbers). It is **cosmetic only**: damage timing and server authority are unchanged, a dropped packet just skips one animation, and units without `WeaponPivot` (Runners) never swing.
+The host emits it locally and broadcasts an unreliable `Unit._rpc_play_swing(target_pos, duration)` so every client sees it (same pattern as floating numbers). It is **cosmetic only**: damage timing and server authority are unchanged, a dropped packet just skips one animation.
 
 ## 6. Health and Destruction
 

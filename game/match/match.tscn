@@ -46,7 +46,7 @@ script = ExtResource("10_vision")
 [node name="EntityVisionPresenter" type="Node" parent="." unique_id=1735820947]
 script = ExtResource("11_presenter")
 
-[node name="LastKnownBuildingLayer" type="Node2D" parent="." unique_id=1735820948]
+[node name="LastKnownBuildingLayer" type="Node" parent="." unique_id=1735820948]
 script = ExtResource("12_ghosts")
 
 [node name="WorldFogOverlay" type="Node2D" parent="." unique_id=1735820949]

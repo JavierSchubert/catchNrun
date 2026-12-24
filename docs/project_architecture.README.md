@@ -2,7 +2,7 @@
 
 ## 1. Project Overview
 
-CatchNRun is a 2D top-down asymmetric multiplayer game built with Godot.
+CatchNRun is a top-down asymmetric multiplayer game built with Godot: 2D rules, shown in 3D.
 
 The project consists of three primary modules:
 
@@ -289,7 +289,7 @@ HUD
 
 **Runtime remains the source of truth** for gameplay binding (selected entities, health, Crystals, costs, button states, roster rows, tooltip content). Scripts and resources own that behavior.
 
-**Editor-previewable scenes** hold layout, anchors, StyleBoxes, and visual defaults so designers can open a `.tscn`, tweak margins / styles, and see units / HUD without empty sprites:
+**Editor-previewable scenes** hold layout, anchors, StyleBoxes, and visual defaults so designers can open a `.tscn`, tweak margins / styles, and see the HUD without empty pictures:
 
 ```text
 game/match/hud.tscn
@@ -303,8 +303,6 @@ ui/role_selection/role_selection.tscn
 ui/styles/*.tres
 ui/widgets/ui_kit/ui_kit.tscn   # optional gallery (may instance building panel)
 src/hud/hud_mode.gd             # selection → HUD mode rules (shared)
-src/units/hunter/hunter.tscn   # default Enemy sprite
-src/units/runner/runner.tscn   # default Player sprite
 ```
 
 Dynamic lists (player rows, action buttons created at runtime) stay code-built on top of the scene shell.
@@ -382,7 +380,7 @@ UI
 
 ### 6.1. Game Type
 
-CatchNRun is a 2D, top-down, asymmetric, team-based multiplayer game with Runner and Hunter teams.
+CatchNRun is a top-down, asymmetric, team-based multiplayer game with Runner and Hunter teams.
 
 ### 6.2. Session Scenes
 

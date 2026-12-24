@@ -121,19 +121,11 @@ static func spawn(
 	return fx
 
 
-## 3D: drawn on the screen at this canvas position instead of on the ground.
+## The 3D view draws it on the screen at this canvas position instead of on the ground.
 func show_at(canvas_position: Vector2) -> void:
 	top_level = true
 	visibility_layer = WorldView.CHROME_LAYER
 	_anchor = canvas_position + _spread
-	rise = rise
-
-
-## Back to the 2D world.
-func show_flat() -> void:
-	top_level = false
-	visibility_layer = 1
-	_anchor = place + _spread
 	rise = rise
 
 

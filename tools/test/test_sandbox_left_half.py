@@ -28,8 +28,8 @@ SETTINGS = "ui/widgets/settings_menu/settings_menu.gd"
 SETTINGS_TSCN = "ui/widgets/settings_menu/settings_menu.tscn"
 
 WINDOWS = ((1280, 720), (1600, 900), (1920, 1080))
-## The audio overlay's real min height in Godot (tscn says 130; headless check measured 139).
-OVERLAY_MEASURED_HEIGHT = 139.0
+## The settings overlay's real min height in Godot (tscn says 130; headless check measured 180).
+OVERLAY_MEASURED_HEIGHT = 180.0
 ## HUD status: up to 4 lines (phase, unit, controls, winner) at font 15 -> 24 px per line.
 STATUS_LINE_HEIGHT = 24.0
 ## Slot node name in sandbox_layout.tscn -> panels it holds (top to bottom). Since the god-mode
