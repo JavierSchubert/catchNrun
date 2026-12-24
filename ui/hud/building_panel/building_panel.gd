@@ -293,7 +293,7 @@ func _handle_focus_click(event: InputEvent) -> void:
 	if towers.is_empty() or manager == null:
 		return
 	## Same decision as the cursor (rmb_intent_at); a greyed target resets like the ground.
-	var intent := rmb_intent_at(_world_mouse_position())
+	var intent := RmbIntent.under_mouse(get_viewport(), _world_mouse_position(), rmb_intent_at)
 	var target: Building = intent["target"] if RmbIntent.performs(intent, RmbIntent.Kind.HEAL) else null
 	var focused := false
 	for tower in towers:
@@ -314,7 +314,7 @@ func _handle_attack_focus_click() -> void:
 	var manager := _construction_manager()
 	if towers.is_empty() or manager == null:
 		return
-	var intent := rmb_intent_at(_world_mouse_position())
+	var intent := RmbIntent.under_mouse(get_viewport(), _world_mouse_position(), rmb_intent_at)
 	var target: Unit = intent["target"] if RmbIntent.performs(intent, RmbIntent.Kind.ATTACK) else null
 	for tower in towers:
 		if target == null:

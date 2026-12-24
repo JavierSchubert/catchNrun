@@ -123,7 +123,8 @@ static func intent_now(tree: SceneTree) -> Dictionary:
 		return RmbIntent.move()
 	if SeekPresentation.aiming:
 		return RmbIntent.move()
-	return intent_at(tree, manager, WorldView.mouse(manager))
+	return RmbIntent.under_mouse(manager.get_viewport(), WorldView.mouse(manager),
+		func(at: Vector2) -> Dictionary: return intent_at(tree, manager, at))
 
 
 ## The right-click intent at `world_pos` for the selection of `manager` (no HUD check):

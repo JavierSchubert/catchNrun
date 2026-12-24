@@ -18,6 +18,8 @@ var attack_move_armed := false
 
 var _press_screen := Vector2.ZERO
 var _press_world := Vector2.ZERO
+## What the press touched: in 3D the unit or structure whose model is under the cursor.
+var _press_target := Vector2.ZERO
 var _pressing := false
 var _dragging := false
 ## True when the LMB press that is about to release was a double-click.
@@ -193,6 +195,7 @@ func _handle_mouse_button(click: InputEventMouseButton) -> void:
 		_pending_double_click = click.double_click
 		_press_screen = click.position
 		_press_world = WorldView.mouse(self)
+		_press_target = WorldView.touched(get_viewport(), WorldView.mouse(self))
 		get_viewport().set_input_as_handled()
 		return
 	if not _pressing:
@@ -206,7 +209,7 @@ func _handle_mouse_button(click: InputEventMouseButton) -> void:
 		_apply_box_selection(box)
 		get_viewport().set_input_as_handled()
 		return
-	_apply_point_selection(_press_world, was_double)
+	_apply_point_selection(_press_target, was_double)
 	get_viewport().set_input_as_handled()
 
 
@@ -240,7 +243,7 @@ func _issue_armed_attack_move() -> void:
 		_disarm_attack_move()
 		return
 	## Runner A+LMB on own building = Destroy (same as BuildingPanel Destroy button).
-	var own_building := _own_building_at(destination)
+	var own_building := _own_building_at(WorldView.touched(get_viewport(), WorldView.mouse(self)))
 	if HudMode.can_runner_a_destroy(selected, own_building, _local_peer_id(), _local_is_active_runner()):
 		_disarm_attack_move()
 		_request_destroy_building(own_building as Building)
@@ -319,7 +322,7 @@ func _apply_point_selection(world_pos: Vector2, double_click := false) -> void:
 
 func _apply_box_selection(box: Rect2) -> void:
 	if box.size.x < 2.0 and box.size.y < 2.0:
-		_apply_point_selection(_press_world)
+		_apply_point_selection(_press_target)
 		return
 	var hits := _entities_in_rect(box)
 	if hits.is_empty():
@@ -355,7 +358,7 @@ func _own_buildings_of_kind(primary: Building) -> Array[Node]:
 
 
 func _update_hover() -> void:
-	var world_pos := WorldView.mouse(self)
+	var world_pos := WorldView.touched(get_viewport(), WorldView.mouse(self))
 	var hits := _entities_at_point(world_pos)
 	var next: Node = null
 	if not hits.is_empty():

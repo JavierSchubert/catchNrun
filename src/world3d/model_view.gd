@@ -13,17 +13,21 @@ const PLATEAU_HEIGHT := 1.1
 const FOLDER := "res://assets/models/"
 const BLEND_SECONDS := 0.12
 const MODEL_SHADER := preload("res://src/world3d/model.gdshader")
+const UNIT_SHADER := preload("res://src/world3d/unit.gdshader")
+const OUTLINE_SHADER := preload("res://src/world3d/unit_outline.gdshader")
 const GROUND_SHADER := preload("res://src/world3d/ground.gdshader")
 
 var model := &""
 
 var _player: AnimationPlayer
 var _tiers: Array[MeshInstance3D] = []
+var _skeleton: Skeleton3D
 
 ## Loaded once and shared by all views: model name -> scene, model / map surface -> material.
 static var _catalog := {}
 static var _scenes := {}
 static var _materials := {}
+static var _outline: ShaderMaterial
 
 
 static func create(model_name: StringName) -> ModelView:
@@ -34,6 +38,8 @@ static func create(model_name: StringName) -> ModelView:
 	view.add_child(root)
 	for node in root.find_children("*", "AnimationPlayer", true, false):
 		view._player = node
+	for node in root.find_children("*", "Skeleton3D", true, false):
+		view._skeleton = node
 	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		if model_name == &"caldera_map":
 			for i in node.mesh.get_surface_count():
@@ -65,13 +71,58 @@ func set_tier(tier: int) -> void:
 		mesh.visible = int(String(mesh.name).trim_prefix("tier")) <= tier
 
 
-func play(animation: StringName, speed := 1.0) -> void:
-	if _player != null and _player.has_animation(animation):
-		_player.play(animation, BLEND_SECONDS, speed)
+## `restart`: from the beginning, also when it already runs.
+func play(animation: StringName, speed := 1.0, restart := false) -> void:
+	if _player == null or not _player.has_animation(animation):
+		return
+	if restart and _player.current_animation == animation:
+		_player.stop(true)
+	_player.play(animation, BLEND_SECONDS, speed)
 
 
+## Shows one moment of an animation: `share` 0 = start, 1 = end (a structure being built).
+func hold(animation: StringName, share: float) -> void:
+	if _player == null or not _player.has_animation(animation):
+		return
+	if _player.assigned_animation != animation:
+		_player.play(animation, 0.0)
+		_player.pause()
+	_player.seek(clampf(share, 0.0, 1.0) * length_of(animation), true)
+
+
+func length_of(animation: StringName) -> float:
+	return _player.get_animation(animation).length if _player != null and _player.has_animation(animation) else 0.0
+
+
+## Turns one bone to a world direction (yaw), on top of the running animation.
+func aim_bone(bone_name: String, yaw: float) -> void:
+	var bone := _skeleton.find_bone(bone_name) if _skeleton != null else -1
+	if bone < 0:
+		return
+	var pose := _skeleton.get_bone_global_pose(bone)
+	pose.basis = Basis(Vector3.UP, yaw) * _skeleton.get_bone_global_rest(bone).basis
+	_skeleton.set_bone_global_pose(bone, pose)
+
+
+## Animation costs time even off the screen: switch it off there.
+func set_animated(on: bool) -> void:
+	if _player != null and _player.active != on:
+		_player.active = on
+
+
+func set_shader_value(parameter: StringName, value: Variant) -> void:
+	for mesh in _tiers:
+		mesh.set_instance_shader_parameter(parameter, value)
+
+
+## Size in cells of the parts that are shown at tier 1.
+func box() -> AABB:
+	return _tiers[0].get_aabb() if not _tiers.is_empty() else AABB()
+
+
+## The running, held or just finished animation.
 func current_animation() -> StringName:
-	return _player.current_animation if _player != null else &""
+	return _player.assigned_animation if _player != null else &""
 
 
 static func _entry(model_name: StringName) -> Dictionary:
@@ -106,7 +157,13 @@ static func _material(model_name: StringName) -> ShaderMaterial:
 	if not _materials.has(model_name):
 		var base := _folder(model_name) + "textures/" + model_name
 		var material := ShaderMaterial.new()
-		material.shader = MODEL_SHADER
+		var is_unit := _folder(model_name).ends_with("units/")
+		material.shader = UNIT_SHADER if is_unit else MODEL_SHADER
+		if is_unit:
+			if _outline == null:
+				_outline = ShaderMaterial.new()
+				_outline.shader = OUTLINE_SHADER
+			material.next_pass = _outline
 		material.set_shader_parameter("color_image", load(base + "_color.webp"))
 		material.set_shader_parameter("normal_image", load(base + "_normal.webp"))
 		material.set_shader_parameter("surface_image", load(base + "_surface.webp"))

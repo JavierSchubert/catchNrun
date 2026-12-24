@@ -1,7 +1,7 @@
 extends Node
 ## The 3D view of a match: the models (assets/models, ModelView: every model opens, has its
 ## images, tiers and animations), ground heights, screen <-> world conversion, the match camera
-## in 3D and switching between the 2D and the 3D view.
+## in 3D, switching between the 2D and the 3D view, and the models that follow units and structures.
 ##   godot --headless --path . res://tests/world3d/world3d_test.tscn
 
 const REQUIRED := {
@@ -24,6 +24,7 @@ func _ready() -> void:
 	_test_screen_conversion()
 	await _test_camera()
 	await _test_switch()
+	await _test_entity_models()
 	print("world3d_test: %s" % ("OK" if _failed == 0 else "%d FAILED" % _failed))
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -183,6 +184,161 @@ func _test_switch() -> void:
 	game._show_3d(true)
 	game.free()
 	_check(not WorldView.is_3d, "leaving the match ends the 3D view")
+
+
+func _test_entity_models() -> void:
+	GameManager.prepare_sandbox()
+	var game := (load(MATCH) as PackedScene).instantiate()
+	add_child(game)
+	await _frames(20)
+	var runner: Unit
+	var hunter: Unit
+	for unit: Unit in get_tree().get_nodes_in_group("units"):
+		if unit.role() == RoleConfig.Role.RUNNER:
+			runner = unit
+		else:
+			hunter = unit
+	var name_home := runner.name_label.position
+	## Headless matches run without a camera.
+	var camera := game.get_node("MatchCamera") as Camera2D
+	camera.enabled = true
+	camera.make_current()
+	camera.set_process(false)
+	game._show_3d(true)
+	await _frames(2)
+	var models := game.get_node("MatchView3D/EntityModels") as EntityModels
+	var shop := get_tree().get_first_node_in_group("item_shop") as ItemShop
+	_check(models.model_of(runner) != null and models.model_of(hunter) != null and models.model_of(shop) != null,
+		"units and the shop have models")
+	var picture := game.get_node("MatchView3D/WorldPicture") as SubViewport
+	for art: CanvasItem in [runner.sprite, hunter.get_node(Unit.WEAPON_NODE), shop.art, runner.name_label]:
+		_check(picture.canvas_cull_mask & art.visibility_layer == 0, "%s is not drawn on the ground" % art.name)
+
+	## A Runner on the move: place, facing, animation.
+	var start := runner.global_position
+	for i in 12:
+		runner.position += Vector2(4, 0)
+		runner.sync_position = runner.position
+		await get_tree().process_frame
+	var runner_model := models.model_of(runner) as UnitModel
+	_check(runner.global_position.x > start.x and runner_model.position.is_equal_approx(
+		ModelView.to_world(runner.global_position, WorldView.height_at(runner.global_position))), "the model is where the unit is")
+	camera.global_position = runner.global_position
+	await _frames(2)
+	var view := get_viewport().get_visible_rect().size
+	var head := WorldView.project(runner.global_position, runner_model.position.y + runner_model.top, view,
+		camera.global_position, camera.zoom.x)
+	var bar := runner.health_bar as Control
+	var bar_bottom := get_viewport().canvas_transform * (bar.position + Vector2(bar.size.x * bar.scale.x * 0.5, bar.size.y * bar.scale.y))
+	_check(absf(bar_bottom.x - head.x) < 25.0 and bar_bottom.y < head.y and bar_bottom.y > head.y - 40.0,
+		"the bars stand right above the model on the screen (%s, head %s)" % [bar_bottom, head])
+	_check(runner_model.view.current_animation() == &"move", "a moving Runner plays move")
+	_check(runner_model.view.basis.z.normalized().x > 0.85, "it faces its way")
+
+	## The Hunter is visible only while the local team sees him.
+	hunter.position = runner.position + Vector2(110, 0)
+	hunter.sync_position = hunter.position
+	await _frames(20)
+	var hunter_model := models.model_of(hunter) as UnitModel
+	_check(hunter.visible and hunter_model.visible, "the Hunter next to the Runner is shown")
+	_check(_picked(models, hunter_model) == hunter, "his body can be clicked")
+	(hunter.get_node(Unit.WEAPON_NODE) as HunterWeapon).play_swing(runner.global_position, 0.2)
+	_check(hunter_model.view.current_animation() in [&"attack_a", &"attack_b"], "a swing plays an attack")
+	await _frames(20)
+	_check(hunter_model.view.basis.z.normalized().x < -0.85, "he turns to his target")
+	hunter.position = _hidden_place()
+	hunter.sync_position = hunter.position
+	await _frames(20)
+	_check(not hunter.visible and not hunter_model.visible, "a Hunter out of sight has no visible model")
+	_check(_picked(models, hunter_model) == null, "and cannot be clicked")
+
+	await _test_structure_models(game, models, runner, hunter)
+
+	_check(runner.name_label.top_level and runner.name_label.position.distance_to(name_home) > 1.0, "3D: the name is placed above the model")
+	game._show_3d(false)
+	await _frames(1)
+	_check(runner.name_label.position.is_equal_approx(name_home) and not runner.name_label.top_level, "2D: the name is back in its place")
+	game.free()
+
+
+func _test_structure_models(game: Node, models: EntityModels, runner: Unit, hunter: Unit) -> void:
+	GameManager.players[1].crystals = 100000.0
+	var construction := game.get_node("ConstructionManager") as ConstructionManager
+	for i in 24:
+		var spot := runner.global_position + Vector2.from_angle(i * 0.8) * (150.0 + i * 12.0)
+		construction.place_now(1, "tower", construction.grid.snap_anchor_cell(spot, Vector2i(2, 2)))
+		if not get_tree().get_nodes_in_group("buildings").is_empty():
+			break
+	await _frames(4)
+	var tower: Building
+	for node in get_tree().get_nodes_in_group("buildings"):
+		tower = node
+	if tower == null:
+		_check(false, "a tower was placed")
+		return
+	var model := models.model_of(tower) as StructureModel
+	_check(model != null and model.view.current_animation() == &"build", "a structure going up shows its construction")
+	GameManager.debug_instant_build = true
+	tower.call("_begin_construction", 1)
+	await _frames(20)
+	GameManager.debug_instant_build = false
+	_check(model.view.current_animation() == &"idle", "a finished structure stands")
+	var before := _visible_parts(model)
+	GameManager.debug_instant_build = true
+	tower.call("_begin_construction", tower.def.max_level)
+	await _frames(5)
+	GameManager.debug_instant_build = false
+	_check(_visible_parts(model) > before, "a higher level shows more parts")
+	tower.fired.emit(hunter)
+	_check(model.view.current_animation() == &"fire", "a shot plays fire")
+	_check(_picked(models, model) == tower, "a structure can be clicked on its body")
+
+	var known := VisionKnowledge.LastKnownBuilding.new()
+	known.kind = BuildingDef.Kind.WALL
+	known.level = 1
+	known.position = runner.global_position
+	var ghost := StructureModel.create_ghost(known)
+	_check(ghost.building == null and ghost.view != null, "a remembered structure is a model without a structure")
+	ghost.free()
+
+	tower.queue_free()
+	await _frames(3)
+	_check(is_instance_valid(model) and model.view.current_animation() == &"destroy", "a removed structure sinks first")
+	await get_tree().create_timer(model.view.length_of(&"destroy") + 0.3).timeout
+	_check(not is_instance_valid(model), "then its model is gone")
+
+	for kind: BuildingDef.Kind in StructureModel.MODELS:
+		var def := ConstructionManager.def_for(BuildingIcons.key_for_kind(kind))
+		var name: StringName = StructureModel.MODELS[kind]
+		_check(StructureModel.tier_for(name, 1, def.max_level) == 1, "%s starts with its first part" % name)
+		_check(StructureModel.tier_for(name, def.max_level, def.max_level) == ModelView.tier_count(name), "%s ends complete" % name)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+## What a click from straight in front of the model's middle hits.
+func _picked(models: EntityModels, model: EntityModel) -> Node2D:
+	var middle := model.position + Vector3(0, model.top * 0.5, 0)
+	var eye := middle + Vector3(0, 8, 5)
+	return models.pick(eye, (middle - eye).normalized())
+
+
+func _visible_parts(model: EntityModel) -> int:
+	return model.view.find_children("*", "MeshInstance3D", true, false).filter(
+		func(m: MeshInstance3D) -> bool: return m.visible).size()
+
+
+## A corner of the map that nobody of the local team sees.
+func _hidden_place() -> Vector2:
+	var vision := VisionSystem.find_in(get_tree())
+	var bounds := vision.world_bounds().grow(-150.0)
+	for corner: Vector2 in [bounds.position, bounds.end, Vector2(bounds.end.x, bounds.position.y), Vector2(bounds.position.x, bounds.end.y)]:
+		if not vision.is_world_visible(corner):
+			return corner
+	return bounds.position
 
 
 func _image(material: Material, parameter: String) -> bool:

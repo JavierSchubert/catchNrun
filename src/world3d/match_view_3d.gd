@@ -5,7 +5,7 @@ extends Node
 ##
 ## The 2D world is drawn into a picture instead of onto the screen (without the 2D map art), and
 ## the 3D ground shows that picture: fog, build grid, rings and click markers lie on ramps and
-## plateaus. Units and structures are part of it until they get their models (tasks/3d_conversion).
+## plateaus. Units and structures are models on top (EntityModels).
 
 const BACKGROUND := Color.BLACK
 ## Size of the 2D world picture: about one texel per screen pixel at 1920 x 1080.
@@ -56,6 +56,7 @@ func _ready() -> void:
 	_picture.name = "WorldPicture"
 	_picture.size = PICTURE_SIZE
 	_picture.transparent_bg = true
+	_picture.canvas_cull_mask &= ~(WorldView.ART_LAYER | WorldView.CHROME_LAYER)
 	_picture.disable_3d = true
 	_picture.world_2d = get_viewport().world_2d
 	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -64,6 +65,7 @@ func _ready() -> void:
 	var bounds := PlateauMap.world_bounds()
 	ModelView.set_ground_parameter("map_bounds", Vector4(bounds.position.x, bounds.position.y, bounds.end.x, bounds.end.y))
 	_follow_camera()
+	add_child(EntityModels.new())
 
 
 func _process(_delta: float) -> void:

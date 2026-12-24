@@ -17,6 +17,9 @@ const GLOW_FROM := 10.0
 const GLOW_TO := 34.0
 const GLOW_WIDTH := 7.0
 
+## A swing starts, on every peer (the 3D model attacks with it).
+signal swung(target_global: Vector2, duration: float)
+
 var _tween: Tween
 var _glow_layer: GlowLayer
 
@@ -67,6 +70,7 @@ class GlowLayer:
 func play_swing(target_global: Vector2, duration: float) -> void:
 	if not is_inside_tree():
 		return
+	swung.emit(target_global, duration)
 	var total := clampf(duration, 0.01, SWING_MAX_SECONDS)
 	var to_target := target_global - global_position
 	var aim := to_target.angle() if to_target.length_squared() > 0.0001 else rotation

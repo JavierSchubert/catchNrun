@@ -1,6 +1,6 @@
 # 3D conversion plan
 
-State 2026-12-24: steps 1 and 2 done, speed check on a real graphics card open. Models: `art/README.md`.
+State 2026-12-24: steps 1 to 3 done, speed check on a real graphics card open. Models: `art/README.md`.
 
 ## Principle
 
@@ -39,15 +39,20 @@ Each step ends playable, with a `-Quick` run and a web export. `--view=3d` / F4 
    graphics card in the browser (goal: 60 fps, at least 30 on weak notebooks).
 2. **World and camera.** Done: `src/world3d/match_view_3d.gd`, switched with `--view=3d` or F4 (2D stays the
    default until step 4). The 2D world is drawn into a picture that the ground shader puts on the
-   3D ground, so fog, build grid, ghost, rings and markers already follow ramps and plateaus. Units
-   and structures are flat pictures in it until step 3. All mouse reads go through `WorldView`
+   3D ground, so fog, build grid, ghost, rings and markers already follow ramps and plateaus. All mouse reads go through `WorldView`
    (ground height included), `MatchCamera` steers both views. Tests: `tests/world3d/world3d_test`.
-3. **Units and structures.** Model views follow the 2D nodes: facing, animations (walk, attack, hit,
-   death, cast, dodge, build), level -> tier, build progress, visibility from Vision. Clicks also hit
-   the visible model, not only the footprint. The sword is replaced by the Hunter's arm blades.
-4. **Overlays and effects.** (Ground overlays: done in step 2.) Fog on the models; health
-   bars, names and damage numbers above the models; projectiles, skill effects, last-known
-   structures.
+3. **Units and structures.** Done: `src/world3d/entity_models.gd` keeps one model per unit, structure, shop
+   and last-known structure; `unit_model.gd` / `structure_model.gd` only read the 2D nodes. No new
+   network data: attack follows `HunterWeapon.swung`, tower fire `Building.fired`, everything else is
+   derived (speed, health, skill timers, level, `progress_ratio`). The 2D art is on
+   `WorldView.ART_LAYER`, which the picture on the ground leaves out. Clicks, hover and cursor use
+   `WorldView.touched`: the visible model first, then the ground. Done early from step 4, because the
+   models would have covered them: names, bars and status icons above the models, last-known
+   structures as dark models, structures darkened by the fog, Phase and status tint, an outline in
+   team colour where something covers a unit.
+4. **Overlays and effects.** (Ground overlays: done in step 2.) Damage numbers and projectiles in the
+   air instead of on the ground (models cover them now), skill effects (sprint trail, Breaker glow,
+   Frenzy, Plunder, Phase), build ghost as a model, then 3D becomes the default.
 5. **HUD pictures.** Portraits, build icons and minimap rendered from the models.
 6. **Finish.** Remove the 2D art and the switch, tune quality and download size, update docs, full test run.
 
@@ -55,7 +60,7 @@ Each step ends playable, with a `-Quick` run and a web export. `--view=3d` / F4 
 
 - **Web performance:** see step 1. Fallbacks: fewer shadows,
   distance levels, smaller textures.
-- **Hidden units:** tall structures can cover units behind them; own units get an outline there.
+- **Hidden units:** tall structures can cover units behind them; every visible unit shows its outline through them (step 3).
 - **Tests:** 39 scenes with 305 tests check mostly rules. Four of them mention sprites or structure art
   (`hunter_skills`, `tower_research`, `lobby_and_selection`, `volcano_map`) and may need changes.
 - **Names:** "Archon" and the Protoss-like look should change before a public release.

@@ -10,6 +10,9 @@ extends StaticBody2D
 
 enum State { UNDER_CONSTRUCTION, IDLE, UPGRADING }
 
+## A Tower shoots, on every peer (the 3D model turns and fires).
+signal fired(target: Node2D)
+
 const PROJECTILE_SCENE := preload("res://src/combat/projectile.tscn")
 ## Fallback only — defs set tower_projectile_speed.
 const DEFAULT_PROJECTILE_SPEED := 650.0
@@ -745,6 +748,7 @@ func _spawn_projectile(target: Node2D, on_hit: Callable) -> void:
 	var projectile := PROJECTILE_SCENE.instantiate() as Projectile
 	if projectile == null:
 		return
+	fired.emit(target)
 	host.add_child(projectile)
 	projectile.setup(global_position, target, _projectile_speed(), on_hit)
 

@@ -951,7 +951,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var world_pos := WorldView.mouse(self)
 	var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)
 	## One decision for the click and the cursor (RmbIntent, CursorManager).
-	var intent := rmb_intent_at(world_pos, chain_modifier_held)
+	var intent := RmbIntent.under_mouse(get_viewport(), world_pos, rmb_intent_at.bind(chain_modifier_held))
 	var target: Node = intent["target"]
 	if chain_modifier_held:
 		if RmbIntent.performs(intent, RmbIntent.Kind.ATTACK):

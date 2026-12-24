@@ -1,6 +1,7 @@
 shader_type spatial;
 // Map surfaces. Vertex colour = square root of tint and shading, alpha = how much the image glows.
 render_mode cull_disabled;
+stencil_mode write, compare_always, 0;
 // overlay_image: the 2D world (fog, grid, rings, ...) seen from above, colours premultiplied by alpha.
 
 uniform sampler2D color_image : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
