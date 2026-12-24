@@ -1,12 +1,14 @@
 # 3D art of CatchNRun
 
-Sources and models for the move to 3D. Godot ignores this folder (`.gdignore`) until the game uses it.
+Sources and detailed models for the move to 3D. Godot ignores this folder (`.gdignore`); the game loads the
+reduced models in `assets/models`, built by `game/`.
 
 | Path | What |
 | --- | --- |
 | `blender/*.py` | The models as scripts: `hunters`, `runners`, `buildings`, `terrain`; `kit` (shapes, rig, animation, export), `paint` (painted images), `textures` (tileable stone, lava) |
 | `models/v2/` | Current models: `units`, `buildings`, `terrain` as `.glb`, `*_crimson.jpg` = colours of the second skin, `manifest.json` = sizes, triangles, animations |
 | `models/v1/` | First iteration (flat colours), only kept for comparison. Its scripts: `git show 5121dfd:art/blender/...` |
+| `game/` | Makes `assets/models` from `models/v2`: about 1/7 of the triangles, the look baked into 512 px images (`build.mjs`, `hidden.py`, `bake.py`). Triangle budgets, image size and the shipped skin per type are at the top of `build.mjs` |
 | `moodboard/` | Builds the self-contained comparison page |
 
 ## Conventions
@@ -22,5 +24,6 @@ Sources and models for the move to 3D. Godot ignores this folder (`.gdignore`) u
 python -m venv venv && venv/bin/pip install bpy==5.3.1 pillow
 venv/bin/python art/blender/textures.py          # only after changes to the tileable images
 venv/bin/python art/blender/build.py             # everything, or: build.py tower guardian
+cd art/game && npm install && PYTHON=../../venv/bin/python node build.mjs   # game models; or: build.mjs tower wall
 cd art/moodboard && npm install && node build.mjs && node thumbs.mjs && node build.mjs && node check.mjs
 ```

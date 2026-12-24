@@ -1,0 +1,252 @@
+{
+ "caldera_map": {
+  "triangles": {
+   "1": 48725
+  },
+  "animations": {}
+ },
+ "crystal_mine": {
+  "triangles": {
+   "1": 5500,
+   "2": 304,
+   "3": 508
+  },
+  "animations": {
+   "idle": true,
+   "income": false,
+   "upgrade": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ },
+ "heal_tower": {
+  "triangles": {
+   "1": 5499,
+   "2": 28,
+   "3": 238,
+   "4": 426
+  },
+  "animations": {
+   "idle": true,
+   "heal": false,
+   "upgrade": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ },
+ "hunter_archon": {
+  "triangles": {
+   "1": 9999
+  },
+  "animations": {
+   "idle": true,
+   "walk": true,
+   "sprint": true,
+   "attack_a": false,
+   "attack_b": false,
+   "heavy": false,
+   "cast": false,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "hunter_conduit": {
+  "triangles": {
+   "1": 10000
+  },
+  "animations": {
+   "idle": true,
+   "walk": true,
+   "sprint": true,
+   "attack_a": false,
+   "attack_b": false,
+   "heavy": false,
+   "cast": false,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "hunter_guardian": {
+  "triangles": {
+   "1": 10000
+  },
+  "animations": {
+   "idle": true,
+   "walk": true,
+   "sprint": true,
+   "attack_a": false,
+   "attack_b": false,
+   "heavy": false,
+   "cast": false,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "hunter_phaseblade": {
+  "triangles": {
+   "1": 10000
+  },
+  "animations": {
+   "idle": true,
+   "walk": true,
+   "sprint": true,
+   "attack_a": false,
+   "attack_b": false,
+   "heavy": false,
+   "cast": false,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "hunter_specter": {
+  "triangles": {
+   "1": 9999
+  },
+  "animations": {
+   "idle": true,
+   "walk": true,
+   "sprint": true,
+   "attack_a": false,
+   "attack_b": false,
+   "heavy": false,
+   "cast": false,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "item_shop": {
+  "triangles": {
+   "1": 6997
+  },
+  "animations": {
+   "idle": true,
+   "trade": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ },
+ "research_center": {
+  "triangles": {
+   "1": 5500,
+   "2": 153,
+   "3": 385
+  },
+  "animations": {
+   "idle": true,
+   "working": true,
+   "upgrade": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ },
+ "runner_arc": {
+  "triangles": {
+   "1": 6500
+  },
+  "animations": {
+   "idle": true,
+   "move": true,
+   "dodge": false,
+   "build": true,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "runner_core": {
+  "triangles": {
+   "1": 6499
+  },
+  "animations": {
+   "idle": true,
+   "move": true,
+   "dodge": false,
+   "build": true,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "runner_orbit": {
+  "triangles": {
+   "1": 6499
+  },
+  "animations": {
+   "idle": true,
+   "move": true,
+   "dodge": false,
+   "build": true,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "runner_shield": {
+  "triangles": {
+   "1": 6499
+  },
+  "animations": {
+   "idle": true,
+   "move": true,
+   "dodge": false,
+   "build": true,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "runner_spire": {
+  "triangles": {
+   "1": 6500
+  },
+  "animations": {
+   "idle": true,
+   "move": true,
+   "dodge": false,
+   "build": true,
+   "hit": false,
+   "death": false,
+   "spawn": false
+  }
+ },
+ "tower": {
+  "triangles": {
+   "1": 5500,
+   "2": 354,
+   "3": 93,
+   "4": 455
+  },
+  "animations": {
+   "idle": true,
+   "fire": false,
+   "upgrade": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ },
+ "wall": {
+  "triangles": {
+   "1": 1599,
+   "2": 252,
+   "3": 125,
+   "4": 383
+  },
+  "animations": {
+   "idle": true,
+   "upgrade": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ }
+}

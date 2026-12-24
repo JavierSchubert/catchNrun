@@ -1,6 +1,6 @@
 # 3D conversion plan
 
-State 2026-12-24: planned, not started. Models: `art/README.md`.
+State 2026-12-24: step 1 done except the speed check on a real graphics card. Models: `art/README.md`.
 
 ## Principle
 
@@ -21,19 +21,22 @@ Checked in a throwaway prototype (Godot 4.7.2, GL Compatibility):
 
 | Topic | Recommendation | Status |
 | --- | --- | --- |
-| Camera | perspective, 58 degrees, no rotation, zoom as today | open |
-| Colours | Hunter Crimson Obsidian, Runners and structures gold (today everything would be gold) | open |
-| Variants | `sprite_index` 0-4 -> the five Hunter / Runner models, picked in the lobby as today | open |
-| HUD | keep the layout, only replace portraits, build icons and the minimap picture | open |
+| Camera | perspective, 58 degrees, no rotation, zoom as today | decided 2026-12-24 |
+| Colours | Hunter Crimson Obsidian, Runners and structures gold (today everything would be gold) | decided 2026-12-24 |
+| Variants | `sprite_index` 0-4 -> the five Hunter / Runner models, picked in the lobby as today | decided 2026-12-24 |
+| HUD | keep the layout, only replace portraits, build icons and the minimap picture | decided 2026-12-24 |
 
 ## Steps
 
 Each step ends playable, with a `-Quick` run and a web export. A launch option switches between
 2D and 3D until step 6.
 
-1. **Game models.** Reduced versions of v2: units about 10k triangles, structures about 5k, walls
-   about 1.5k, map about 40k; normal maps keep the detail; textures 512-1024. Goal: at most 25 MB
-   for all models. Measure a full match (8 players, 60 structures) in the browser.
+1. **Game models.** Done: `assets/models`, loaded by `src/world3d/model_view.gd` (one surface per tier,
+   animations by name). Hunter 10,000 triangles, Runner 6,500, structure 5,500, shop 7,000, wall 1,600,
+   map 48,700. Imported size 23 MB (goal 25). A full match (8 units, 60 structures) draws 550,000
+   triangles with 300 draw calls at normal zoom, 720,000 / 380 at far zoom, shadows included.
+   Speed check: `tests/world3d/match_benchmark_playground.tscn`. **Open:** its result on a real
+   graphics card in the browser (goal: 60 fps, at least 30 on weak notebooks).
 2. **World and camera.** 3D view in `match.tscn`: map, light, camera, ground height (plateaus, ramps),
    one shared function each for screen -> world and world -> screen. Replace the mouse reads in
    selection, construction, skills, cursor and HUD. `MatchCamera` keeps its controls and bounds.
@@ -48,7 +51,7 @@ Each step ends playable, with a `-Quick` run and a web export. A launch option s
 
 ## Risks
 
-- **Web performance:** measured in step 1, before gameplay code changes. Fallbacks: fewer shadows,
+- **Web performance:** see step 1. Fallbacks: fewer shadows,
   distance levels, smaller textures.
 - **Hidden units:** tall structures can cover units behind them; own units get an outline there.
 - **Plateaus:** the picture moves up with height, so every click has to use the ground height.
