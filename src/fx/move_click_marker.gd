@@ -15,6 +15,7 @@ const REPAIR_COLOR := Color(0.36, 0.92, 0.45, 0.95)
 @export var fade_delay := 0.08
 
 var ring_color := MOVE_COLOR
+var ring_radius := RING_RADIUS
 var _playing := false
 
 
@@ -54,7 +55,7 @@ func _play() -> void:
 
 
 func _draw() -> void:
-	draw_arc(Vector2.ZERO, RING_RADIUS, 0.0, TAU, 48, ring_color, RING_WIDTH, true)
+	draw_arc(Vector2.ZERO, ring_radius, 0.0, TAU, 48, ring_color, RING_WIDTH, true)
 	draw_circle(Vector2.ZERO, DOT_RADIUS, ring_color)
 
 
@@ -73,6 +74,9 @@ static func spawn_on(target: Node2D, color: Color = ATTACK_COLOR) -> MoveClickMa
 		return null
 	var marker := MoveClickMarker.new()
 	marker.ring_color = color
+	## In 3D the model covers the middle: the ring runs around it.
+	if WorldView.is_3d and target.has_method("selection_hit_radius"):
+		marker.ring_radius = maxf(RING_RADIUS, float(target.call("selection_hit_radius")) * 1.2)
 	target.add_child(marker)
 	marker.position = Vector2.ZERO
 	return marker

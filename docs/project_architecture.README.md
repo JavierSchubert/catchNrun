@@ -210,7 +210,7 @@ Contains stat definitions, modifiers, constraints, and final-value calculation.
 
 ### `src/world3d/`
 
-The 3D view of a match, presentation only (`tasks/3d_conversion.README.md`): `MatchView3D` (map, light, camera; the 2D world lies on the ground as a picture), `WorldView` (the only place that converts screen <-> world, 2D and 3D), `GroundHeight`, `ModelView` (one model with tiers and animations), `EntityModels` (one `UnitModel` / `StructureModel` per unit, structure, shop and last-known structure; they only read the 2D nodes). Servers, bots and headless runs never load it.
+The 3D view of a match, presentation only (`tasks/3d_conversion.README.md`): `MatchView3D` (map, light, camera; the 2D world lies on the ground as a picture), `WorldView` (the only place that converts screen <-> world, 2D and 3D), `GroundHeight`, `ModelView` (one model with tiers and animations), `EntityModels` (one `UnitModel` / `StructureModel` per unit, structure, shop and last-known structure; they only read the 2D nodes; also Tower shots `ShotModel`, skill effects `UnitEffects`, damage numbers and the placement preview). Servers, bots and headless runs never load it.
 
 ### `src/vision/`
 

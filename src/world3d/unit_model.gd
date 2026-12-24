@@ -21,6 +21,7 @@ const FALLEN_SECONDS := 2.6
 var unit: Unit
 ## Structures the unit may be working on (filled by EntityModels).
 var structures: Array = []
+var effects: UnitEffects
 
 var _last_place := Vector2.ZERO
 var _velocity := Vector2.ZERO
@@ -55,9 +56,10 @@ func setup(p_entity: Node2D, model_name: StringName, size := 1.0) -> void:
 	if weapon != null:
 		weapon.visibility_layer = WorldView.ART_LAYER
 		weapon.swung.connect(_on_swung)
-	var afterimages := unit.get_node_or_null(^"SkillEffects/LayerSprint") as CanvasItem
-	if afterimages != null:
-		afterimages.visibility_layer = WorldView.ART_LAYER
+	if unit.role() == RoleConfig.Role.HUNTER:
+		effects = UnitEffects.new()
+		add_child(effects)
+		effects.setup(unit, view)
 	view.play(&"idle")
 
 
@@ -65,6 +67,8 @@ func release() -> void:
 	super()
 	if not is_instance_valid(unit):
 		return
+	if effects != null:
+		effects.release()
 	var icons := _status_icons()
 	if icons != null:
 		icons.top_level = false
@@ -104,6 +108,8 @@ func follow(delta: float, on_screen: bool) -> void:
 	view.rotation.y = _yaw
 	shade(1.0, unit.sprite.self_modulate, delta)
 	_refresh_outline()
+	if effects != null:
+		effects.follow(delta)
 
 
 ## Models look along +Z, which is down on the 2D map.

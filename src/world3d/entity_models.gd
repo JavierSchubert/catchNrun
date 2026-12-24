@@ -1,13 +1,18 @@
 class_name EntityModels
 extends Node3D
-## Keeps one 3D model per unit, structure, shop and remembered structure of the match. Finds them
-## through their groups, so spawning code does not know about the 3D view.
+## Keeps one 3D model per unit, structure, shop, remembered structure and Tower shot of the match,
+## the placement preview, and puts damage numbers above the models. Finds everything through groups, so spawning code does not know about the 3D view.
 
 ## Game px around the visible ground in which models are still animated (they are taller than flat).
 const SCREEN_MARGIN := 220.0
 
 var _models := {}
 var _ghosts := {}
+## Projectile id -> ShotModel; landed shots flash in _flashes.
+var _shots := {}
+var _flashes: Array[ShotModel] = []
+var _preview: StructureModel
+var _preview_kind := -1
 var _ghost_layer: LastKnownBuildingLayer
 var _vision: VisionSystem
 var _fog: WorldFogOverlay
@@ -37,6 +42,8 @@ func _exit_tree() -> void:
 	WorldView.pick_model = Callable()
 	for model: EntityModel in _models.values():
 		model.release()
+	for node in get_tree().get_nodes_in_group(FloatingNumber.GROUP):
+		(node as FloatingNumber).show_flat()
 
 
 func _process(delta: float) -> void:
@@ -49,6 +56,14 @@ func model_of(entity: Node2D) -> EntityModel:
 
 func ghost_count() -> int:
 	return _ghosts.size()
+
+
+func shots() -> Array:
+	return _shots.values()
+
+
+func preview() -> StructureModel:
+	return _preview if _preview != null and _preview.visible else null
 
 
 func refresh(delta: float) -> void:
@@ -72,6 +87,10 @@ func refresh(delta: float) -> void:
 		if camera != null:
 			model.place_chrome(viewport, camera)
 	_watch_shop()
+	_follow_shots(delta)
+	_follow_preview()
+	if camera != null:
+		_place_numbers(viewport, camera)
 
 
 func pick(from: Vector3, direction: Vector3) -> Node2D:
@@ -142,12 +161,78 @@ func _refresh_ghosts() -> void:
 			add_child(ghost)
 
 
+func _follow_shots(delta: float) -> void:
+	for node in get_tree().get_nodes_in_group(Projectile.GROUP):
+		var projectile := node as Projectile
+		if projectile == null or projectile.is_queued_for_deletion():
+			continue
+		var id := projectile.get_instance_id()
+		if not _shots.has(id):
+			var model := ShotModel.new()
+			_shots[id] = model
+			add_child(model)
+			model.setup(projectile)
+		var target := model_of(projectile.target) if is_instance_valid(projectile.target) else null
+		_shots[id].follow(target.position.y + target.top * 0.5 if target != null else INF,
+			_ground_light(projectile.global_position))
+	for id: int in _shots.keys():
+		var projectile := instance_from_id(id) as Projectile
+		if projectile != null and not projectile.is_queued_for_deletion():
+			continue
+		var landed := _shots[id] as ShotModel
+		_shots.erase(id)
+		landed.land()
+		_flashes.append(landed)
+	for i in range(_flashes.size() - 1, -1, -1):
+		if not _flashes[i].fade(delta):
+			_flashes[i].queue_free()
+			_flashes.remove_at(i)
+
+
+func _follow_preview() -> void:
+	var ghost := get_tree().get_first_node_in_group(BuildGhost.GROUP) as BuildGhost
+	var shown := ghost != null and ghost.visible and ghost.def != null and ghost.grid != null
+	if _preview != null:
+		_preview.visible = shown
+	if not shown:
+		return
+	if _preview == null or _preview_kind != ghost.def.kind:
+		if _preview != null:
+			_preview.queue_free()
+		_preview = StructureModel.create_preview(ghost.def.kind)
+		_preview_kind = ghost.def.kind
+		add_child(_preview)
+	_preview.place_at(ghost.global_position)
+	_preview.view.set_shader_value(&"color", ghost.border_color())
+
+
+## Damage numbers rise from the upper body of whoever was hit, on the screen like the bars.
+func _place_numbers(viewport: Viewport, camera: Camera2D) -> void:
+	for node in get_tree().get_nodes_in_group(FloatingNumber.GROUP):
+		var number := node as FloatingNumber
+		if number == null:
+			continue
+		var model := model_of(number.over) if is_instance_valid(number.over) else null
+		if model != null:
+			number.place = Vector2(model.position.x, model.position.z) * ModelView.CELL
+			number.height = model.position.y + model.top * 0.75
+		elif number.height == INF:
+			number.height = WorldView.height_at(number.place)
+		number.show_at(EntityModel.on_canvas(viewport, camera, number.place, number.height))
+
+
 ## Structures stand in the fog like the ground under them; what gives sight is always lit.
 func _light_at(model: StructureModel) -> float:
 	if _vision == null or _fog == null or (model.building != null and (model.building.provides_vision() \
 			or model.building.team_role() != _vision.viewer_role())):
 		return 1.0
-	match _vision.terrain_state(model.entity.global_position):
+	return _ground_light(model.entity.global_position)
+
+
+func _ground_light(place: Vector2) -> float:
+	if _vision == null or _fog == null:
+		return 1.0
+	match _vision.terrain_state(place):
 		VisionKnowledge.State.VISIBLE:
 			return 1.0
 		VisionKnowledge.State.PREVIOUSLY_SEEN:

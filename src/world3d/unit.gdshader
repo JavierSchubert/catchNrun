@@ -5,9 +5,11 @@ stencil_mode write, compare_always, 1;
 
 #include "res://src/world3d/model_surface.gdshaderinc"
 
-// Thin light edge, so that a dark Hunter stands out from the dark ground.
-uniform vec3 edge_color : source_color = vec3(0.78, 0.8, 0.95);
-uniform float edge_strength = 0.5;
+// Thin light edge, so that a dark Hunter stands out from the dark ground; skills recolour it
+// (UnitEffects). Alpha = strength.
+instance uniform vec4 edge : instance_index(2) = vec4(0.78, 0.8, 0.95, 0.5);
+// Colour the self-lit parts (blades, crystals) take on. Alpha = share.
+instance uniform vec4 charge : instance_index(3) = vec4(0.0);
 
 void fragment() {
 	// See-through as a fine dot pattern: no sorting, shadows and outline keep working.
@@ -21,7 +23,8 @@ void fragment() {
 			discard;
 		}
 	}
-	surface_look(UV, ALBEDO, EMISSION, ROUGHNESS, METALLIC, NORMAL_MAP);
-	float edge = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.5);
-	EMISSION += edge_color * edge * edge_strength * tint.rgb;
+	float lit = surface_look(UV, ALBEDO, EMISSION, ROUGHNESS, METALLIC, NORMAL_MAP);
+	EMISSION = mix(EMISSION, charge.rgb * (lit * 1.6 + 0.12) * tint.rgb, charge.a);
+	float rim = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.5);
+	EMISSION += edge.rgb * rim * edge.a * tint.rgb;
 }

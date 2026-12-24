@@ -253,6 +253,7 @@ func _test_entity_models() -> void:
 	_check(_picked(models, hunter_model) == null, "and cannot be clicked")
 
 	await _test_structure_models(game, models, runner, hunter)
+	await _test_effects(models, camera, runner, hunter)
 
 	_check(runner.name_label.top_level and runner.name_label.position.distance_to(name_home) > 1.0, "3D: the name is placed above the model")
 	game._show_3d(false)
@@ -312,6 +313,80 @@ func _test_structure_models(game: Node, models: EntityModels, runner: Unit, hunt
 		var name: StringName = StructureModel.MODELS[kind]
 		_check(StructureModel.tier_for(name, 1, def.max_level) == 1, "%s starts with its first part" % name)
 		_check(StructureModel.tier_for(name, def.max_level, def.max_level) == ModelView.tier_count(name), "%s ends complete" % name)
+
+
+func _test_effects(models: EntityModels, camera: Camera2D, runner: Unit, hunter: Unit) -> void:
+	hunter.position = runner.position + Vector2(200, 0)
+	hunter.sync_position = hunter.position
+	camera.global_position = runner.position
+	await _frames(20)
+	var hunter_model := models.model_of(hunter) as UnitModel
+
+	## A shot: from the gun down to the body, then it is gone. Only its flat picture is off the ground.
+	var shot := (load("res://src/combat/projectile.tscn") as PackedScene).instantiate() as Projectile
+	runner.get_parent().add_child(shot)
+	shot.setup(runner.global_position, hunter, 600.0)
+	await _frames(3)
+	_check(models.shots().size() == 1, "a shot has a bolt")
+	var bolt := models.shots()[0] as ShotModel
+	var first := bolt.position
+	await _frames(6)
+	_check(bolt.position.x > first.x and bolt.position.y < first.y, "it flies to the target and down from the gun")
+	_check(absf(bolt.height_on_way(hunter.global_position) - (hunter_model.position.y + hunter_model.top * 0.5)) < 0.05,
+		"it ends at the middle of the body")
+	await _frames(60)
+	_check(models.shots().is_empty() and not is_instance_valid(bolt), "a landed shot leaves nothing behind")
+
+	## Damage numbers: on the screen above the one who was hit, and they follow and rise.
+	var number := FloatingNumber.spawn(runner.get_parent(), hunter.global_position, 12.0)
+	number.over = hunter
+	await _frames(2)
+	var view := get_viewport().get_visible_rect().size
+	var screen := get_viewport().canvas_transform * number.position
+	var head := WorldView.project(hunter_model.entity.global_position, hunter_model.position.y + hunter_model.top, view,
+		camera.global_position, camera.zoom.x)
+	_check(number.top_level and screen.distance_to(head) < 90.0, "a number is drawn at the model (%s, head %s)" % [screen, head])
+	var low := number.position.y
+	await _frames(20)
+	_check(number.position.y < low - 5.0, "it rises")
+
+	## Skills on the model.
+	var none: float = _shader_value(hunter_model, &"charge").a
+	_check(is_zero_approx(none) and hunter_model.effects.crystal_count() == 0, "no skill: no effect")
+	hunter.skill_loadout[0] = HunterSkills.Index.BREAKER
+	hunter.skill_loadout[1] = HunterSkills.Index.PLUNDER
+	hunter.skill_loadout[2] = HunterSkills.Index.SPRINT
+	for slot in 3:
+		hunter.skill_active[slot] = 5.0
+	for i in 8:
+		hunter.position += Vector2(5, 0)
+		hunter.sync_position = hunter.position
+		await get_tree().process_frame
+	_check(_shader_value(hunter_model, &"charge").a > 0.5, "Breaker: the blades glow")
+	_check(hunter_model.effects.crystal_count() == SkillEffects.SPARK_COUNT, "Plunder: crystals circle him")
+	_check(hunter_model.effects.is_streaking(), "Sprint: a streak of light")
+	for slot in 3:
+		hunter.skill_active[slot] = 0.0
+	await _frames(40)
+	_check(is_zero_approx(_shader_value(hunter_model, &"charge").a) and hunter_model.effects.crystal_count() == 0 \
+		and not hunter_model.effects.is_streaking(), "all effects end with the skill")
+
+	## The structure under the cursor before it is placed.
+	var ghost := BuildGhost.new()
+	runner.get_parent().add_child(ghost)
+	ghost.def = ConstructionManager.def_for("tower")
+	ghost.set_placement(BuildGrid.new(), Vector2i(3, 3), ghost.def.footprint, true)
+	await _frames(2)
+	_check(models.preview() != null and models.preview().view.model == &"tower", "placing shows the structure")
+	ghost.visible = false
+	await _frames(2)
+	_check(models.preview() == null, "until it is put away")
+	ghost.free()
+
+
+func _shader_value(model: EntityModel, parameter: StringName) -> Color:
+	var mesh := model.view.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	return mesh.get_instance_shader_parameter(parameter)
 
 
 func _frames(count: int) -> void:

@@ -1,6 +1,6 @@
 # 3D conversion plan
 
-State 2026-12-24: steps 1 to 3 done, speed check on a real graphics card open. Models: `art/README.md`.
+State 2026-12-24: steps 1 to 4 done, speed check on a real graphics card open. Models: `art/README.md`.
 
 ## Principle
 
@@ -28,7 +28,7 @@ Checked in a throwaway prototype (Godot 4.7.2, GL Compatibility):
 
 ## Steps
 
-Each step ends playable, with a `-Quick` run and a web export. `--view=3d` / F4 switches between
+Each step ends playable, with a `-Quick` run and a web export. `--view=2d` / F4 switches between
 2D and 3D until step 6.
 
 1. **Game models.** Done: `assets/models`, loaded by `src/world3d/model_view.gd` (one surface per tier,
@@ -37,8 +37,7 @@ Each step ends playable, with a `-Quick` run and a web export. `--view=3d` / F4 
    triangles with 300 draw calls at normal zoom, 720,000 / 380 at far zoom, shadows included.
    Speed check: `tests/world3d/match_benchmark_playground.tscn`. **Open:** its result on a real
    graphics card in the browser (goal: 60 fps, at least 30 on weak notebooks).
-2. **World and camera.** Done: `src/world3d/match_view_3d.gd`, switched with `--view=3d` or F4 (2D stays the
-   default until step 4). The 2D world is drawn into a picture that the ground shader puts on the
+2. **World and camera.** Done: `src/world3d/match_view_3d.gd`, the default since step 4 (`--view=2d` or F4 for 2D). The 2D world is drawn into a picture that the ground shader puts on the
    3D ground, so fog, build grid, ghost, rings and markers already follow ramps and plateaus. All mouse reads go through `WorldView`
    (ground height included), `MatchCamera` steers both views. Tests: `tests/world3d/world3d_test`.
 3. **Units and structures.** Done: `src/world3d/entity_models.gd` keeps one model per unit, structure, shop
@@ -50,9 +49,12 @@ Each step ends playable, with a `-Quick` run and a web export. `--view=3d` / F4 
    models would have covered them: names, bars and status icons above the models, last-known
    structures as dark models, structures darkened by the fog, Phase and status tint, an outline in
    team colour where something covers a unit.
-4. **Overlays and effects.** (Ground overlays: done in step 2.) Damage numbers and projectiles in the
-   air instead of on the ground (models cover them now), skill effects (sprint trail, Breaker glow,
-   Frenzy, Plunder, Phase), build ghost as a model, then 3D becomes the default.
+4. **Overlays and effects.** Done; matches now start in 3D. `shot_model.gd`: Tower shots fly from the gun to
+   the body and flash there, darkened by the fog. `FloatingNumber.show_at`: damage numbers rise above the
+   model. `unit_effects.gd`: Sprint streak, Breaker glow, Frenzy edge and ring, Plunder crystals, Phase
+   edge and see-through. `hologram.gdshader`: the structure under the cursor before it is placed. Rings,
+   build grid, waypoints and the Seek circle stay on the ground on purpose. Structure models are
+   loaded at match start, so the first one does not stop the game.
 5. **HUD pictures.** Portraits, build icons and minimap rendered from the models.
 6. **Finish.** Remove the 2D art and the switch, tune quality and download size, update docs, full test run.
 

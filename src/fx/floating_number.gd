@@ -10,6 +10,8 @@ const COLOR_CRIT := Color(1.0, 0.92, 0.25, 1.0)
 const COLOR_HEAL := Color(0.36, 0.92, 0.45, 1.0)
 const COLOR_CRYSTAL := Color(0.3, 0.85, 0.95, 1.0)
 
+## The 3D view finds the numbers here.
+const GROUP := &"floating_numbers"
 const RISE_PX := 42.0
 const OFFSET_RADIUS := 18.0
 const POP_DURATION := 0.12
@@ -18,12 +20,27 @@ const FADE_DURATION := 0.55
 const FADE_DELAY := 0.2
 
 
+## Whoever the number belongs to (spawn_on); the 3D view shows it above that model.
+var over: Node2D
+## Where it was spawned in the world, and its height there in 3D (INF = not known yet).
+var place := Vector2.ZERO
+var height := INF
+## Pixels risen so far.
+var rise := 0.0:
+	set(value):
+		rise = value
+		position = _anchor - Vector2(0.0, rise)
+
+## `position` without the rise: `place`, or in 3D the canvas position of the model.
+var _anchor := Vector2.ZERO
+var _spread := Vector2.ZERO
 var _label: Label
 var _playing := false
 
 
 func _ready() -> void:
 	z_index = 20
+	add_to_group(GROUP)
 	modulate.a = 0.95
 	scale = Vector2(0.65, 0.65)
 	call_deferred("_play")
@@ -33,13 +50,12 @@ func _play() -> void:
 	if _playing or not is_inside_tree():
 		return
 	_playing = true
-	var rise_to := position + Vector2(0.0, -RISE_PX)
 	var tween := create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(self, "scale", Vector2.ONE, POP_DURATION) \
 		.set_trans(Tween.TRANS_BACK) \
 		.set_ease(Tween.EASE_OUT)
-	tween.tween_property(self, "position", rise_to, RISE_DURATION) \
+	tween.tween_property(self, "rise", RISE_PX, RISE_DURATION) \
 		.set_trans(Tween.TRANS_SINE) \
 		.set_ease(Tween.EASE_OUT)
 	tween.tween_property(self, "modulate:a", 0.0, FADE_DURATION) \
@@ -99,7 +115,26 @@ static func spawn(
 		randf_range(-OFFSET_RADIUS * 0.5, OFFSET_RADIUS * 0.35),
 	)
 	fx.global_position = world_position + offset
+	fx.place = world_position
+	fx._spread = offset
+	fx._anchor = fx.position
 	return fx
+
+
+## 3D: drawn on the screen at this canvas position instead of on the ground.
+func show_at(canvas_position: Vector2) -> void:
+	top_level = true
+	visibility_layer = WorldView.CHROME_LAYER
+	_anchor = canvas_position + _spread
+	rise = rise
+
+
+## Back to the 2D world.
+func show_flat() -> void:
+	top_level = false
+	visibility_layer = 1
+	_anchor = place + _spread
+	rise = rise
 
 
 ## Convenience: spawn above a Node2D (unit / building).
@@ -115,7 +150,10 @@ static func spawn_on(target: Node2D, value: float, kind: Kind = Kind.DAMAGE) -> 
 	if host == null:
 		return null
 	var anchor := target.global_position + Vector2(0.0, -28.0)
-	return spawn(host, anchor, value, kind)
+	var fx := spawn(host, anchor, value, kind)
+	if fx != null:
+		fx.over = target
+	return fx
 
 
 ## Host combat sites: local spawn, then authority unreliable RPC (no `call_local` — host

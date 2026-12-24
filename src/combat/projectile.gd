@@ -10,6 +10,8 @@ extends Node2D
 ## Deliberately not replicated by a MultiplayerSpawner: shots are frequent, tiny and lossy
 ## by design, so the host broadcasts one unreliable RPC per shot instead (building.gd).
 
+## The 3D view finds the shots here.
+const GROUP := &"projectiles"
 ## Hard ceiling so a projectile can never leak if its target teleports or stalls.
 const MAX_LIFETIME := 6.0
 ## Travel is resolved per frame, so a step shorter than this still counts as an arrival.
@@ -29,6 +31,7 @@ var _consumed := false
 func _ready() -> void:
 	## Above the map and the units (Unit uses z_index 1).
 	z_index = 6
+	add_to_group(GROUP)
 
 
 ## Call after add_child(): global_position needs the node to be inside the tree.

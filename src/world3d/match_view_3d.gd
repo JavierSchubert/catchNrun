@@ -66,6 +66,8 @@ func _ready() -> void:
 	ModelView.set_ground_parameter("map_bounds", Vector4(bounds.position.x, bounds.position.y, bounds.end.x, bounds.end.y))
 	_follow_camera()
 	add_child(EntityModels.new())
+	for model: StringName in StructureModel.MODELS.values():
+		ModelView.prepare(model)
 
 
 func _process(_delta: float) -> void:

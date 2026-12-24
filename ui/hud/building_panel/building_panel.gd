@@ -647,6 +647,7 @@ func _update_ghost() -> void:
 	var anchor := manager.grid.snap_anchor_cell(world, def.footprint)
 	var valid := manager.can_place_preview(_armed_key, anchor)
 	_ghost.visible = true
+	_ghost.def = def
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
 	## Heal Tower: preview the heal radius while placing it.
 	_ghost.set_effect_radius(def.heal_radius if def.kind == BuildingDef.Kind.HEAL_TOWER else 0.0)

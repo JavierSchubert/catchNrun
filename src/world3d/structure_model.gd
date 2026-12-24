@@ -68,6 +68,16 @@ static func create_ghost(known: VisionKnowledge.LastKnownBuilding) -> StructureM
 	return model
 
 
+## The structure under the cursor before it is placed.
+static func create_preview(kind: BuildingDef.Kind) -> StructureModel:
+	var model := StructureModel.new()
+	model.view = ModelView.create(MODELS[kind])
+	model.add_child(model.view)
+	model.view.make_hologram()
+	model.view.hold(&"idle", 0.0)
+	return model
+
+
 ## Parts are added in equal steps over all levels, like the 2D art (BuildingIcons).
 static func tier_for(model_name: StringName, level: int, max_level: int) -> int:
 	var tiers := ModelView.tier_count(model_name)

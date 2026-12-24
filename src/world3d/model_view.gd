@@ -15,6 +15,7 @@ const BLEND_SECONDS := 0.12
 const MODEL_SHADER := preload("res://src/world3d/model.gdshader")
 const UNIT_SHADER := preload("res://src/world3d/unit.gdshader")
 const OUTLINE_SHADER := preload("res://src/world3d/unit_outline.gdshader")
+const HOLOGRAM_SHADER := preload("res://src/world3d/hologram.gdshader")
 const GROUND_SHADER := preload("res://src/world3d/ground.gdshader")
 
 var model := &""
@@ -28,6 +29,7 @@ static var _catalog := {}
 static var _scenes := {}
 static var _materials := {}
 static var _outline: ShaderMaterial
+static var _hologram: ShaderMaterial
 
 
 static func create(model_name: StringName) -> ModelView:
@@ -49,6 +51,22 @@ static func create(model_name: StringName) -> ModelView:
 			view._tiers.append(node)
 	view.set_tier(1)
 	return view
+
+
+## Loads a model before it is needed, so that the first one does not stop the game.
+static func prepare(model_name: StringName) -> void:
+	_scene(model_name)
+	_material(model_name)
+
+
+## Draws the model as light only (placement preview).
+func make_hologram() -> void:
+	if _hologram == null:
+		_hologram = ShaderMaterial.new()
+		_hologram.shader = HOLOGRAM_SHADER
+	for mesh in _tiers:
+		mesh.material_override = _hologram
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## 2D game position (px) -> place in the 3D world.

@@ -87,11 +87,13 @@ func place_chrome(viewport: Viewport, camera: Camera2D) -> void:
 		control.position = head + Vector2(home.x, home.y - _chrome_bottom - CHROME_GAP)
 
 
-## Canvas position (of the 2D camera) that shows up on the screen where the model's top is.
 func _head_on_canvas(viewport: Viewport, camera: Camera2D) -> Vector2:
-	var view_size := viewport.get_visible_rect().size
-	var place := Vector2(position.x, position.z) * ModelView.CELL
-	var screen := WorldView.project(place, position.y + top, view_size, camera.global_position, camera.zoom.x)
+	return on_canvas(viewport, camera, Vector2(position.x, position.z) * ModelView.CELL, position.y + top)
+
+
+## Canvas position (of the 2D camera) that shows up on the screen where a place in the 3D world is.
+static func on_canvas(viewport: Viewport, camera: Camera2D, place: Vector2, height: float) -> Vector2:
+	var screen := WorldView.project(place, height, viewport.get_visible_rect().size, camera.global_position, camera.zoom.x)
 	return viewport.canvas_transform.affine_inverse() * screen
 
 

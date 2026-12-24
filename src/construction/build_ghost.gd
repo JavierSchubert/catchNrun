@@ -2,8 +2,12 @@ class_name BuildGhost
 extends Node2D
 ## Visual footprint preview snapped to the build grid.
 
+## The 3D view finds the preview here.
+const GROUP := &"build_ghost"
 
 var grid: BuildGrid
+## What is being placed (the 3D view shows its model).
+var def: BuildingDef
 var footprint := Vector2i(1, 1)
 var anchor_cell := Vector2i.ZERO
 var valid := true
@@ -13,6 +17,7 @@ var effect_radius := 0.0
 
 func _ready() -> void:
 	z_index = 10
+	add_to_group(GROUP)
 
 
 func set_placement(p_grid: BuildGrid, p_anchor: Vector2i, p_footprint: Vector2i, p_valid: bool) -> void:
@@ -40,6 +45,9 @@ func _draw() -> void:
 	var rect := grid.footprint_world_rect(anchor_cell, footprint)
 	var local_rect := Rect2(rect.position - global_position, rect.size)
 	var fill := Color(0.25, 0.9, 0.4, 0.28) if valid else Color(0.95, 0.25, 0.25, 0.32)
-	var border := Color(0.35, 1.0, 0.5, 0.95) if valid else Color(1.0, 0.35, 0.35, 0.95)
 	draw_rect(local_rect, fill, true)
-	draw_rect(local_rect, border, false, 2.0)
+	draw_rect(local_rect, border_color(), false, 2.0)
+
+
+func border_color() -> Color:
+	return Color(0.35, 1.0, 0.5, 0.95) if valid else Color(1.0, 0.35, 0.35, 0.95)
