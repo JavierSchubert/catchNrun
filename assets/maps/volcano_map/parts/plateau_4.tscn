@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprites/maps/volcano_map/parts/plateau_4.png" id="1_art"]
+
+[node name="Plateau4" type="Node2D"]
+metadata/art_origin = Vector2(2800, 1706)
+
+[node name="Art" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(1.25, 46.5)
+scale = Vector2(1.25, 1.25)
+texture = ExtResource("1_art")
+
+[node name="Top" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Top"]
+polygon = PackedVector2Array(-762.5, 194, -675, 69, -400, -6, -382.5, -31, -175, -151, 0, -193.5, 75, -306, 300, -356, 450, -331, 550, -256, 725, -231, 762.5, -106, 675, -6, 400, 44, 175, 69, 125, 194, -50, 294, -300, 356.5, -550, 319)
+
+[node name="Ramp" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Ramp"]
+polygon = PackedVector2Array(-382.5, -31, -175, -151, -387.5, -243.5, -587.5, -136)

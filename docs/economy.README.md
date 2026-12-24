@@ -19,12 +19,13 @@ Hunter Economy
 Every player starts a match with:
 
 ```text
-starting_crystals = 200
+runner_starting_crystals = 200   # every Runner
+hunter_starting_crystals = 0     # the Hunter earns by dealing damage
 ```
 
 The numbers in this document mirror the balance resources; when they disagree, the resources win:
 
-- `balance/rules/economy.tres` — match-wide values (starting Crystals, Hunter damage income).
+- `balance/rules/economy.tres` — match-wide values (Runner / Hunter starting Crystals, Hunter damage income).
 - `balance/buildings/crystal_mine.tres`, `balance/buildings/wall.tres`, `balance/buildings/tower.tres`, `balance/buildings/heal_tower.tres` — per-structure cost, HP, build time, and level data.
 
 ## 2. Runner Crystal Economy
@@ -39,7 +40,7 @@ The generation interval is configurable (`mine_interval` in `balance/buildings/c
 mine_interval = 2.0 seconds
 ```
 
-**Rebalance 2026-12-02** (user decision): all Crystal numbers ×10 (bigger numbers for both sides), the Mine peaks at 270 Crystals/s instead of 100, and maxing it takes 15–20 min when ~30 % of the income goes into other buildings (≥ 12 min even all-in; `balance_curve_test` E-1). Data: `mine_output_per_level` / `cost_per_level` in `balance/buildings/crystal_mine.tres`. Every level costs more per extra Crystal than the one before, so the payback (cost ÷ extra income) rises at every level — from 70 s to 400 s — and a big Mine stays a long-term investment, not a snowball:
+**Rebalance 2026-12-02** (user decision): all Crystal numbers ×10 (bigger numbers for both sides), the Mine peaks at 270 Crystals/s instead of 100, and maxing it takes 15–20 min when ~30 % of the income goes into other buildings (≥ 12 min even all-in; `balance_curve_report` E-1). Data: `mine_output_per_level` / `cost_per_level` in `balance/buildings/crystal_mine.tres`. Every level costs more per extra Crystal than the one before, so the payback (cost ÷ extra income) rises at every level — from 70 s to 400 s — and a big Mine stays a long-term investment, not a snowball:
 
 | Mine Level | Crystals / Tick | Crystals / s | Cost into the level | Payback of the upgrade |
 | ---: | ---: | ---: | ---: | ---: |
@@ -60,7 +61,7 @@ crystals_per_tick = mine_output_per_level[level - 1]        # fallback: base * m
 payback(level)    = cost(level) / ((output(level) - output(level - 1)) / mine_interval)
 ```
 
-`tests/balance/balance_curve_test` checks that the payback rises at every level (Lastenheft A-1) and the 15–20 min timeline (E-1, greedy model, build times ignored). A mine keeps producing while it is being upgraded.
+The balance report `tests/balance/balance_curve_report` (run by hand, never a gate) checks that the payback rises at every level (Lastenheft A-1) and the 15–20 min timeline (E-1, greedy model, build times ignored). A mine keeps producing while it is being upgraded.
 
 The cost of a level is paid both to build level 1 and to upgrade into each later level. The per-level tables follow these growth factors (rounded to readable numbers):
 
@@ -223,7 +224,8 @@ Economy balance data should be configurable and centralized.
 Where each value lives:
 
 ```text
-balance/rules/economy.tres starting_crystals, hunter_crystals_per_damage,
+balance/rules/economy.tres runner_starting_crystals, hunter_starting_crystals,
+                        hunter_crystals_per_damage,
                         hunter_structure_bounty_share, bounty_deny_window
 balance/buildings/<name>.tres cost_per_level / hp_per_level (+ base_cost, cost_growth,
                         base_hp, hp_growth fallback), max_level,

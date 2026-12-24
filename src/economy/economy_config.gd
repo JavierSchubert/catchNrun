@@ -3,7 +3,15 @@ extends Resource
 ## Match-wide Crystal economy balance. Edit balance/rules/economy.tres to change values.
 ## Per-building cost/HP/build-time scaling lives in BuildingDef instead (docs/economy.README.md §5).
 
-@export var starting_crystals := 20.0 ## Crystals every player starts a match with.
+## Crystals a Runner starts a match with (pays the opening Mine / Wall build-up).
+@export var runner_starting_crystals := 200.0
+## Crystals the Hunter starts a match with: he earns his income by dealing damage.
+@export var hunter_starting_crystals := 0.0
+
+
+## Starting Crystals for a role (RoleConfig.Role): the Hunter's value, every other role a Runner's.
+func starting_crystals_for(role: int) -> float:
+	return hunter_starting_crystals if role == RoleConfig.Role.HUNTER else runner_starting_crystals
 
 ## Crystals the Hunter earns per point of damage actually applied to a target.
 ## 0.05 means a 22.5-damage swing pays about 1.1 Crystals (docs/economy.README.md §3.1).

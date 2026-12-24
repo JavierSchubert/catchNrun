@@ -249,7 +249,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _handle_build_hotkey(event as InputEventKey):
 			return
 	if not is_armed():
-		_handle_heal_focus_click(event)
+		_handle_focus_click(event)
 		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
@@ -277,23 +277,24 @@ func _unhandled_input(event: InputEvent) -> void:
 ## RMB while own Heal Tower(s) are selected: an own structure under the cursor (Wall, Tower,
 ## Mine, other Heal Tower) becomes their heal focus (each tower that has it in range); RMB on
 ## the ground resets them to the nearest damaged structure. RMB on a selected Heal Tower itself
-## does nothing. RMB is otherwise unused while a structure is selected.
-func _handle_heal_focus_click(event: InputEvent) -> void:
+## does nothing. RMB while own Tower(s) are selected: _handle_attack_focus_click. RMB is
+## otherwise unused while a structure is selected.
+func _handle_focus_click(event: InputEvent) -> void:
 	if not event is InputEventMouseButton:
 		return
 	var click := event as InputEventMouseButton
 	if not click.pressed or click.button_index != MOUSE_BUTTON_RIGHT:
 		return
-	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
+	var towers := _heal_focus_towers()
+	if towers.is_empty():
+		_handle_attack_focus_click()
 		return
-	var towers: Array[Building] = []
-	for building in _managed_buildings():
-		if building.is_heal_tower():
-			towers.append(building)
 	var manager := _construction_manager()
 	if towers.is_empty() or manager == null:
 		return
-	var target := heal_focus_structure_at(_world_mouse_position(), towers[0].owner_peer_id)
+	## Same decision as the cursor (rmb_intent_at); a greyed target resets like the ground.
+	var intent := rmb_intent_at(_world_mouse_position())
+	var target: Building = intent["target"] if RmbIntent.performs(intent, RmbIntent.Kind.HEAL) else null
 	var focused := false
 	for tower in towers:
 		if target == null:
@@ -304,6 +305,91 @@ func _handle_heal_focus_click(event: InputEvent) -> void:
 	if focused:
 		MoveClickMarker.spawn_on(target, MoveClickMarker.REPAIR_COLOR)
 	get_viewport().set_input_as_handled()
+
+
+## RMB with own Tower(s) selected: a Hunter in range becomes their attack focus (each tower
+## that reaches him); the ground or an unreachable Hunter resets them to the nearest Hunter.
+func _handle_attack_focus_click() -> void:
+	var towers := _attack_focus_towers()
+	var manager := _construction_manager()
+	if towers.is_empty() or manager == null:
+		return
+	var intent := rmb_intent_at(_world_mouse_position())
+	var target: Unit = intent["target"] if RmbIntent.performs(intent, RmbIntent.Kind.ATTACK) else null
+	for tower in towers:
+		if target == null:
+			manager.request_attack_focus(str(tower.name), "")
+		elif tower.can_attack_focus(target):
+			manager.request_attack_focus(str(tower.name), str(target.name))
+	if target != null:
+		MoveClickMarker.spawn_on(target, MoveClickMarker.ATTACK_COLOR)
+	get_viewport().set_input_as_handled()
+
+
+## Own combat Towers the panel manages right now (empty when RMB does not set an attack focus).
+func _attack_focus_towers() -> Array[Building]:
+	var towers: Array[Building] = []
+	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open() or is_armed():
+		return towers
+	for building in _managed_buildings():
+		if building.is_tower():
+			towers.append(building)
+	return towers
+
+
+## The visible, attackable enemy Hunter under `world_pos` (nearest wins), or null.
+func _hunter_at(world_pos: Vector2) -> Unit:
+	var best: Unit = null
+	var best_distance := INF
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == null or unit.role() != RoleConfig.Role.HUNTER or not unit.is_attackable():
+			continue
+		if not VisionPresentation.can_local_see(unit):
+			continue
+		var distance := world_pos.distance_to(unit.global_position)
+		if distance <= maxf(unit.selection_hit_radius(), 24.0) and distance < best_distance:
+			best_distance = distance
+			best = unit
+	return best
+
+
+## Own Heal Towers the panel manages right now (empty when RMB does not set a heal focus).
+func _heal_focus_towers() -> Array[Building]:
+	var towers: Array[Building] = []
+	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open() or is_armed():
+		return towers
+	for building in _managed_buildings():
+		if building.is_heal_tower():
+			towers.append(building)
+	return towers
+
+
+## What a right-click at `world_pos` does while structures are managed (RmbIntent): HEAL for a
+## heal focus, ATTACK for a Tower attack focus, MOVE otherwise. Read by the RMB handlers above
+## and by CursorManager.
+func rmb_intent_at(world_pos: Vector2) -> Dictionary:
+	var towers := _heal_focus_towers()
+	if towers.is_empty():
+		return RmbIntent.tower_attack(_attack_focus_towers(), _hunter_at(world_pos))
+	var owner_id := towers[0].owner_peer_id
+	var foreign: Building = null
+	var target := heal_focus_structure_at(world_pos, owner_id)
+	if target == null:
+		foreign = _foreign_structure_at(world_pos, owner_id)
+	return RmbIntent.heal_focus(towers, target, foreign)
+
+
+func _foreign_structure_at(world_pos: Vector2, owner_id: int) -> Building:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var structure := node as Building
+		if structure == null or structure.def == null or structure.owner_peer_id == owner_id:
+			continue
+		if not VisionPresentation.can_local_see(structure):
+			continue
+		if world_pos.distance_to(structure.global_position) <= maxf(structure.selection_hit_radius(), 24.0):
+			return structure
+	return null
 
 
 ## The owner's structure under `world_pos` (selection hit radius, nearest wins), or null.

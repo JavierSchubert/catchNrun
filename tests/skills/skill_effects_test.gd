@@ -62,6 +62,14 @@ func _test_default_loadout() -> void:
 	_check(hunter._server_cast_skill(hunter.slot_of(I.SPRINT)), "Sprint casts")
 	fx.refresh(0.0)
 	_eq(fx.running_skill_ids(), [I.SPRINT], "Sprint shows its icon")
+	## The icon row sits above the name label, which the Hunter's bigger body lifts (it used to
+	## be drawn inside his health bar): icon bottom (incl. 1.5 px backdrop) above the label top.
+	var icons := fx.get_node("StatusIcons") as Node2D
+	var icon_bottom := icons.position.y + EffectsScript.ICON_SIZE * 0.5 + 1.5
+	_check(icon_bottom <= hunter.name_label.offset_top,
+		"status icons sit above the name (icon bottom %.1f, name top %.1f)" % [icon_bottom, hunter.name_label.offset_top])
+	_check(hunter.name_label.offset_bottom <= hunter.health_bar.offset_top + 0.01,
+		"the name stays above the health bar, so the icons never reach it")
 	hunter.global_position += Vector2(40.0, 0.0)
 	fx.refresh(EffectsScript.TRAIL_STEP_SECONDS + 0.01)
 	_check(fx.layer(EffectsScript.Kind.SPRINT).visible, "Sprint draws afterimages while moving")

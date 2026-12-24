@@ -174,10 +174,14 @@ func _test_shop() -> void:
 		listed[item.id] = true
 		_check(item.value != 0.0, "%s grants a non-zero bonus" % item.id)
 		_check(not item.display_name.is_empty(), "%s has a display name" % item.id)
-		## WP-32 H-15 / H-23: 3 levels at 1000 / 5000 / 25000 (bounty economy, x10 since 2026-12-02), rising.
+		## WP-32 H-15 / H-23: 3 levels with one price each, positive and rising. The prices
+		## themselves are tuning (sandbox / .tres), not a test contract.
 		_check(item.max_level == 3, "%s has 3 levels" % item.id)
-		_check(item.level_costs == PackedFloat64Array([1000.0, 5000.0, 25000.0]),
-			"%s costs 1000 / 5000 / 25000 (got %s)" % [item.id, item.level_costs])
+		_check(item.level_costs.size() == item.max_level,
+			"%s has one price per level (got %s)" % [item.id, item.level_costs])
+		for i in item.level_costs.size():
+			_check(item.level_costs[i] > 0.0 and (i == 0 or item.level_costs[i] > item.level_costs[i - 1]),
+				"%s prices are positive and rising (got %s)" % [item.id, item.level_costs])
 		if item.secondary_stat >= 0:
 			_check(item.secondary_value != 0.0, "%s: a second bonus is non-zero" % item.id)
 	_check(catalog.items.size() == 6, "the Hunter shop sells six items (got %d)" % catalog.items.size())

@@ -140,7 +140,8 @@ func _test_ignores_full_wall_and_other_kinds() -> void:
 	var tower := _heal_tower("HealKinds", OWNER_PEER_ID, Vector2.ZERO)
 	var full := _wall("WallFull", OWNER_PEER_ID, Vector2(60, 0))
 	var combat := _building(TOWER_SCENE, "CombatTower", OWNER_PEER_ID, Vector2(-80, 0))
-	combat.apply_damage(100.0)
+	## Half its HP: Lv 1 Tower HP is tuning (50 at the time of writing), a fixed hit could destroy it.
+	combat.apply_damage(combat.max_health * 0.5)
 	var combat_before := combat.health.current
 	var other_heal := _heal_tower("HealOther", OWNER_PEER_ID, Vector2(0, 80))
 	other_heal.apply_damage(100.0)
@@ -404,7 +405,7 @@ func _test_heal_focus() -> void:
 	_check(tower.heal_pulse_targets() == [chosen], "once damaged again the focus has priority again")
 	_check(not tower.set_heal_focus(foreign), "another player's wall cannot be the focus")
 	var combat := _building(TOWER_SCENE, "FocusCombat", OWNER_PEER_ID, Vector2(0, -120))
-	combat.apply_damage(80.0)
+	combat.apply_damage(combat.max_health * 0.5)
 	_check(tower.set_heal_focus(combat) and tower.heal_pulse_targets() == [combat],
 		"any own structure (here a combat Tower) can be the focus")
 	_check(not tower.set_heal_focus(tower), "a Heal Tower cannot focus itself")
@@ -412,6 +413,20 @@ func _test_heal_focus() -> void:
 	_check(not tower.set_heal_focus(outside), "a wall outside heal_radius cannot be the focus")
 	_check(not tower.set_heal_focus(near) or tower.heal_focus() == near, "a valid new focus replaces the old one")
 	_check(tower.set_heal_focus(null) and tower.heal_focus() == null, "null resets to the nearest damaged wall")
+	## Cursor / RMB intent (RmbIntent.heal_focus, docs/controls.README.md §6): green cross where
+	## the click sets a focus, greyed where it cannot, plain arrow on the ground.
+	var towers: Array[Building] = [tower]
+	const K := RmbIntent.Kind
+	_check(RmbIntent.performs(RmbIntent.heal_focus(towers, chosen), K.HEAL), "an own wall in range is the green cross")
+	var off_range := RmbIntent.heal_focus(towers, outside)
+	_check(off_range["kind"] == K.HEAL and not off_range["enabled"], "an own wall out of range is the greyed cross")
+	var itself := RmbIntent.heal_focus(towers, tower)
+	_check(itself["kind"] == K.HEAL and not itself["enabled"], "the Heal Tower itself is the greyed cross")
+	var other := RmbIntent.heal_focus(towers, null, foreign)
+	_check(other["kind"] == K.HEAL and not other["enabled"], "another player's structure is the greyed cross")
+	_check(RmbIntent.heal_focus(towers, null)["kind"] == K.MOVE, "the ground (reset) is the normal cursor")
+	var none: Array[Building] = []
+	_check(RmbIntent.heal_focus(none, chosen)["kind"] == K.MOVE, "without own Heal Towers there is no heal cursor")
 	_free([tower, near, chosen, foreign, outside, combat])
 
 

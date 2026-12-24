@@ -1,6 +1,6 @@
 extends Node
 ## WP-32 H-15 / H-16: the Hunter Item Shop on a real Hunter (offline peer = host): six items with
-## three levels at 1000 / 5000 / 25000 (H-23, Crystal numbers x10 since 2026-12-02), two-stat items, the level cap, selling the last level for its
+## three priced levels (prices from balance/shop/items/*.tres), two-stat items, the level cap, selling the last level for its
 ## price, and Siege Hammer's damage against structures.
 ##   godot --headless --path . res://tests/shop/item_shop_test.tscn
 
@@ -30,7 +30,9 @@ func _ready() -> void:
 	await _test_sell_last_level()
 	await _test_siege_hammer_on_structures()
 	await _test_sanctuary_regen()
+	await _test_dealing_damage_pauses_regen()
 	_test_sanctuary_blocks_building()
+	await _test_right_click_intent_on_the_shop()
 	if _failures.is_empty():
 		print("PASS: item shop")
 		get_tree().quit(0)
@@ -45,7 +47,9 @@ func _test_levels_and_cap() -> void:
 	var hunter := await _spawn()
 	_set_crystals(BUDGET)
 	_near(hunter.structure_damage_multiplier(), 1.0, "no structure bonus without the Siege Hammer")
-	for expected_price in [1000.0, 5000.0, 25000.0]:
+	var hammer := ShopCatalog.item_by_id("shop_siege_hammer")
+	for level in 3:
+		var expected_price := ShopCatalog.cost_for(hammer, level)
 		var before := GameManager.crystals_for(HUNTER_PEER)
 		hunter._server_shop_buy("shop_siege_hammer")
 		_near(before - GameManager.crystals_for(HUNTER_PEER), expected_price, "Siege Hammer level costs %d" % expected_price)
@@ -55,10 +59,11 @@ func _test_levels_and_cap() -> void:
 	hunter._server_shop_buy("shop_siege_hammer")
 	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_siege_hammer"), 3, "no fourth level")
 	_near(GameManager.crystals_for(HUNTER_PEER), before_cap, "a capped item costs nothing")
-	_set_crystals(500.0)
+	var short := ShopCatalog.cost_for(ShopCatalog.item_by_id("shop_blade"), 0) - 1.0
+	_set_crystals(short)
 	hunter._server_shop_buy("shop_blade")
 	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_blade"), 0, "an unaffordable level is not bought")
-	_near(GameManager.crystals_for(HUNTER_PEER), 500.0, "and nothing is charged")
+	_near(GameManager.crystals_for(HUNTER_PEER), short, "and nothing is charged")
 	hunter.free()
 
 
@@ -96,7 +101,8 @@ func _test_sell_last_level() -> void:
 	var defense := hunter.stats.final_value(StatBlock.Stat.DEFENSE)
 	var before := GameManager.crystals_for(HUNTER_PEER)
 	hunter._server_shop_sell(hunter.shop_inventory.rfind("shop_armor"))
-	_near(GameManager.crystals_for(HUNTER_PEER) - before, 5000.0, "selling Armor Lv 2 refunds the Lv 2 price")
+	_near(GameManager.crystals_for(HUNTER_PEER) - before, ShopCatalog.cost_for(ShopCatalog.item_by_id("shop_armor"), 1),
+		"selling Armor Lv 2 refunds the Lv 2 price")
 	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_armor"), 1, "Armor drops to Lv 1")
 	_near(hunter.stats.final_value(StatBlock.Stat.DEFENSE), defense - 10.0, "one level of Defense is gone")
 	_set_crystals(10000.0)
@@ -174,6 +180,47 @@ func _test_sanctuary_regen() -> void:
 	shop.free()
 
 
+## Out of combat = no damage taken AND none dealt: a Hunter who hits a Runner or a structure
+## without being hit back does not regenerate until the delay has passed since his last hit.
+func _test_dealing_damage_pauses_regen() -> void:
+	var hunter := await _spawn()
+	hunter.global_position = Vector2(-2000.0, 0.0)
+	var maximum := hunter.stats.final_value(StatBlock.Stat.MAX_HEALTH)
+	var regen := hunter.stats.final_value(StatBlock.Stat.HEALTH_REGENERATION)
+	var delay := hunter.config.regen_delay_after_damage
+	_check(delay > 0.0, "the Hunter has an out-of-combat delay")
+	var runner := RUNNER_SCENE.instantiate() as Unit
+	runner.name = "2"
+	_world.add_child(runner)
+	runner.set_physics_process(false)
+	await get_tree().physics_frame
+	var wall := WALL_SCENE.instantiate() as Building
+	wall.name = "RegenWall"
+	wall.owner_peer_id = 2
+	_world.add_child(wall)
+	wall.state = Building.State.IDLE
+
+	for target in [runner, wall]:
+		var label := "a Runner" if target == runner else "a structure"
+		_set_out_of_combat_hp(hunter, 50.0, maximum)
+		var target_hp: float = target.health.current + (wall.shield.current if target == wall else 0.0)
+		if target == runner:
+			hunter._perform_melee_on_unit(runner)
+		else:
+			hunter._perform_melee_on_building(wall)
+		var target_after: float = target.health.current + (wall.shield.current if target == wall else 0.0)
+		_check(target_after < target_hp, "the Hunter's swing hits %s" % label)
+		var hp := hunter.health.current ## lifesteal may have healed him; that is not regen
+		hunter._regen(delay - 0.1)
+		_near(hunter.health.current, hp, "no regen within the delay after hitting %s" % label)
+		hunter._regen(0.2) ## crosses the delay; the delay tick itself heals nothing
+		hunter._regen(1.0)
+		_near(hunter.health.current, minf(hp + regen, maximum), "regen resumes once he stops hitting %s" % label)
+	runner.free()
+	wall.free()
+	hunter.free()
+
+
 ## Sets HP without a combat delay (lowering HP counts as a hit and restarts the delay).
 func _set_out_of_combat_hp(unit: Unit, value: float, maximum: float) -> void:
 	unit.health.set_from_sync(value, maximum)
@@ -210,6 +257,28 @@ func _set_crystals(amount: float) -> void:
 	GameManager.players[HUNTER_PEER] = entry
 
 
+## Cursor / RMB (docs/controls.README.md §6): the shop in reach opens (coin pouch), out of
+## reach it is the greyed pouch and the click walks there.
+func _test_right_click_intent_on_the_shop() -> void:
+	var shop := SHOP_SCENE.instantiate() as ItemShop
+	_world.add_child(shop)
+	shop.global_position = Vector2(6000.0, 0.0)
+	var hunter := await _spawn()
+	hunter.global_position = shop.global_position + Vector2(ItemShop.interaction_reach() - 10.0, 0.0)
+	var near := hunter.rmb_intent_at(shop.global_position)
+	_eq(near["kind"], RmbIntent.Kind.SHOP, "RMB on the shop in reach opens it")
+	_eq(near["enabled"], true, "the shop in reach is the full coin pouch")
+	hunter.global_position = shop.global_position + Vector2(ItemShop.interaction_reach() + 200.0, 0.0)
+	var far := hunter.rmb_intent_at(shop.global_position)
+	_eq(far["kind"], RmbIntent.Kind.SHOP, "out of reach the cursor still names the shop")
+	_eq(far["enabled"], false, "but greyed: the click walks there instead")
+	_eq(hunter.rmb_intent_at(shop.global_position, true)["kind"], RmbIntent.Kind.MOVE,
+		"Shift + RMB only queues moves / attacks, never the shop")
+	_eq(CursorManager.cursor_for(near), "shop", "the shop intent shows the shop cursor")
+	hunter.free()
+	shop.free()
+
+
 func _spawn() -> Unit:
 	var unit := HUNTER_SCENE.instantiate() as Unit
 	unit.name = str(HUNTER_PEER) ## Unit reads its peer id from the node name.
@@ -227,3 +296,8 @@ func _eq(actual: Variant, expected: Variant, message: String) -> void:
 func _near(actual: float, expected: float, message: String) -> void:
 	if not is_equal_approx(actual, expected):
 		_failures.append("%s (got %s, expected %s)" % [message, actual, expected])
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)

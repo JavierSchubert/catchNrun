@@ -171,7 +171,7 @@ func mine_output_for_level(level: int) -> float:
 
 
 ## Seconds a mine upgrade into `level` needs to earn back its cost (0 for level 1). Rises with
-## every level by design (tests/balance/balance_curve_test).
+## every level by design (tests/balance/balance_curve_report).
 func mine_payback_seconds(level: int) -> float:
 	if level <= 1 or mine_interval <= 0.0:
 		return 0.0

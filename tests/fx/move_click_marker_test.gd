@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . res://tests/fx/move_click_marker_test.tscn
 ##
 ## Or from PowerShell on a machine that has Godot:
-##   powershell -File scripts/test/move_click_marker_test.ps1 -Godot "C:\Path\To\Godot.exe"
+##   integration_test.cmd -Filter move_click_marker
 
 var _failures: PackedStringArray = PackedStringArray()
 

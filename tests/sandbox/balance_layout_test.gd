@@ -145,9 +145,9 @@ func _test_views_follow_balance_changes() -> void:
 	var sections := pane.find_children("*", "SandboxValueSection", true, false)
 	_check(not sections.is_empty(), "the pane shows economy.tres as categories")
 	var economy := load(ECONOMY_PATH) as EconomyConfig
-	var before := economy.starting_crystals
+	var before := economy.runner_starting_crystals
 	var revision := SandboxBalanceTuner.revision()
-	SandboxBalanceTuner.set_value(economy, "starting_crystals", before + 123.0, ECONOMY_PATH)
+	SandboxBalanceTuner.set_value(economy, "runner_starting_crystals", before + 123.0, ECONOMY_PATH)
 	_check(SandboxBalanceTuner.revision() > revision, "a write bumps the tuner revision")
 	pane.refresh()
 	_check(pane.get("_seen_revision") == SandboxBalanceTuner.revision(), "an outside edit re-reads the pane")
@@ -155,8 +155,8 @@ func _test_views_follow_balance_changes() -> void:
 	for section in pane.find_children("*", "SandboxValueSection", true, false):
 		changed += (section as SandboxValueSection).changed_count()
 	_check(changed == 1, "the edited value is counted as changed (got %d)" % changed)
-	SandboxBalanceTuner.reset(economy, "starting_crystals")
-	_check(is_equal_approx(economy.starting_crystals, before), "the test leaves economy.tres as found")
+	SandboxBalanceTuner.reset(economy, "runner_starting_crystals")
+	_check(is_equal_approx(economy.runner_starting_crystals, before), "the test leaves economy.tres as found")
 	pane.queue_free()
 
 	var all := SandboxAllValuesView.new()

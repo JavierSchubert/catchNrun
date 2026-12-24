@@ -165,7 +165,7 @@ Economy spend and structure-type rules stay outside this document (`economy.READ
 Grid placement must be testable without the full lobby → role selection → match flow.
 
 ```text
-tests/construction/building_grid_test.tscn
+tests/construction/building_grid_playground.tscn
 ```
 
 The scene should let a developer:

@@ -12,7 +12,7 @@ enum Tab { TOWER, BASE, CHARACTER }
 @export var id := ""
 @export var display_name := ""
 @export var tab: Tab = Tab.TOWER
-## One short line for the tooltip (< 3 s to read, docs/games/design-tips.md).
+## One short line for the tooltip (< 3 s to read, docs/guidelines/guidelines.md).
 @export var description := ""
 ## Research Center level needed to start this research (1 … 3).
 @export_range(1, 3) var tier := 1

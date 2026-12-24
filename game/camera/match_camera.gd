@@ -6,7 +6,10 @@ extends Camera2D
 ## Dead local players keep this camera as observers.
 ##
 ## Bound padding lets the view scroll a bit past the map edge so map corners are never
-## glued to screen corners — units at the map edge stay inset and readable.
+## glued to screen corners — units at the map edge stay inset and readable. On a side the HUD
+## covers (building panel, minimap, selection panel, sandbox chrome) the padding grows to the
+## covered width + ui_clearance, so the map edge can always be scrolled out from under the UI
+## (placing buildings in a corner).
 ## Mouse wheel zooms between zoom_min (far out) and zoom_max (close) towards the cursor: the
 ## world point under the mouse stays where it is. Wheel over UI (scroll lists) never zooms,
 ## because the camera only reads unhandled wheel events.
@@ -21,6 +24,8 @@ extends Camera2D
 ## This value is in screen pixels and remains consistent at every zoom level.
 ## Larger = more empty space beyond the map, units stay farther from screen corners.
 @export var bound_padding := 360.0
+## Extra screen px between a HUD panel and the map edge when scrolled fully out past it.
+@export var ui_clearance := 48.0
 ## Setting it from outside (editor, tests, scripts) also moves the wheel-zoom target, so the
 ## easing never pulls the camera back to an old zoom.
 @export_range(0.25, 8.0, 0.05) var zoom_factor := 1.0:
@@ -49,6 +54,21 @@ var _mmb_dragging := false
 var _mmb_last_screen := Vector2.ZERO
 ## True while F is held and a local living unit exists (WP-20 C).
 var _f_following := false
+## Current per-side padding in screen px (x = left, y = top, z = right, w = bottom): grows at
+## once when a panel opens, eases back when it closes (no jump). See _update_padding.
+var _pad := Vector4.ZERO
+var _ui_scan_wait := 0.0
+var _ui_insets := Vector4.ZERO
+var _layers: Array[Node] = []
+var _layers_wait := 0.0
+
+const UI_SCAN_INTERVAL := 0.2
+## The CanvasLayer list (a full tree walk) is refreshed this rarely; panels are re-read often.
+const LAYER_SCAN_INTERVAL := 2.0
+## Screen px per second the padding shrinks back after a panel closed.
+const PAD_SHRINK_SPEED := 1400.0
+## A HUD panel within this many screen px of a viewport edge counts as sitting on it.
+const UI_EDGE_TOLERANCE := 48.0
 
 
 func _ready() -> void:
@@ -125,6 +145,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not enabled:
 		return
+	_update_padding(delta)
 	_ease_zoom(delta)
 	if _update_follow():
 		return
@@ -269,13 +290,12 @@ func _clamp_to_bounds() -> void:
 		return
 
 	var half_view := Vector2(viewport_size.x / zoom_x, viewport_size.y / zoom_y) * 0.5
-	var pad := maxf(bound_padding, 0.0)
-	var pad_world := Vector2(pad / zoom_x, pad / zoom_y)
+	var pad := padding()
 
-	# Allow the view to cross the map edge, but keep the edge inset by bound_padding
-	# on screen. If the view is wider than the map, center it on the map.
-	var min_center := bounds.position + half_view - pad_world
-	var max_center := bounds.end - half_view + pad_world
+	# Allow the view to cross the map edge, but keep the edge inset by the padding (screen px,
+	# per side). If the view is wider than the map, center it on the map.
+	var min_center := bounds.position + half_view - Vector2(pad.x / zoom_x, pad.y / zoom_y)
+	var max_center := bounds.end - half_view + Vector2(pad.z / zoom_x, pad.w / zoom_y)
 
 	if min_center.x > max_center.x:
 		global_position.x = bounds.get_center().x
@@ -285,3 +305,94 @@ func _clamp_to_bounds() -> void:
 		global_position.y = bounds.get_center().y
 	else:
 		global_position.y = clampf(global_position.y, min_center.y, max_center.y)
+
+
+## Per-side padding in screen px (left, top, right, bottom): at least bound_padding, more
+## where the HUD covers the screen edge.
+func padding() -> Vector4:
+	var base := maxf(bound_padding, 0.0)
+	return Vector4(maxf(_pad.x, base), maxf(_pad.y, base), maxf(_pad.z, base), maxf(_pad.w, base))
+
+
+func _update_padding(delta: float) -> void:
+	_ui_scan_wait -= delta
+	if _ui_scan_wait <= 0.0:
+		_ui_scan_wait = UI_SCAN_INTERVAL
+		_ui_insets = ui_insets(_hud_rects(), get_viewport().get_visible_rect().size)
+	var target := Vector4.ZERO
+	for i in 4:
+		target[i] = _ui_insets[i] + ui_clearance if _ui_insets[i] > 0.0 else 0.0
+		if target[i] >= _pad[i]:
+			_pad[i] = target[i]
+		else:
+			_pad[i] = maxf(_pad[i] - PAD_SHRINK_SPEED * delta, target[i])
+	_clamp_to_bounds()
+
+
+## How far visible HUD panels reach into the screen from each edge (screen px; x = left,
+## y = top, z = right, w = bottom). A panel on one edge counts there; a corner panel counts on
+## the edge it reaches less far into (scrolling out sideways past it is the shorter way);
+## panels on no edge (floating dialogs) and full-screen roots count nowhere.
+static func ui_insets(rects: Array[Rect2], view: Vector2) -> Vector4:
+	var insets := Vector4.ZERO
+	for rect in rects:
+		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+			continue
+		if rect.size.x >= view.x * 0.9 and rect.size.y >= view.y * 0.9:
+			continue
+		## reach[i] > 0 when the rect sits on that edge: how far it reaches into the screen.
+		var reach := Vector4(
+			rect.end.x if rect.position.x <= UI_EDGE_TOLERANCE else 0.0,
+			rect.end.y if rect.position.y <= UI_EDGE_TOLERANCE else 0.0,
+			view.x - rect.position.x if rect.end.x >= view.x - UI_EDGE_TOLERANCE else 0.0,
+			view.y - rect.position.y if rect.end.y >= view.y - UI_EDGE_TOLERANCE else 0.0,
+		)
+		var side := -1
+		for i in 4:
+			if reach[i] > 0.0 and (side < 0 or reach[i] < reach[side]):
+				side = i
+		if side >= 0:
+			insets[side] = maxf(insets[side], reach[side])
+	return insets
+
+
+## Screen rects of the visible HUD panels on every visible CanvasLayer (the match HUD, the
+## sandbox chrome): the first Control below the full-screen roots, counted with its whole rect
+## when anything in it is visible and catches the mouse (a frame, a button). An empty panel
+## (e.g. the building panel with nothing selected) counts nowhere.
+func _hud_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	var view := get_viewport().get_visible_rect().size
+	_layers_wait -= UI_SCAN_INTERVAL
+	if _layers_wait <= 0.0 or _layers.is_empty():
+		_layers_wait = LAYER_SCAN_INTERVAL
+		_layers = get_tree().root.find_children("*", "CanvasLayer", true, false)
+	for layer in _layers:
+		if not is_instance_valid(layer) or not (layer as CanvasLayer).visible:
+			continue
+		for child in layer.get_children():
+			_collect_panel_rects(child as Control, view, rects)
+	return rects
+
+
+func _collect_panel_rects(control: Control, view: Vector2, rects: Array[Rect2]) -> void:
+	if control == null or not control.is_visible_in_tree():
+		return
+	var rect := control.get_global_rect()
+	if rect.size.x >= view.x * 0.9 and rect.size.y >= view.y * 0.9:
+		for child in control.get_children():
+			_collect_panel_rects(child as Control, view, rects)
+		return
+	if _catches_mouse(control):
+		rects.append(rect)
+
+
+static func _catches_mouse(control: Control) -> bool:
+	if not control.is_visible_in_tree():
+		return false
+	if control.mouse_filter == Control.MOUSE_FILTER_STOP:
+		return true
+	for child in control.get_children():
+		if child is Control and _catches_mouse(child as Control):
+			return true
+	return false

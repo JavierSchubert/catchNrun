@@ -1,0 +1,909 @@
+[gd_scene format=3 uid="uid://dwaxmlcratchw"]
+
+[ext_resource type="Script" uid="uid://jta5hvqlpv60" path="res://assets/maps/volcano_map/volcano_map.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/maps/volcano_map/ground.png" id="2_ground"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/plateau_1.tscn" id="p_plateau_1"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/plateau_2.tscn" id="p_plateau_2"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/plateau_3.tscn" id="p_plateau_3"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/plateau_4.tscn" id="p_plateau_4"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/lava_pool_1.tscn" id="p_lava_pool_1"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/lava_pool_2.tscn" id="p_lava_pool_2"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/lava_pool_3.tscn" id="p_lava_pool_3"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/lava_pool_4.tscn" id="p_lava_pool_4"]
+[ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/lava_spire.tscn" id="p_lava_spire"]
+[ext_resource type="Script" path="res://assets/maps/volcano_map/map_edge.gd" id="3_edge"]
+[ext_resource type="Shader" path="res://assets/maps/volcano_map/map_edge.gdshader" id="4_edge_shader"]
+[ext_resource type="Texture2D" path="res://assets/sprites/maps/volcano_map/border/north.png" id="border_north"]
+[ext_resource type="Texture2D" path="res://assets/sprites/maps/volcano_map/border/south.png" id="border_south"]
+[ext_resource type="Texture2D" path="res://assets/sprites/maps/volcano_map/border/west.png" id="border_west"]
+[ext_resource type="Texture2D" path="res://assets/sprites/maps/volcano_map/border/east.png" id="border_east"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_edge"]
+shader = ExtResource("4_edge_shader")
+shader_parameter/map_size = Vector2(4608, 3072)
+
+[node name="VolcanoMap" type="Node2D"]
+script = ExtResource("1_script")
+
+
+[node name="Ground" type="Sprite2D" parent="."]
+texture_filter = 4
+z_index = -10
+scale = Vector2(1.2, 1.2)
+texture = ExtResource("2_ground")
+centered = false
+
+
+[node name="Lava" type="Node2D" parent="."]
+z_index = -9
+
+
+[node name="LavaPool1" parent="Lava" instance=ExtResource("p_lava_pool_1")]
+position = Vector2(162, 1545.6)
+
+
+[node name="LavaPool2" parent="Lava" instance=ExtResource("p_lava_pool_2")]
+position = Vector2(4426, 1500)
+
+
+[node name="LavaPool3" parent="Lava" instance=ExtResource("p_lava_pool_3")]
+position = Vector2(2174.4, 194)
+
+
+[node name="LavaPool4" parent="Lava" instance=ExtResource("p_lava_pool_4")]
+position = Vector2(2040, 2632.8)
+
+
+[node name="Props" type="Node2D" parent="."]
+z_index = -9
+
+
+[node name="LavaSpire" parent="Props" instance=ExtResource("p_lava_spire")]
+position = Vector2(2272, 1462)
+
+
+[node name="Plateaus" type="Node2D" parent="."]
+z_index = -9
+
+
+[node name="Plateau1" parent="Plateaus" instance=ExtResource("p_plateau_1")]
+position = Vector2(772, 823)
+metadata/gate_axis = "row"
+metadata/gate_cells = [Vector2i(12, 16), Vector2i(13, 16)]
+metadata/gate_door = Vector2i(12, 16)
+
+[node name="Plateau2" parent="Plateaus" instance=ExtResource("p_plateau_2")]
+position = Vector2(768, 1950)
+metadata/gate_axis = "stairs"
+metadata/gate_cells = [Vector2i(13, 27), Vector2i(13, 26)]
+metadata/gate_door = Vector2i(13, 26)
+
+[node name="Plateau3" parent="Plateaus" instance=ExtResource("p_plateau_3")]
+position = Vector2(3320, 668)
+metadata/gate_axis = "stairs"
+metadata/gate_cells = [Vector2i(59, 5), Vector2i(58, 5)]
+metadata/gate_door = Vector2i(58, 5)
+
+[node name="Plateau4" parent="Plateaus" instance=ExtResource("p_plateau_4")]
+position = Vector2(3376, 2026)
+metadata/gate_axis = "stairs"
+metadata/gate_cells = [Vector2i(46, 29), Vector2i(45, 29)]
+metadata/gate_door = Vector2i(-1, -1)
+
+[node name="Edge" type="Node2D" parent="."]
+z_index = -11
+material = SubResource("ShaderMaterial_edge")
+script = ExtResource("3_edge")
+
+[node name="Border" type="Node2D" parent="."]
+z_index = -8
+position = Vector2(-191.4095, -69.4847)
+scale = Vector2(1.2067, 1.2067)
+metadata/map_rect = Rect2(158, 58, 3820, 2545)
+
+[node name="North" type="Sprite2D" parent="Border"]
+texture_filter = 4
+position = Vector2(0, 0)
+texture = ExtResource("border_north")
+centered = false
+
+[node name="South" type="Sprite2D" parent="Border"]
+texture_filter = 4
+position = Vector2(0, 2540)
+texture = ExtResource("border_south")
+centered = false
+
+[node name="West" type="Sprite2D" parent="Border"]
+texture_filter = 4
+position = Vector2(0, 120)
+texture = ExtResource("border_west")
+centered = false
+
+[node name="East" type="Sprite2D" parent="Border"]
+texture_filter = 4
+position = Vector2(3916, 120)
+texture = ExtResource("border_east")
+centered = false
+
+[node name="Obstacles" type="Node2D" parent="."]
+
+
+[node name="North" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+
+[node name="Shape" type="CollisionPolygon2D" parent="Obstacles/North"]
+polygon = PackedVector2Array(-25, -25, 4633, -25, 4633, 0, -25, 0)
+
+
+[node name="South" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+
+[node name="Shape" type="CollisionPolygon2D" parent="Obstacles/South"]
+polygon = PackedVector2Array(-25, 3072, 4633, 3072, 4633, 3097, -25, 3097)
+
+
+[node name="West" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+
+[node name="Shape" type="CollisionPolygon2D" parent="Obstacles/West"]
+polygon = PackedVector2Array(-25, 0, 0, 0, 0, 3072, -25, 3072)
+
+
+[node name="East" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+
+[node name="Shape" type="CollisionPolygon2D" parent="Obstacles/East"]
+polygon = PackedVector2Array(4608, 0, 4633, 0, 4633, 3072, 4608, 3072)
+
+
+[node name="Cliff1" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(372.66, 681.58, 447.66, 531.58, 433.34, 524.42, 358.34, 674.42)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(443.2, 535.53, 680.7, 450.53, 675.3, 435.47, 437.8, 520.47)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(675.7, 450.66, 875.7, 510.66, 880.3, 495.34, 680.3, 435.34)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(871.85, 508.12, 921.85, 568.12, 934.15, 557.88, 884.15, 497.88)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(927.51, 570.98, 1090.01, 580.98, 1090.99, 565.02, 928.49, 555.02)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(1084.48, 578.27, 1171.98, 678.27, 1184.02, 667.73, 1096.52, 567.73)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(1170.37, 670.59, 1125.37, 813.09, 1140.63, 817.91, 1185.63, 675.41)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(1128.7, 808.76, 1011.2, 883.76, 1019.8, 897.24, 1137.3, 822.24)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(1013.9, 882.66, 891.4, 907.66, 894.6, 923.34, 1017.1, 898.34)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(688.71, 962.53, 491.21, 945.03, 489.79, 960.97, 687.29, 978.47)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(496.32, 947.51, 413.82, 860.01, 402.18, 870.99, 484.68, 958.49)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Cliff1"]
+polygon = PackedVector2Array(415.8, 863.73, 373.3, 676.23, 357.7, 679.77, 400.2, 867.27)
+
+[node name="Band1" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(365.5, 678, 440.5, 528, 368.95, 492.22, 293.95, 642.22)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(440.5, 528, 678, 443, 651.04, 367.68, 413.54, 452.68)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(678, 443, 878, 503, 900.99, 426.37, 700.99, 366.37)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(878, 503, 928, 563, 989.46, 511.79, 939.46, 451.79)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(928, 563, 1090.5, 573, 1095.41, 493.15, 932.91, 483.15)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1090.5, 573, 1178, 673, 1238.21, 620.32, 1150.71, 520.32)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1178, 673, 1133, 815.5, 1209.29, 839.59, 1254.29, 697.09)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1178, 673, 1133, 815.5, 1133, 895.5, 1178, 753)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1133, 815.5, 1015.5, 890.5, 1058.54, 957.93, 1176.04, 882.93)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1133, 815.5, 1015.5, 890.5, 1015.5, 970.5, 1133, 895.5)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1015.5, 890.5, 894.33, 915.23, 926.89, 990.23, 1031.5, 968.88)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1015.5, 890.5, 894.33, 915.23, 926.23, 988.72, 1015.5, 970.5)
+
+[node name="Part12" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(683.97, 970.14, 490.5, 953, 484.21, 1024.02)
+
+[node name="Part13" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(686.7, 970.39, 490.5, 953, 483.44, 1032.69, 680.94, 1050.19, 687.82, 972.51)
+
+[node name="Part14" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(683.97, 970.14, 490.5, 953, 490.5, 1022.32)
+
+[node name="Part15" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(686.7, 970.39, 490.5, 953, 490.5, 1033, 688, 1050.5, 688, 972.85)
+
+[node name="Part16" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(490.5, 953, 408, 865.5, 349.79, 920.38, 432.29, 1007.88)
+
+[node name="Part17" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(490.5, 953, 408, 865.5, 408, 945.5, 490.5, 1033)
+
+[node name="Part18" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(408, 865.5, 365.5, 678, 287.48, 695.68, 329.98, 883.18)
+
+[node name="Part19" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(408, 865.5, 365.5, 678, 365.5, 758, 408, 945.5)
+
+[node name="Part20" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(365.5, 678, 287.48, 695.68, 293.95, 642.22)
+
+[node name="Part21" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(440.5, 528, 368.95, 492.22, 413.54, 452.68)
+
+[node name="Part22" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(678, 443, 651.04, 367.68, 700.99, 366.37)
+
+[node name="Part23" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(878, 503, 900.99, 426.37, 939.46, 451.79)
+
+[node name="Part24" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1090.5, 573, 1095.41, 493.15, 1150.71, 520.32)
+
+[node name="Part25" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1178, 673, 1238.21, 620.32, 1254.29, 697.09)
+
+[node name="Part26" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1133, 815.5, 1209.29, 839.59, 1176.04, 882.93)
+
+[node name="Part27" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(1015.5, 890.5, 1058.54, 957.93, 1031.5, 968.88)
+
+[node name="Part28" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(490.5, 953, 483.44, 1032.69, 432.29, 1007.88)
+
+[node name="Part29" type="CollisionPolygon2D" parent="Obstacles/Band1"]
+polygon = PackedVector2Array(408, 865.5, 349.79, 920.38, 329.98, 883.18)
+
+[node name="Rail1" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Rail1"]
+polygon = PackedVector2Array(886.62, 900.83, 999.38, 1160.17, 1014.05, 1153.79, 901.29, 894.45)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Rail1"]
+polygon = PackedVector2Array(817.96, 1217.16, 680.54, 956.34, 666.39, 963.8, 803.8, 1224.61)
+
+[node name="Cliff2" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(331.97, 2076.95, 506.97, 1976.95, 499.03, 1963.05, 324.03, 2063.05)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(510.9, 1971.26, 530.9, 1846.26, 515.1, 1843.74, 495.1, 1968.74)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(527.3, 1851.74, 644.8, 1776.74, 636.2, 1763.26, 518.7, 1838.26)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(640.1, 1777.99, 740.1, 1782.99, 740.9, 1767.01, 640.9, 1762.01)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(910.85, 1851.51, 998.35, 1914.01, 1007.65, 1900.99, 920.15, 1838.49)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(1001.32, 1915.32, 1176.32, 1952.82, 1179.68, 1937.18, 1004.68, 1899.68)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(1170.16, 1946.57, 1200.16, 2096.57, 1215.84, 2093.43, 1185.84, 1943.43)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(1203.14, 2088.65, 1085.64, 2178.65, 1095.36, 2191.35, 1212.86, 2101.35)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(1090.12, 2177.01, 877.62, 2187.01, 878.38, 2202.99, 1090.88, 2192.99)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(873.98, 2188.09, 736.48, 2268.09, 744.52, 2281.91, 882.02, 2201.91)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(741.2, 2267.03, 541.2, 2249.53, 539.8, 2265.47, 739.8, 2282.97)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(543.03, 2249.91, 355.53, 2187.41, 350.47, 2202.59, 537.97, 2265.09)
+
+[node name="Part12" type="CollisionPolygon2D" parent="Obstacles/Cliff2"]
+polygon = PackedVector2Array(360.84, 2193.43, 335.84, 2068.43, 320.16, 2071.57, 345.16, 2196.57)
+
+[node name="Band2" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(328, 2070, 503, 1970, 463.31, 1900.54, 288.31, 2000.54)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(503, 1970, 523, 1845, 444, 1832.36, 424, 1957.36)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(523, 1845, 640.5, 1770, 597.46, 1702.57, 479.96, 1777.57)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(640.5, 1770, 736.49, 1774.8, 642.15, 1736.94)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(640.5, 1770, 739, 1774.93, 740.65, 1771.91, 744.5, 1695.1, 644.5, 1690.1)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(920.71, 1848.72, 1003, 1907.5, 1017.3, 1887.48)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(916.76, 1845.9, 1003, 1907.5, 1049.5, 1842.4, 962, 1779.9, 928.12, 1827.33)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1003, 1907.5, 1178, 1945, 1194.76, 1866.78, 1019.76, 1829.28)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1178, 1945, 1208, 2095, 1286.45, 2079.31, 1256.45, 1929.31)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1208, 2095, 1090.5, 2185, 1139.15, 2248.51, 1256.65, 2158.51)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1208, 2095, 1090.5, 2185, 1090.5, 2265, 1208, 2175)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1090.5, 2185, 878, 2195, 881.76, 2274.91, 1094.26, 2264.91)
+
+[node name="Part12" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1090.5, 2185, 878, 2195, 878, 2275, 1090.5, 2265)
+
+[node name="Part13" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(878, 2195, 740.5, 2275, 780.73, 2344.15, 918.23, 2264.15)
+
+[node name="Part14" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(878, 2195, 740.5, 2275, 740.5, 2355, 878, 2275)
+
+[node name="Part15" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(740.5, 2275, 540.5, 2257.5, 533.53, 2337.2, 733.53, 2354.7)
+
+[node name="Part16" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(740.5, 2275, 540.5, 2257.5, 540.5, 2337.5, 740.5, 2355)
+
+[node name="Part17" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(540.5, 2257.5, 353, 2195, 327.7, 2270.89, 515.2, 2333.39)
+
+[node name="Part18" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(540.5, 2257.5, 353, 2195, 353, 2275, 540.5, 2337.5)
+
+[node name="Part19" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(353, 2195, 328, 2070, 249.55, 2085.69, 274.55, 2210.69)
+
+[node name="Part20" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(328, 2070, 249.55, 2085.69, 288.31, 2000.54)
+
+[node name="Part21" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(523, 1845, 444, 1832.36, 479.96, 1777.57)
+
+[node name="Part22" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(640.5, 1770, 597.46, 1702.57, 644.5, 1690.1)
+
+[node name="Part23" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1178, 1945, 1194.76, 1866.78, 1256.45, 1929.31)
+
+[node name="Part24" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1208, 2095, 1286.45, 2079.31, 1256.65, 2158.51)
+
+[node name="Part25" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(1090.5, 2185, 1139.15, 2248.51, 1094.26, 2264.91)
+
+[node name="Part26" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(740.5, 2275, 780.73, 2344.15, 733.53, 2354.7)
+
+[node name="Part27" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(540.5, 2257.5, 533.53, 2337.2, 515.2, 2333.39)
+
+[node name="Part28" type="CollisionPolygon2D" parent="Obstacles/Band2"]
+polygon = PackedVector2Array(353, 2195, 327.7, 2270.89, 274.55, 2210.69)
+
+[node name="Rail2" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Rail2"]
+polygon = PackedVector2Array(907.13, 1858.63, 1031.37, 1656.37, 1045.01, 1664.74, 920.76, 1867.01)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Rail2"]
+polygon = PackedVector2Array(830.71, 1610.98, 732.79, 1789.02, 718.77, 1781.31, 816.69, 1603.27)
+
+[node name="Cliff3" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2482.86, 707.12, 2557.86, 582.12, 2544.14, 573.88, 2469.14, 698.88)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2553.81, 585.49, 2753.81, 510.49, 2748.19, 495.51, 2548.19, 570.51)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2757.66, 507.44, 2832.66, 394.94, 2819.34, 386.06, 2744.34, 498.56)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2826.57, 398.48, 3001.57, 385.98, 3000.43, 370.02, 2825.43, 382.52)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2998.03, 385.43, 3123.03, 435.43, 3128.97, 420.57, 3003.97, 370.57)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3131.12, 434.15, 3281.12, 309.15, 3270.88, 296.85, 3120.88, 421.85)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3276.57, 310.98, 3451.57, 298.48, 3450.43, 282.52, 3275.43, 295.02)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3446.88, 297.36, 3571.88, 372.36, 3580.12, 358.64, 3455.12, 283.64)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3784.53, 472.45, 3872.03, 522.45, 3879.97, 508.55, 3792.47, 458.55)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3874.06, 523.26, 4074.06, 573.26, 4077.94, 557.74, 3877.94, 507.74)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(4069.69, 570.41, 4157.19, 682.91, 4169.81, 673.09, 4082.31, 560.59)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(4156.72, 673.76, 4094.22, 773.76, 4107.78, 782.24, 4170.28, 682.24)
+
+[node name="Part12" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(4099.23, 770.2, 3824.23, 832.7, 3827.77, 848.3, 4102.77, 785.8)
+
+[node name="Part13" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3818.57, 837.53, 3768.57, 962.53, 3783.43, 968.47, 3833.43, 843.47)
+
+[node name="Part14" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3771.35, 958.99, 3596.35, 1083.99, 3605.65, 1097.01, 3780.65, 972.01)
+
+[node name="Part15" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3600.56, 1082.51, 3375.56, 1095.01, 3376.44, 1110.99, 3601.44, 1098.49)
+
+[node name="Part16" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3381.98, 1097.69, 3281.98, 985.19, 3270.02, 995.81, 3370.02, 1108.31)
+
+[node name="Part17" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3277.94, 982.74, 3077.94, 932.74, 3074.06, 948.26, 3274.06, 998.26)
+
+[node name="Part18" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(3075.47, 932.52, 2887.97, 945.02, 2889.03, 960.98, 3076.53, 948.48)
+
+[node name="Part19" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2892.53, 946.09, 2742.53, 858.59, 2734.47, 872.41, 2884.47, 959.91)
+
+[node name="Part20" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2740.7, 857.81, 2565.7, 807.81, 2561.3, 823.19, 2736.3, 873.19)
+
+[node name="Part21" type="CollisionPolygon2D" parent="Obstacles/Cliff3"]
+polygon = PackedVector2Array(2569.81, 810.59, 2482.31, 698.09, 2469.69, 707.91, 2557.19, 820.41)
+
+[node name="Band3" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2476, 703, 2551, 578, 2482.4, 536.84, 2407.4, 661.84)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2551, 578, 2751, 503, 2722.91, 428.09, 2522.91, 503.09)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2751, 503, 2826, 390.5, 2759.44, 346.12, 2684.44, 458.62)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2826, 390.5, 3001, 378, 2995.3, 298.2, 2820.3, 310.7)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3001, 378, 3126, 428, 3155.71, 353.72, 3030.71, 303.72)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3126, 428, 3276, 303, 3224.79, 241.54, 3074.79, 366.54)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3276, 303, 3451, 290.5, 3445.3, 210.7, 3270.3, 223.2)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3451, 290.5, 3575.12, 364.97, 3576.97, 363.88, 3617.16, 296.9, 3492.16, 221.9)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3810.25, 477.93, 3876, 515.5, 3878.84, 510.53)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3790.21, 466.48, 3876, 515.5, 3915.69, 446.04, 3874.34, 422.41)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3876, 515.5, 4076, 565.5, 4095.4, 487.89, 3895.4, 437.89)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4076, 565.5, 4163.5, 678, 4226.65, 628.88, 4139.15, 516.38)
+
+[node name="Part12" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4163.5, 678, 4101, 778, 4168.84, 820.4, 4231.34, 720.4)
+
+[node name="Part13" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4163.5, 678, 4101, 778, 4101, 858, 4163.5, 758)
+
+[node name="Part14" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4101, 778, 3826, 840.5, 3843.73, 918.51, 4118.73, 856.01)
+
+[node name="Part15" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4101, 778, 3826, 840.5, 3826, 920.5, 4101, 858)
+
+[node name="Part16" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3826, 840.5, 3776, 965.5, 3850.28, 995.21, 3900.28, 870.21)
+
+[node name="Part17" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3826, 840.5, 3776, 965.5, 3776, 1045.5, 3826, 920.5)
+
+[node name="Part18" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3776, 965.5, 3601, 1090.5, 3647.5, 1155.6, 3822.5, 1030.6)
+
+[node name="Part19" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3776, 965.5, 3601, 1090.5, 3601, 1170.5, 3776, 1045.5)
+
+[node name="Part20" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3601, 1090.5, 3376, 1103, 3380.44, 1182.88, 3605.44, 1170.38)
+
+[node name="Part21" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3601, 1090.5, 3376, 1103, 3376, 1183, 3601, 1170.5)
+
+[node name="Part22" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3376, 1103, 3276, 990.5, 3216.21, 1043.65, 3316.21, 1156.15)
+
+[node name="Part23" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3376, 1103, 3276, 990.5, 3276, 1070.5, 3376, 1183)
+
+[node name="Part24" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3276, 990.5, 3076, 940.5, 3056.6, 1018.11, 3256.6, 1068.11)
+
+[node name="Part25" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3276, 990.5, 3076, 940.5, 3076, 1020.5, 3276, 1070.5)
+
+[node name="Part26" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3076, 940.5, 2888.5, 953, 2893.82, 1032.82, 3081.32, 1020.32)
+
+[node name="Part27" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3076, 940.5, 2888.5, 953, 2888.5, 1033, 3076, 1020.5)
+
+[node name="Part28" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2888.5, 953, 2738.5, 865.5, 2698.19, 934.6, 2848.19, 1022.1)
+
+[node name="Part29" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2888.5, 953, 2738.5, 865.5, 2738.5, 945.5, 2888.5, 1033)
+
+[node name="Part30" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2738.5, 865.5, 2563.5, 815.5, 2541.52, 892.42, 2716.52, 942.42)
+
+[node name="Part31" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2738.5, 865.5, 2563.5, 815.5, 2563.5, 895.5, 2738.5, 945.5)
+
+[node name="Part32" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2563.5, 815.5, 2476, 703, 2412.85, 752.12, 2500.35, 864.62)
+
+[node name="Part33" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2563.5, 815.5, 2476, 703, 2476, 783, 2563.5, 895.5)
+
+[node name="Part34" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2476, 703, 2412.85, 752.12, 2407.4, 661.84)
+
+[node name="Part35" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2551, 578, 2482.4, 536.84, 2522.91, 503.09)
+
+[node name="Part36" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2826, 390.5, 2759.44, 346.12, 2820.3, 310.7)
+
+[node name="Part37" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3001, 378, 2995.3, 298.2, 3030.71, 303.72)
+
+[node name="Part38" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3276, 303, 3224.79, 241.54, 3270.3, 223.2)
+
+[node name="Part39" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3451, 290.5, 3445.3, 210.7, 3492.16, 221.9)
+
+[node name="Part40" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4076, 565.5, 4095.4, 487.89, 4139.15, 516.38)
+
+[node name="Part41" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4163.5, 678, 4226.65, 628.88, 4231.34, 720.4)
+
+[node name="Part42" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(4101, 778, 4168.84, 820.4, 4118.73, 856.01)
+
+[node name="Part43" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3776, 965.5, 3850.28, 995.21, 3822.5, 1030.6)
+
+[node name="Part44" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3601, 1090.5, 3647.5, 1155.6, 3605.44, 1170.38)
+
+[node name="Part45" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(3376, 1103, 3380.44, 1182.88, 3316.21, 1156.15)
+
+[node name="Part46" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2888.5, 953, 2893.82, 1032.82, 2848.19, 1022.1)
+
+[node name="Part47" type="CollisionPolygon2D" parent="Obstacles/Band3"]
+polygon = PackedVector2Array(2563.5, 815.5, 2541.52, 892.42, 2500.35, 864.62)
+
+[node name="Rail3" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Rail3"]
+polygon = PackedVector2Array(3774.3, 472.88, 4052.7, 328.12, 4060.08, 342.31, 3781.69, 487.08)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Rail3"]
+polygon = PackedVector2Array(3814.79, 224.88, 3562.21, 373.62, 3554.09, 359.83, 3806.67, 211.09)
+
+[node name="Cliff4" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(2620.05, 2224.59, 2707.55, 2099.59, 2694.45, 2090.41, 2606.95, 2215.41)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(2703.1, 2102.72, 2978.1, 2027.72, 2973.9, 2012.28, 2698.9, 2087.28)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(2982.55, 2024.59, 3000.05, 1999.59, 2986.95, 1990.41, 2969.45, 2015.41)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3202.89, 1882.77, 3377.89, 1840.27, 3374.11, 1824.73, 3199.11, 1867.23)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3382.66, 1836.94, 3457.66, 1724.44, 3444.34, 1715.56, 3369.34, 1828.06)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3452.74, 1727.81, 3677.74, 1677.81, 3674.26, 1662.19, 3449.26, 1712.19)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3674.68, 1677.89, 3824.68, 1702.89, 3827.32, 1687.11, 3677.32, 1662.11)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3821.2, 1701.4, 3921.2, 1776.4, 3930.8, 1763.6, 3830.8, 1688.6)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3924.87, 1777.92, 4099.87, 1802.92, 4102.13, 1787.08, 3927.13, 1762.08)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(4093.34, 1797.3, 4130.84, 1922.3, 4146.16, 1917.7, 4108.66, 1792.7)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(4132.48, 1914.73, 4044.98, 2014.73, 4057.02, 2025.27, 4144.52, 1925.27)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(4049.57, 2012.13, 3774.57, 2062.13, 3777.43, 2077.87, 4052.43, 2027.87)
+
+[node name="Part12" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3775.12, 2062.05, 3550.12, 2087.05, 3551.88, 2102.95, 3776.88, 2077.95)
+
+[node name="Part13" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3543.57, 2092.03, 3493.57, 2217.03, 3508.43, 2222.97, 3558.43, 2097.97)
+
+[node name="Part14" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3497.03, 2213.05, 3322.03, 2313.05, 3329.97, 2326.95, 3504.97, 2226.95)
+
+[node name="Part15" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3324.06, 2312.24, 3074.06, 2374.74, 3077.94, 2390.26, 3327.94, 2327.76)
+
+[node name="Part16" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(3077.19, 2374.59, 2827.19, 2337.09, 2824.81, 2352.91, 3074.81, 2390.41)
+
+[node name="Part17" type="CollisionPolygon2D" parent="Obstacles/Cliff4"]
+polygon = PackedVector2Array(2830.06, 2338.1, 2617.56, 2213.1, 2609.44, 2226.9, 2821.94, 2351.9)
+
+[node name="Band4" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2613.5, 2220, 2701, 2095, 2635.46, 2049.12, 2547.96, 2174.12)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2934.75, 2031.25, 2976, 2020, 2972.99, 2008.96)
+
+[node name="Part2" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2701, 2095, 2976, 2020, 2965.83, 1982.7, 2911.55, 1954.65, 2679.95, 2017.82)
+
+[node name="Part3" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2976, 2020, 2991.13, 1998.39, 2966.03, 2013.02)
+
+[node name="Part4" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2976, 2020, 2992.47, 1996.46, 2920.76, 1959.41, 2910.46, 1974.12)
+
+[node name="Part5" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3204.12, 1874.24, 3376, 1832.5, 3363.57, 1781.31)
+
+[node name="Part6" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3202.44, 1874.65, 3376, 1832.5, 3357.12, 1754.76, 3182.12, 1797.26, 3200.73, 1873.9)
+
+[node name="Part7" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3376, 1832.5, 3451, 1720, 3384.44, 1675.62, 3309.44, 1788.12)
+
+[node name="Part8" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3451, 1720, 3676, 1670, 3658.65, 1591.91, 3433.65, 1641.91)
+
+[node name="Part9" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3676, 1670, 3826, 1695, 3839.15, 1616.09, 3689.15, 1591.09)
+
+[node name="Part10" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3826, 1695, 3926, 1770, 3974, 1706, 3874, 1631)
+
+[node name="Part11" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3926, 1770, 4101, 1795, 4112.31, 1715.8, 3937.31, 1690.8)
+
+[node name="Part12" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4101, 1795, 4138.5, 1920, 4215.13, 1897.01, 4177.63, 1772.01)
+
+[node name="Part13" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4138.5, 1920, 4051, 2020, 4111.21, 2072.68, 4198.71, 1972.68)
+
+[node name="Part14" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4138.5, 1920, 4051, 2020, 4051, 2100, 4138.5, 2000)
+
+[node name="Part15" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4051, 2020, 3776, 2070, 3790.31, 2148.71, 4065.31, 2098.71)
+
+[node name="Part16" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4051, 2020, 3776, 2070, 3776, 2150, 4051, 2100)
+
+[node name="Part17" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3776, 2070, 3551, 2095, 3559.83, 2174.51, 3784.83, 2149.51)
+
+[node name="Part18" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3776, 2070, 3551, 2095, 3551, 2175, 3776, 2150)
+
+[node name="Part19" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3551, 2095, 3501, 2220, 3575.28, 2249.71, 3625.28, 2124.71)
+
+[node name="Part20" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3551, 2095, 3501, 2220, 3501, 2300, 3551, 2175)
+
+[node name="Part21" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3501, 2220, 3326, 2320, 3365.69, 2389.46, 3540.69, 2289.46)
+
+[node name="Part22" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3501, 2220, 3326, 2320, 3326, 2400, 3501, 2300)
+
+[node name="Part23" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3326, 2320, 3076, 2382.5, 3095.4, 2460.11, 3345.4, 2397.61)
+
+[node name="Part24" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3326, 2320, 3076, 2382.5, 3076, 2462.5, 3326, 2400)
+
+[node name="Part25" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3076, 2382.5, 2826, 2345, 2814.13, 2424.11, 3064.13, 2461.61)
+
+[node name="Part26" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3076, 2382.5, 2826, 2345, 2826, 2425, 3076, 2462.5)
+
+[node name="Part27" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2826, 2345, 2613.5, 2220, 2572.94, 2288.95, 2785.44, 2413.95)
+
+[node name="Part28" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2826, 2345, 2613.5, 2220, 2613.5, 2300, 2826, 2425)
+
+[node name="Part29" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2613.5, 2220, 2572.94, 2288.95, 2547.96, 2174.12)
+
+[node name="Part30" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2701, 2095, 2635.46, 2049.12, 2679.95, 2017.82)
+
+[node name="Part31" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3451, 1720, 3384.44, 1675.62, 3433.65, 1641.91)
+
+[node name="Part32" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3676, 1670, 3658.65, 1591.91, 3689.15, 1591.09)
+
+[node name="Part33" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3826, 1695, 3839.15, 1616.09, 3874, 1631)
+
+[node name="Part34" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4101, 1795, 4112.31, 1715.8, 4177.63, 1772.01)
+
+[node name="Part35" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4138.5, 1920, 4215.13, 1897.01, 4198.71, 1972.68)
+
+[node name="Part36" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(4051, 2020, 4111.21, 2072.68, 4065.31, 2098.71)
+
+[node name="Part37" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3776, 2070, 3790.31, 2148.71, 3784.83, 2149.51)
+
+[node name="Part38" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3501, 2220, 3575.28, 2249.71, 3540.69, 2289.46)
+
+[node name="Part39" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3326, 2320, 3365.69, 2389.46, 3345.4, 2397.61)
+
+[node name="Part40" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(3076, 2382.5, 3095.4, 2460.11, 3064.13, 2461.61)
+
+[node name="Part41" type="CollisionPolygon2D" parent="Obstacles/Band4"]
+polygon = PackedVector2Array(2826, 2345, 2814.13, 2424.11, 2785.44, 2413.95)
+
+[node name="Rail4" type="StaticBody2D" parent="Obstacles"]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Part0" type="CollisionPolygon2D" parent="Obstacles/Rail4"]
+polygon = PackedVector2Array(3215.67, 1881.39, 2973.83, 1776.11, 2980.22, 1761.44, 3222.06, 1866.72)
+
+[node name="Part1" type="CollisionPolygon2D" parent="Obstacles/Rail4"]
+polygon = PackedVector2Array(2774.26, 1882.71, 3007.74, 2002.29, 3000.45, 2016.53, 2766.97, 1896.95)
+
+[node name="Spawns" type="Node2D" parent="."]
+
+
+[node name="Player1" type="Marker2D" parent="Spawns"]
+position = Vector2(2009, 1306)
+
+
+[node name="Player2" type="Marker2D" parent="Spawns"]
+position = Vector2(2509, 1306)
+
+
+[node name="Player3" type="Marker2D" parent="Spawns"]
+position = Vector2(2009, 1756)
+
+
+[node name="Player4" type="Marker2D" parent="Spawns"]
+position = Vector2(2509, 1756)
+
+
+[node name="Hunter" type="Marker2D" parent="Spawns"]
+position = Vector2(2304, 1162.25)
+
+
+[node name="ShopSpot" type="Marker2D" parent="."]
+position = Vector2(2304, 1756)
+
+
+[node name="Loot" type="Marker2D" parent="."]
+position = Vector2(2259, 1656)

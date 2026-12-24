@@ -219,7 +219,7 @@ Right Click Own Damaged Structure (Runner)
     -> Stop on its own at full HP
 ```
 
-Repair restores HP only, never a wall's shield. Any other command (move, chain waypoint, attack-move) cancels it. Right-clicking a structure that is at full HP, still under its first construction, or owned by someone else is a plain move. An enemy under the cursor outranks the structure only for a unit that can attack it — a Runner repairing a wall under attack can click right next to the Hunter.
+Repair restores HP only, never a wall's shield. Any other command (move, chain waypoint, attack-move) cancels it. Right-clicking a structure that is at full HP, still under its first construction, or owned by someone else is a plain move. Right-clicking an own **built Research Center** that needs no repair opens its research dock (like the shop). The mouse cursor always shows what a right-click will do (sword, wrench, test tube, ...; §6). An enemy under the cursor outranks the structure only for a unit that can attack it — a Runner repairing a wall under attack can click right next to the Hunter.
 
 ### 1.3. Attack Move
 
@@ -406,7 +406,8 @@ The camera clamps to `Unit.MAP_BOUNDS`, but it is allowed to scroll **past** the
 | `edge_margin` | screen px | `48` | Trigger-zone offset from viewport edge for edge-scroll |
 | `camera_speed` | world units / s | `1600` | Edge-scroll velocity |
 | `zoom_factor` | multiplier | `1.0` | Applied to `Camera2D.zoom` |
-| `bound_padding` | screen px | `360` | How far the map edge sits inside the viewport when fully scrolled |
+| `bound_padding` | screen px | `360` | How far the map edge sits inside the viewport when fully scrolled (minimum, every side) |
+| `ui_clearance` | screen px | `48` | Gap between a HUD panel and the map edge when scrolled fully out past that panel |
 
 `bound_padding` is converted to world space with the current zoom (`pad_world = padding / zoom`) so the **on-screen** inset stays consistent at every zoom level.
 
@@ -418,6 +419,14 @@ max_center = map_end    - half_view + pad_world
 ```
 
 If the view is wider/taller than the map, the camera centers on the map along that axis instead of clamping.
+
+**The HUD never hides the map edge.** Per side, the padding grows to what the visible UI covers there + `ui_clearance`, so every map corner can be scrolled out from under the build menu, the minimap, the selection panel or the sandbox chrome (placing buildings in a corner). `MatchCamera` reads the panels of every visible `CanvasLayer` five times per second (`_hud_rects`): the first Control below the full-screen roots, with its whole rect, if anything in it is visible and catches the mouse. `MatchCamera.ui_insets` turns them into per-side insets:
+
+- A panel on one edge counts there (selection panel: bottom 216).
+- A corner panel counts on the side it reaches less far into, because scrolling out sideways past it is shorter (build menu 420 x 600 bottom-right: right 436; minimap: bottom).
+- Floating dialogs and full-screen controls count nowhere, and neither do empty panels.
+
+The padding grows at once when a panel opens and eases back (`PAD_SHRINK_SPEED` 1400 px/s) when it closes, so the view never jumps. Purely local (each client's own HUD), no network traffic. Test: `tests/session/lobby_and_selection_test` (`_check_camera_ui_padding`).
 
 ### 2.3. Zoom
 
@@ -687,37 +696,72 @@ Individual attacks define their exact targeting and hit-resolution behavior.
 
 ## 6. Cursor Feedback
 
-The cursor provides visual feedback about the command that will be issued.
+The cursor shows what a **right-click would do right now**. Click and cursor read one decision,
+`RmbIntent` (`src/selection/rmb_intent.gd`): `Unit.rmb_intent_at()` for the selected own unit,
+`BuildingPanel.rmb_intent_at()` while own Heal Towers or Towers are selected. So the cursor can never
+promise an action the click does not do.
 
-| State | Visual | Context |
+| Situation | Cursor | Right-click does |
 | --- | --- | --- |
-| Movement | Blue movement cursor | Navigable ground |
-| Attack | Red attack cursor | Valid attackable entity |
-| Invalid | Gray blocked cursor | Invalid interaction |
-| Attack Move | Red attack cursor | Attack-move mode |
+| Ground, HUD, menus, nothing selected, build placement armed | normal arrow | move (or nothing) |
+| Hunter over a visible Runner or Runner structure | sword | attack |
+| `A` pressed (attack-move armed, Hunter) | the same sword + a crosshair badge (hotspot = sword tip) | next left click attack-moves |
+| Tower(s) selected, over a visible Hunter in attack range | sword | the towers in range focus him |
+| Tower(s) selected, over a Hunter out of every range | sword, greyed | reset focus (like the ground) |
+| Runner over an own damaged, finished structure | wrench | repair |
+| Runner over an own structure that needs no repair (full HP / still being built) | wrench, greyed | move |
+| Heal Tower(s) selected, over an own structure in heal range | green cross | set heal focus |
+| Heal Tower(s) selected, over an own structure out of range, the tower itself, or another player's structure | green cross, greyed | reset focus (like the ground) |
+| Unit over the Item Shop in reach | coin pouch | open the shop |
+| Unit over the Item Shop out of reach | coin pouch, greyed | move |
+| Runner over an own built Research Center (not damaged) | test tube | open its research dock |
+| Runner over an own Research Center still under construction | test tube, greyed | move |
+| Mineable resource (not in the game yet) | pickaxe | reserved (`RmbIntent.Kind.MINE`) |
 
-Color should not be the only distinction. Different cursor symbols should also be used.
+Priority (same as the click): shop in reach > enemy the unit can attack (an enemy unit outranks a
+structure next to it) > repair > research > greyed variants > move. `Shift`/`Ctrl` (chain) only
+shows the sword or the arrow, because a chained right-click only queues attacks and moves. A
+Control that asks for the pointing hand (`CURSOR_POINTING_HAND`) gets the styled hand.
 
-### 6.1. Context-Sensitive Cursor
+**Art.** `ui/cursors/cursor_art.gd` (`CursorArt`) draws every cursor from SVG at runtime: shapes
+on a 32 x 32 grid, a generated 2 px basalt outline and a soft drop shadow, game palette (steel,
+gold trim, crystal cyan, violet, heal green). Each cursor has a hotspot on its tip (arrow, sword,
+wrench, pickaxe) or its centre (cross, pouch, tube, crosshair). Greyed variants are computed
+(desaturated, darker, 85 % alpha).
 
-```text
-Mouse Hover
-    |
-    +-- Navigable Ground
-    |       -> Movement Cursor
-    |
-    +-- Valid Attackable Entity
-    |       -> Attack Cursor
-    |
-    +-- Invalid Interaction
-            -> Invalid Cursor
-```
+**Same size.** `CursorArt` measures each drawn shape (outline and shadow included) and scales and
+centres it so its longest side is `CursorArt.CONTENT` = **28 px** inside the `CursorArt.SIZE` =
+**32 px** image. Every cursor looks equally big and none touches the edge (the sword and wrench
+used to be clipped). 32 px is the system default size and safe in every browser (bigger custom
+cursors are dropped near the window edge by some browsers).
 
-The cursor only communicates the result of interaction detection.
+**Sharp.** Cursors are rendered from the vector source at the screen's pixel size, never scaled
+up: 32 px x the pixel ratio (64 px at 200 % scaling / 4K, at most 128 px), re-checked every
+second (window moved to another screen, browser zoom). Desktop builds hand the image to
+`Input.set_custom_mouse_cursor`. In the browser Godot would write a plain `url(png)` cursor that
+the browser scales up (blurry); `CursorManager` instead sets the canvas cursor to
+`image-set(url(png) 2x)` (plus a `url()` fallback for old browsers) with a small script
+(`WEB_SHIM`), so the browser shows the image made for the screen.
 
-It does not determine whether an entity is attackable or whether a location is navigable.
+**Own art.** Painted art replaces a cursor without code: put `assets/sprites/cursors/<id>.png`
+(transparent, square, ideally 64 or 128 px; ids: `arrow`, `hand`, `sword`, `attack_move`,
+`wrench`, `heal`, `shop`, `research`, `pickaxe`).
 
-### 6.2. Attack-Move Cursor
+**Cost / multiplayer.** Purely local: no network traffic, each player only evaluates their own
+mouse. The intent is re-evaluated at most every 50 ms or when the mouse moves (a scan over the
+units and structures with plain distance checks), and the OS cursor image
+(a hardware cursor without lag, also in the web build) is only
+swapped when the cursor kind changes. 8 players change nothing for one client.
+
+Tests: `tests/hud/cursor_test.tscn` (images, same size, not clipped, sharp at 2x, web CSS,
+hotspots, greyed variant, mapping),
+`tests/skills/repair_skill_test.tscn` (Runner / Hunter intents), `tests/shop/item_shop_test.tscn`
+(shop), `tests/construction/heal_tower_test.tscn` (heal focus), `tests/combat/tower_projectile_test.tscn`
+(Tower attack focus).
+The browser test (`web_export_check.py --browser`, README "Browser test") checks the CSS
+`image-set ... 2x` cursor in a real browser at pixel ratio 2.
+
+### 6.1. Attack-Move Cursor
 
 ```text
 Press A

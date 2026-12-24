@@ -26,6 +26,7 @@ move_speed = 230.0
 attack_range = 100.0
 body_radius = 40.0
 acquisition_range = 500.0
+vision_range = 620.0
 regen_delay_after_damage = 3.0
 sanctuary_regen_multiplier = 10.0
 health_per_level = 22.0

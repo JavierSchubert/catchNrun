@@ -34,7 +34,7 @@ enum Target {
 ## Ultimate only: the Hunter level each rank unlocks at (entry [0] = rank 1). Empty = a basic
 ## skill, capped at ceil(level / 2) ranks (HunterSkills.rank_cap).
 @export var unlock_levels: PackedInt32Array
-## One short line for the tooltip (< 3 s to read, docs/games/design-tips.md).
+## One short line for the tooltip (< 3 s to read, docs/guidelines/guidelines.md).
 @export var description := ""
 ## Stat icon for the skill button / card (-1 = a drawn icon from SkillIcons).
 @export var icon_stat := -1

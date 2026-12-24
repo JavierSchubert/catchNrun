@@ -1,6 +1,8 @@
 extends Node
 ## WP-38 (docs/volcano_map.README.md): the Volcano map's terrain on real Godot physics.
-##   - every obstacle body is on the obstacle layer, the map covers Unit.MAP_BOUNDS
+##   - every obstacle body is on the obstacle layer, the ground covers Unit.MAP_BOUNDS
+##   - the map is built from parts: moving / scaling one moves its data, the generated cliffs
+##     match where the plateaus stand (else: run tools/volcano_map_terrain.py), minimap preview
 ##   - the shop spot and every spawn are free lowland (also for the big Hunter body)
 ##   - every gate cell is placeable for a Wall (PlacementValidator)
 ##   - reachability (flood fill over circle-shaped bodies, Runner r 22 / Hunter r 40):
@@ -10,7 +12,7 @@ extends Node
 ##                                the Hunter none (the base can be left, not entered)
 ##   godot --headless --path . res://tests/maps/volcano_map_test.tscn
 
-const MAP_SCENE := preload("res://game/maps/volcano_map/volcano_map.tscn")
+const MAP_SCENE := preload("res://assets/maps/volcano_map/volcano_map.tscn")
 const WALL_SCENE := preload("res://src/buildings/wall.tscn")
 const RUNNER_CONFIG: RoleConfig = preload("res://balance/units/runner.tres")
 const HUNTER_CONFIG: RoleConfig = preload("res://balance/units/hunter.tres")
@@ -39,6 +41,9 @@ func _ready() -> void:
 	await get_tree().physics_frame
 
 	_test_layers_and_bounds()
+	_test_generated_terrain_matches_plateaus()
+	_test_parts_move_and_scale()
+	_test_edge_surrounds_map()
 	_test_body_sizes()
 	_test_free_spots()
 	_test_vision_levels()
@@ -67,12 +72,119 @@ func _test_layers_and_bounds() -> void:
 	for body in bodies:
 		_eq(body.collision_layer, PhysicsLayers.OBSTACLE, "%s is on the obstacle layer" % body.name)
 		_eq(body.collision_mask, 0, "%s collides with nothing itself" % body.name)
-	var art := _map.get_node("Artwork") as Sprite2D
-	_check(art.texture != null, "the map art is assigned")
+	var art := _map.get_node("Ground") as Sprite2D
+	_check(art.texture != null, "the ground art is assigned")
 	var art_rect := Rect2(art.global_position, art.texture.get_size() * art.scale)
-	_check(art_rect.is_equal_approx(Unit.MAP_BOUNDS), "the art covers exactly Unit.MAP_BOUNDS (%s)" % art_rect)
+	_check(art_rect.is_equal_approx(Unit.MAP_BOUNDS), "the ground covers exactly Unit.MAP_BOUNDS (%s)" % art_rect)
+	for group in ["Lava", "Props", "Plateaus"]:
+		for part in _map.get_node(group).get_children():
+			var part_art := part.get_node_or_null("Art") as Sprite2D
+			_check(part_art != null and part_art.texture != null, "%s/%s has its art" % [group, part.name])
+	_eq(_map.get_node("Lava").get_child_count(), 4, "four lava pools")
 	_check(Unit.MAP_BOUNDS == PlateauMap.WORLD_BOUNDS, "Unit.MAP_BOUNDS comes from PlateauMap")
 	_eq(_map.ramp_count(), 4, "four ramps")
+
+
+## The cliff rim is generated in map space by tools/volcano_map_terrain.py: after a plateau part
+## is moved or scaled, it must be regenerated. Every plateau outline edge (except the ramp mouth)
+## must sit on an obstacle, or the Hunter could walk onto a plateau.
+func _test_generated_terrain_matches_plateaus() -> void:
+	var space := get_viewport().world_2d.direct_space_state
+	var plateaus := _map.plateau_polygons()
+	var ramps := _map.ramp_polygons()
+	for i in plateaus.size():
+		var top := plateaus[i]
+		var missing := 0
+		for j in top.size():
+			var a := top[j]
+			var b := top[(j + 1) % top.size()]
+			if _on_polygon(a, ramps[i]) and _on_polygon(b, ramps[i]):
+				continue ## the ramp mouth is open
+			var params := PhysicsPointQueryParameters2D.new()
+			params.position = (a + b) * 0.5
+			params.collision_mask = PhysicsLayers.OBSTACLE
+			if space.intersect_point(params, 1).is_empty():
+				missing += 1
+		_check(missing == 0, ("Plateau%d: %d outline edge(s) without a cliff rim, run "
+			+ "tools/volcano_map_terrain.py after moving or scaling a plateau") % [i + 1, missing])
+
+
+func _on_polygon(point: Vector2, polygon: PackedVector2Array) -> bool:
+	for vertex in polygon:
+		if vertex.distance_to(point) < 1.0:
+			return true
+	return false
+
+
+## Parts are placed, not baked: moving or scaling a part moves its plateau / ramp data and its
+## obstacle body, and the minimap preview is drawn from the parts where they stand.
+func _test_parts_move_and_scale() -> void:
+	var map := MAP_SCENE.instantiate() as VolcanoMap
+	map.position = PlateauMap.MAP_ORIGIN
+	add_child(map)
+	var part := map.plateau_parts()[0]
+	var before := map.plateau_point(1)
+	part.position += Vector2(128.0, 64.0)
+	_check(map.plateau_point(1).is_equal_approx(before + Vector2(128.0, 64.0)), "moving Plateau1 moves its top")
+	_eq(map.plateau_at(before + Vector2(128.0, 64.0)), 1, "plateau_at follows the moved part")
+	var width := _width(map.plateau_polygons()[0])
+	part.scale = Vector2(1.25, 1.25)
+	_near(_width(map.plateau_polygons()[0]), width * 1.25, "scaling Plateau1 scales its top")
+	var lava := map.get_node("Lava").get_child(0) as Node2D
+	var lava_shape := lava.get_node("Body/Shape") as CollisionPolygon2D
+	var lava_before := lava_shape.global_position
+	lava.position += Vector2(200.0, 0.0)
+	_check(lava_shape.global_position.is_equal_approx(lava_before + Vector2(200.0, 0.0)), "a lava pool's body moves with it")
+	var preview := map.preview_image(256)
+	_check(preview != null and preview.get_width() == 256 and preview.get_height() == 171,
+		"the minimap preview is composed from the parts (%s)" % [preview.get_size() if preview != null else null])
+	map.free()
+
+
+## The surroundings: the abyss (Edge, MapEdge) reaches further than the camera can look past an
+## edge and leaves the map free; the painted border (Border) lies on every map edge.
+func _test_edge_surrounds_map() -> void:
+	var edge := _map.get_node_or_null("Edge") as MapEdge
+	_check(edge != null, "the map has its abyss (Edge, MapEdge)")
+	if edge == null:
+		return
+	_check(edge.get_child_count() == 4 and edge.material is ShaderMaterial, "Edge builds its four strips with the abyss shader")
+	## Furthest the camera can look past an edge: its padding plus a HUD panel over half the
+	## screen (1920 px logical width), at the furthest zoom.
+	var camera: Camera2D = load("res://game/camera/match_camera.gd").new()
+	var reach: float = (float(camera.get("bound_padding")) + 1920.0 * 0.5) / float(camera.get("zoom_min"))
+	camera.free()
+	_check(edge.margin >= reach, "the abyss reaches past what the camera shows (%.0f >= %.0f)" % [edge.margin, reach])
+	var size := PlateauMap.SIZE
+	for point in [Vector2(-reach, -reach), Vector2(size.x * 0.5, size.y + reach), Vector2(size.x + 10.0, size.y * 0.5),
+			Vector2(-10.0, size.y * 0.3), Vector2(size.x * 0.7, -10.0)]:
+		_check(edge.covers(point), "the abyss covers %s (map coordinates)" % point)
+	for point in [size * 0.5, Vector2(5.0, 5.0), Vector2(size.x - 5.0, size.y - 5.0)]:
+		_check(not edge.covers(point), "the map at %s stays free of the abyss" % point)
+	_check(edge.z_index < (_map.get_node("Ground") as CanvasItem).z_index, "the abyss lies under the map")
+	## The painted border covers the middle of every map edge (map coordinates).
+	var border := _map.get_node_or_null("Border") as Node2D
+	_check(border != null, "the map has its painted border (Border)")
+	if border == null:
+		return
+	for point in [Vector2(size.x * 0.5, 0.0), Vector2(size.x * 0.5, size.y), Vector2(0.0, size.y * 0.5), Vector2(size.x, size.y * 0.5),
+			Vector2(size.x * 0.5, size.y + 150.0)]:
+		var covered := false
+		for sprite in border.get_children():
+			var art := sprite as Sprite2D
+			var local := art.get_global_transform().affine_inverse() * _map.to_global(point)
+			if Rect2(Vector2.ZERO, art.texture.get_size()).has_point(local):
+				covered = true
+		_check(covered, "the painted border covers the map edge at %s" % point)
+
+
+func _width(polygon: PackedVector2Array) -> float:
+	var lo := INF
+	var hi := -INF
+	for point in polygon:
+		lo = minf(lo, point.x)
+		hi = maxf(hi, point.x)
+	return hi - lo
 
 
 ## Vision levels (docs/vision.README.md §3.1) read ramp i as the way onto plateau i: every ramp

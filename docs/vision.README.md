@@ -31,8 +31,8 @@ A vision source reveals a circle around itself.
 
 | Source | Config | Default |
 | --- | --- | --- |
-| Runner | `RoleConfig.vision_range` (`balance/units/runner.tres`) | 450 px |
-| Hunter | `RoleConfig.vision_range` (`balance/units/hunter.tres`) | 500 px |
+| Runner | `RoleConfig.vision_range` (`balance/units/runner.tres`) | 560 px |
+| Hunter | `RoleConfig.vision_range` (`balance/units/hunter.tres`) | 620 px |
 | Structure (wall / tower / crystal mine) | `BuildingDef.vision_range` (`balance/buildings/*.tres`) | 320 px |
 
 Rules:
@@ -40,24 +40,25 @@ Rules:
 - Dead or eliminated units are not sources.
 - A structure becomes a source when its first construction finishes. It keeps vision while upgrading and stops when destroyed.
 - Vision ignores walls and structures: within one terrain level it is a plain circle. Line of sight is out of scope.
-- Vision does not cross cliffs (§3.1).
+- Vision does not climb cliffs, but looks down from a plateau (§3.1).
 - Ranges are data, not code: change the resources, not the scripts.
 
 Helpers: `Unit.get_vision_range()`, `Building.get_vision_range()`, `VisionSystem.get_vision_range(node)`.
 
-### 3.1. Terrain levels (2026-12-02)
+### 3.1. Terrain levels (2026-12-02, high ground 2026-12-06)
 
-A source only reveals terrain on **its own level**, so fog never lifts over a cliff.
+Vision does not **climb** cliffs, but it looks **down** from them (high-ground advantage).
 
 - **Levels** come from the Volcano map: the lowland, and one level per plateau (`VolcanoMap.plateau_polygons()`).
 - **Ramps** belong to the lowland *and* to their plateau (ramp *i* leads onto plateau *i*, `VolcanoMap.ramp_polygons()`).
-  - From the lowland you see the ramp, but not the plateau top.
-  - From the plateau you see the ramp, but not the lowland below.
+  - From the lowland you see the ramp and the cliff faces, but not the plateau top.
+  - From the plateau you see the plateau, the ramp and the lowland below.
   - A source standing on the ramp sees both.
-- **Same level only:** there is no high-ground advantage. A Tower on a plateau does not see the lowland below it.
+  - A plateau never sees another plateau.
+- **Sight mask:** `VisionSystem.sight_mask(level)` is what a source on `level` sees: its own bits, plus the lowland bit when it stands on a plateau or ramp.
 - **Implementation:**
   - `VisionKnowledge.cell_levels` holds a level bit mask per fog cell (bit 0 = lowland, bit *k* = plateau *k*; a ramp cell has both bits), taken from the cell centre.
-  - `reveal_circle` skips cells that share no bit with the source.
+  - `reveal_circle` skips cells that share no bit with the source's sight mask.
   - The cell a source stands in is always revealed, because a source on a plateau rim can stand in a cell whose centre is outside the plateau.
   - `VisionSystem.is_world_visible` (enemy units) uses the exact polygons (`level_mask_at`).
 - **Without a VolcanoMap** (isolated tests, other maps) there are no levels: vision is a plain circle.
@@ -154,7 +155,10 @@ All queries answer for the local player's team. Get the node with `VisionSystem.
 | `update_vision()` | Force an immediate refresh (tests / tools) |
 | `visible_mask()`, `explored_mask()`, `grid_size()`, `cell_edge()`, `world_bounds()` | Raw grid for fog overlay and minimap |
 | `knowledge` | The underlying `VisionKnowledge` (cell helpers: `world_to_cell`, `cell_rect`, ...) |
-| signals `vision_updated`, `last_known_changed` | Redraw triggers for presentation |
+| `live_vision_sources()` | Sources right now, `Vector4(x, y, radius, sight_mask)`, for the fog shader |
+| `sight_mask(level)` (static) | Levels a source on `level` sees (§3.1) |
+| `terrain_level_areas()`, `terrain_levels_version` | Level polygons for the fog's level texture |
+| signals `vision_updated`, `last_known_changed`, `knowledge_reset` | Redraw triggers for presentation |
 
 `LastKnownBuilding` fields: `id`, `kind` (`BuildingDef.Kind`), `display_name`, `owner_peer_id`, `position` (footprint center), `footprint`, `pixel_size`, `level`, `under_construction`, `last_seen_msec`, `world_rect()`.
 
@@ -163,7 +167,7 @@ All queries answer for the local player's team. Get the node with `VisionSystem.
 ## 9. Configurable Parameters
 
 ```text
-RoleConfig.vision_range      Runner 450, Hunter 500
+RoleConfig.vision_range      Runner 560, Hunter 620
 BuildingDef.vision_range     320 for all structures
 VisionSystem.cell_size       64 px fog cell
 VisionSystem.update_interval 0.1 s between refreshes
@@ -176,10 +180,17 @@ VisionSystem.fog_enabled     true
 Vision System
 -> Owns sources, explored terrain, current visibility, last-known structures
 
-World fog overlay
--> Draws the three terrain states from Vision (z 10: above units, structures and projectiles;
+World fog overlay (src/vision/world_fog_overlay.gd, fog_overlay.gdshader)
+-> Draws the three terrain states (z 10: above units, structures and projectiles;
    below the move chain / click markers (11 / 12), so a command into the fog stays visible,
    and below floating numbers)
+-> Per pixel, not per 64 px cell: the shader reads VisionSystem.live_vision_sources() every
+   frame (round circles with a soft rim that follow units smoothly) and a terrain level
+   texture (plateau / ramp polygons rasterised once at 2 px) for the cliff rule (§3.1)
+-> Explored terrain accumulates in a never-cleared 16 px SubViewport (fog_explored_stamp),
+   cleared on knowledge_reset (viewing team changed)
+-> Unexplored is dark, not black (alpha 0.72); previously seen alpha 0.5; lit 0
+-> Gameplay queries keep using the cell grid / exact circles; the overlay decides nothing
 
 Entity presentation (later phase)
 -> Hides enemy units / structures that Vision says cannot be seen

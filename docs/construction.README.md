@@ -113,9 +113,9 @@ Towers:
 - Attack according to their configured attack behavior.
 - May be upgradeable.
 
-A Tower fires a homing projectile at the nearest living Hunter in range. Damage is resolved when the shot is fired (`CombatDamage.resolve_ranged`), but applied only when the projectile lands; a target that dies or disappears in flight takes nothing. Its combat numbers come from a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres`. Its HP comes from `hp_for_level()` alone.
+A Tower fires a homing projectile at the nearest living Hunter in range, or at its **attack focus**: with own Tower(s) selected, **right-click a visible Hunter** in attack range (sword cursor). Every selected Tower that reaches him shoots him first. While he is out of range the Tower shoots the nearest Hunter, and the focus wins again once he returns. Right-click the ground to reset. The host validates the focus (`ConstructionManager.request_attack_focus`: own Tower, an attackable Hunter in range; it is stored as `attack.explicit_target`, host only), and a red click marker confirms the click. Damage is resolved when the shot is fired (`CombatDamage.resolve_ranged`), but applied only when the projectile lands; a target that dies or disappears in flight takes nothing. Its combat numbers come from a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres`. Its HP comes from `hp_for_level()` alone.
 
-A Tower upgrade is a plain **Upgrade** (`[T]`, WP-33 R-3 / R-6 — the four stat picks are gone): each level multiplies the ranged damage by `tower_damage_growth` (×1.15, compounding — `BuildingDef.tower_damage_multiplier(level)`, applied as one PERCENT modifier and rebuilt from the replicated level on clients). Attack speed, range and crit stay at `tower_base_stats`; cost ×1.6, HP ×1.15 per level. The new damage arrives when the upgrade finishes, together with the level and its HP. Tower roles (Focus, Frost, Wound, Warden) come later as a researched specialization (WP-27).
+A Tower upgrade is a plain **Upgrade** (`[T]`, WP-33 R-3 / R-6 — the four stat picks are gone): each level multiplies the ranged damage by `tower_damage_growth` (×1.15, compounding — `BuildingDef.tower_damage_multiplier(level)`, applied as one PERCENT modifier and rebuilt from the replicated level on clients). Attack speed, range and crit stay at `tower_base_stats`; cost ×1.6, HP ×1.15 per level. The new damage arrives when the upgrade finishes, together with the level and its HP. **While upgrading a Tower does not attack** (2026-12-06): it fires no shots and accepts no attack focus (`Building._tick_tower`, `can_attack_focus` needs state IDLE); it keeps its vision, shield and HP, and the attack cooldown keeps running. Tower roles (Focus, Frost, Wound, Warden) come later as a researched specialization (WP-27).
 
 A common defensive pattern is:
 
@@ -164,7 +164,7 @@ Building.server_tick (host only)
 -> structure.repair(amount) -> FloatingNumber.Kind.REGEN popup per structure (>= 1 HP)
 ```
 
-Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at Lv 1, ×1.6 per level, max Lv 20, HP 300 ×1.15, `heal_radius` 220 px, `heal_amount` 6 HP per pulse, `heal_interval` 1.0 s (= 6 HP/s at Lv 1), `heal_amount_growth` 1.15. The SelectionPanel and the BuildingPanel stat rows show HP per pulse, the interval with pulses per second, and the radius with the target count (`220 · 1 target`; `HealTargetsText`). Headless test: `tests/construction/heal_tower_test.tscn` (`scripts/test/heal_tower_test.ps1`).
+Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at Lv 1, ×1.6 per level, max Lv 20, HP 300 ×1.15, `heal_radius` 220 px, `heal_amount` 6 HP per pulse, `heal_interval` 1.0 s (= 6 HP/s at Lv 1), `heal_amount_growth` 1.15. The SelectionPanel and the BuildingPanel stat rows show HP per pulse, the interval with pulses per second, and the radius with the target count (`220 · 1 target`; `HealTargetsText`). Headless test: `tests/construction/heal_tower_test.tscn` (`integration_test.cmd -Filter heal_tower`).
 
 ### 5.2. Research Center (WP-27)
 

@@ -96,7 +96,7 @@ The Hunter has **four slots Q / W / E / R** and picks them from a **pool of six 
 | R-5 | **Hunter base Health 160** (today 100), so one Lv 1 Tower needs ≥ 12 s to kill a fresh Hunter. |
 | R-6 | Tower and Heal Tower get a plain **Upgrade** button: `[T]` and `[H]`, like Wall `[W]` and Mine `[C]`. |
 
-**Status (step 4, 2026-12-01):** R-1 … R-6 implemented (`balance/buildings/*.tres`, `Building`, `BuildingDef`, `ConstructionManager.request_upgrade(name)`, BuildingPanel `UPGRADE_HOTKEYS`). Until the "wall_shield" research is wired (step 6) every Wall has 0 shield. Acceptance in `tests/balance/balance_curve_test`: A-1 (payback 60 → 169 s) and A-3 (a fresh Hunter dies after 13.0 s under one Lv 1 Tower; breaking the Lv 1 Wall + Tower would take him 19.2 s).
+**Status (step 4, 2026-12-01):** R-1 … R-6 implemented (`balance/buildings/*.tres`, `Building`, `BuildingDef`, `ConstructionManager.request_upgrade(name)`, BuildingPanel `UPGRADE_HOTKEYS`). Until the "wall_shield" research is wired (step 6) every Wall has 0 shield. Acceptance in `tests/balance/balance_curve_report`: A-1 (payback 60 → 169 s) and A-3 (a fresh Hunter dies after 13.0 s under one Lv 1 Tower; breaking the Lv 1 Wall + Tower would take him 19.2 s).
 
 ## 5. Research Center (WP-27)
 
@@ -159,7 +159,7 @@ The existing `StatUpgradeCard` (WP-22, CP-36) is used for **every** upgrade choi
 | U-3 | **Item Shop:** full-size cards like today; footer = price (green / red) + `Lv N`. |
 | U-4 | **Research Center:** a panel like the Item Shop, opened while the own center is selected. Contents: tabs Tower / Base / Character, full-size cards, footer = price + `Lv N`. Locked cards are dimmed (`disabled`) with a short reason as tooltip, e.g. "Needs Research Center Lv 2". The running research shows its progress on its card. |
 | U-5 | **Tower specialization:** in the building panel, four `[1]`–`[4]` buttons (existing pick grid) while the Tower has none. A specialization that is not researched yet is disabled. |
-| U-6 | Skill bar in the selection panel: Q/W/E/R slots (the existing Seek slot extended), rank pips, cooldown as a greyed clock sweep (`docs/games/design-tips.md`). Built: `HunterSkillBar` (2 × 2 grid of 70 px `SkillSlotButton`s in the 150 × 150 `SkillSlot`): key badge, grey icon while unlearned, dark sweep clockwise from 12 o'clock, seconds in the middle (effect time in the skill colour while it runs, else cooldown), accent frame while active, click = cast. |
+| U-6 | Skill bar in the selection panel: Q/W/E/R slots (the existing Seek slot extended), rank pips, cooldown as a greyed clock sweep (`docs/guidelines/guidelines.md`). Built: `HunterSkillBar` (2 × 2 grid of 70 px `SkillSlotButton`s in the 150 × 150 `SkillSlot`): key badge, grey icon while unlearned, dark sweep clockwise from 12 o'clock, seconds in the middle (effect time in the skill colour while it runs, else cooldown), accent frame while active, click = cast. |
 | U-7 | The StatUpgradeCard gets a generic entry (icon, name, big line, small line) next to the stat setter, without changing its look. |
 
 ## 7. Controls
@@ -196,7 +196,7 @@ Every step ends with a green `integration_test.cmd` and a short update before th
 | 1 | WP-32 A/B | XP rates, XP curve, max level 18, base-stat growth, skill points, skills Q/W/E/R (logic), host RPCs | `hunter_skills_test`, adjusted XP / stats tests |
 | 2 | WP-32 UI | Level-up popup with skill cards, skill bar with ranks + cooldown, keys 1–4, generic card entry | `stat_upgrade_card_test`, `hunter_skill_bar_test`, HUD layout test |
 | 3 | WP-32 C | Shop with 6 items × 3 levels, "damage against structures" modifier | Shop buy / sell test, `test_wp23_balance` updated |
-| 4 | WP-33 | Restore the draft; Runner curves (Mine "M", Wall, Tower, Heal Tower), picks removed, Tower damage per level, Heal Tower single target, Upgrade `[T]` / `[H]` | `balance_curve_test` (A-1, A-3), adjusted Tower / Heal Tower tests |
+| 4 | WP-33 | Restore the draft; Runner curves (Mine "M", Wall, Tower, Heal Tower), picks removed, Tower damage per level, Heal Tower single target, Upgrade `[T]` / `[H]` | `balance_curve_report` (A-1, A-3), adjusted Tower / Heal Tower tests |
 | 5 | WP-27 A/B | Research Center building + research system (tiers, timer, cancel + refund, one per player) | `research_test` |
 | 6 | WP-27 C | Research effects: Focus, Frost, Wound, Warden, Wall Shield, Emergency Heal, Shield Restore, Repair Efficiency, Toughness, First Aid, Light Feet, Dodge Roll | Effect tests per research |
 | 7 | WP-27 D | Research panel (cards, tabs), specialization buttons, Hunter status tint | Panel test, HUD layout test |

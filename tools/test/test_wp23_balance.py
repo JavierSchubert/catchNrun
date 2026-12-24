@@ -49,16 +49,17 @@ def _shop_items() -> list[dict]:
     catalog = _read("balance/shop/hunter_shop.tres")
     items = []
     for rel in re.findall(r'path="res://(balance/shop/items/[a-z_]+\.tres)"', catalog):
-        body = _read(rel)
-        item_id = re.search(r'^id = "([a-z_]+)"', body, re.M)
-        costs = re.search(r"^level_costs = PackedFloat64Array\(([0-9., ]+)\)", body, re.M)
-        max_level = re.search(r"^max_level = ([0-9]+)", body, re.M)
+        # resource_values: a sandbox / editor save drops values equal to the script default.
+        values = resource_values(rel)
+        item_id = re.fullmatch(r'"([a-z_]+)"', values.get("id", ""))
+        costs = re.fullmatch(r"PackedFloat64Array\(([0-9., ]+)\)", values.get("level_costs", ""))
+        max_level = re.fullmatch(r"[0-9]+", values.get("max_level", ""))
         assert item_id and costs and max_level, f"shop entry parses: {rel}"
         items.append(
             {
                 "id": item_id.group(1),
                 "level_costs": [float(v) for v in costs.group(1).split(",")],
-                "max_level": int(max_level.group(1)),
+                "max_level": int(max_level.group(0)),
             }
         )
     return items
@@ -157,12 +158,14 @@ def test_shop_catalog_api() -> None:
     assert "DEFAULT_COST_GROWTH := 1.35" in catalog
     assert "roundf(base * pow(cost_growth_of(entry)" in catalog, "formula fallback kept"
     assert "static func is_max_level(entry: Dictionary, level: int) -> bool:" in catalog
-    ## WP-32 H-15 / H-23: six items, 3 levels each at 1000 / 5000 / 25000 (x10 since 2026-12-02).
+    ## WP-32 H-15 / H-23: six items, 3 levels each with rising prices (the prices are tuning).
     items = _shop_items()
     assert len(items) == 6
     for item in items:
         assert item["max_level"] == 3, item
-        assert item["level_costs"] == [1000.0, 5000.0, 25000.0], item
+        costs = item["level_costs"]
+        assert len(costs) == item["max_level"] and all(c > 0 for c in costs), item
+        assert costs == sorted(costs) and len(set(costs)) == len(costs), f"prices rise: {item}"
 
 
 def test_cost_curve() -> None:

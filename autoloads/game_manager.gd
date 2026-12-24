@@ -34,7 +34,7 @@ const PLAYERS_SYNC_INTERVAL := 0.25
 const SANDBOX_RUNNER_ID := 1
 const SANDBOX_HUNTER_ID := TEST_PLAYER_ID
 ## Test budget for both sandbox characters, so every build / upgrade can be tried. Scenarios
-## that want the real match economy ask for EconomyConfig.starting_crystals instead.
+## that want the real match economy ask for EconomyConfig.starting_crystals_for(role) instead.
 const SANDBOX_CRYSTALS := SandboxScenarios.TEST_CRYSTALS
 
 var resolved_hunter_id := -1
@@ -824,7 +824,7 @@ func _apply_preparation(raw_players: Dictionary, duration: float) -> void:
 	players = _normalize_players(raw_players)
 	for key in players.keys():
 		var entry: Dictionary = players[key]
-		entry["crystals"] = _starting_crystals()
+		entry["crystals"] = _starting_crystals(int(entry.get("role", RoleConfig.Role.RUNNER)))
 		players[key] = entry
 	resolved_hunter_id = _find_assigned_hunter(players)
 	time_left = duration
@@ -966,7 +966,7 @@ func _new_player(player_name: String, preferred_role: int) -> Dictionary:
 		"role": RoleConfig.Role.RUNNER,
 		"sprite_index": 0,
 		"alive": true,
-		"crystals": _starting_crystals(),
+		"crystals": _starting_crystals(RoleConfig.Role.RUNNER),
 		"skills": HunterSkills.default_loadout(),
 		"research": {},
 	}
@@ -983,7 +983,7 @@ func _normalize_players(raw_players: Dictionary) -> Dictionary:
 			"role": int(entry.get("role", RoleConfig.Role.RUNNER)),
 			"sprite_index": clampi(int(entry.get("sprite_index", 0)), 0, SPRITE_COUNT - 1),
 			"alive": bool(entry.get("alive", true)),
-			"crystals": float(entry.get("crystals", _starting_crystals())),
+			"crystals": float(entry.get("crystals", _starting_crystals(int(entry.get("role", RoleConfig.Role.RUNNER))))),
 			"skills": HunterSkills.sanitize_loadout(entry.get("skills", null)),
 			"research": _normalize_research(entry.get("research", {})),
 		}
@@ -1001,8 +1001,9 @@ static func _normalize_research(raw: Variant) -> Dictionary:
 	return result
 
 
-func _starting_crystals() -> float:
-	return economy_config.starting_crystals if economy_config != null else 0.0
+## Crystals a player of ole (RoleConfig.Role) starts a match with (balance/rules/economy.tres).
+func _starting_crystals(role: int) -> float:
+	return economy_config.starting_crystals_for(role) if economy_config != null else 0.0
 
 
 ## --- Economy (docs/economy.README.md) -------------------------------------------------
@@ -1261,6 +1262,7 @@ func prepare_game_test() -> void:
 		role = RoleConfig.Role.HUNTER
 	var entry := _new_player(local_player_name, role)
 	entry.role = role
+	entry.crystals = _starting_crystals(role)
 	players[1] = entry
 	resolved_hunter_id = 1 if role == RoleConfig.Role.HUNTER else -1
 	time_left = head_start_duration
@@ -1285,14 +1287,15 @@ func prepare_sandbox(scenario_id := "") -> void:
 	sandbox_active_peer = SANDBOX_RUNNER_ID \
 		if SandboxScenarios.active_role(scenario) == RoleConfig.Role.RUNNER else SANDBOX_HUNTER_ID
 	session_host_id = SANDBOX_RUNNER_ID
-	var crystals := SandboxScenarios.crystals_for(scenario, _starting_crystals())
+	var runner_crystals := SandboxScenarios.crystals_for(scenario, _starting_crystals(RoleConfig.Role.RUNNER))
+	var hunter_crystals := SandboxScenarios.crystals_for(scenario, _starting_crystals(RoleConfig.Role.HUNTER))
 	var runner := _new_player(local_player_name, RoleConfig.Role.RUNNER)
 	runner.role = RoleConfig.Role.RUNNER
-	runner.crystals = crystals
+	runner.crystals = runner_crystals
 	players[SANDBOX_RUNNER_ID] = runner
 	var hunter := _new_player("Sandbox Hunter", RoleConfig.Role.HUNTER)
 	hunter.role = RoleConfig.Role.HUNTER
-	hunter.crystals = crystals
+	hunter.crystals = hunter_crystals
 	players[SANDBOX_HUNTER_ID] = hunter
 	resolved_hunter_id = SANDBOX_HUNTER_ID
 	## The match scene reports only the character the local player is playing (sender_id()
@@ -1304,8 +1307,8 @@ func prepare_sandbox(scenario_id := "") -> void:
 	match_elapsed = 0.0
 	_set_phase(Phase.RUNNER_PREPARATION if SandboxScenarios.prepares(scenario) else Phase.HUNTER_ACTIVE)
 	players_changed.emit()
-	GameLog.info("SANDBOX", "sandbox prepared — scenario '%s' (Runner %d, Hunter %d, %d Crystals)" % [
-		scenario, SANDBOX_RUNNER_ID, SANDBOX_HUNTER_ID, int(crystals)
+	GameLog.info("SANDBOX", "sandbox prepared — scenario '%s' (Runner %d: %d Crystals, Hunter %d: %d Crystals)" % [
+		scenario, SANDBOX_RUNNER_ID, int(runner_crystals), SANDBOX_HUNTER_ID, int(hunter_crystals)
 	])
 
 

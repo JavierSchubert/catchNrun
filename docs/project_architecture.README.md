@@ -401,7 +401,7 @@ The game scene assembles the match. It does not implement every gameplay rule it
 ```text
 Game
 ├── Match
-├── VolcanoMap     (game/maps/volcano_map/volcano_map.tscn at PlateauMap.MAP_ORIGIN — art, obstacles, plateaus, ramps + gates, spawn / shop markers; docs/volcano_map.README.md)
+├── VolcanoMap     (assets/maps/volcano_map/volcano_map.tscn at PlateauMap.MAP_ORIGIN — art, obstacles, plateaus, ramps + gates, spawn / shop markers; docs/volcano_map.README.md)
 ├── Camera
 ├── HUD            (hud.tscn — status, resource bar, minimap, selection panel, building panel)
 └── Debug Tools

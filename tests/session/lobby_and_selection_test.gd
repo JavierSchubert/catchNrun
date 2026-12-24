@@ -306,12 +306,13 @@ func _test_sandbox_roster() -> void:
 	)
 	_check(GameManager.phase == GameManager.Phase.HUNTER_ACTIVE, "the Hunter is already active in the sandbox")
 	_check(GameManager.local_peer_id() == GameManager.SANDBOX_RUNNER_ID, "the sandbox starts on the Runner")
-	## Free play (the default scenario) uses the match starting Crystals (docs/sandbox.README.md).
-	var starting := GameManager.economy_config.starting_crystals
-	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID), starting),
-		"the Hunter starts with the match starting Crystals")
-	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting),
-		"the Runner starts with the match starting Crystals")
+	## Free play (the default scenario) uses each role's match starting Crystals (docs/sandbox.README.md).
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID),
+			GameManager.economy_config.hunter_starting_crystals),
+		"the Hunter starts with the Hunter starting Crystals")
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID),
+			GameManager.economy_config.runner_starting_crystals),
+		"the Runner starts with the Runner starting Crystals")
 
 	GameManager.set_sandbox_active(GameManager.SANDBOX_HUNTER_ID)
 	_check(GameManager.local_peer_id() == GameManager.SANDBOX_HUNTER_ID, "switching hands the controls to the Hunter")
@@ -456,7 +457,7 @@ func _test_match_presentation() -> void:
 		return
 	var match_root := match_scene.instantiate()
 	var arena := match_root.get_node_or_null("VolcanoMap") as Node2D
-	var artwork := arena.get_node_or_null("Artwork") as Sprite2D if arena != null else null
+	var artwork := arena.get_node_or_null("Ground") as Sprite2D if arena != null else null
 	var camera := match_root.get_node_or_null("MatchCamera") as Camera2D
 	var camera_script := load("res://game/camera/match_camera.gd") as Script
 	var default_camera := Camera2D.new()
@@ -467,8 +468,8 @@ func _test_match_presentation() -> void:
 	)
 	_check(
 		artwork != null and artwork.texture != null
-			and str(artwork.texture.resource_path).ends_with("maps/volcano_map/map.png"),
-		"the Volcano map shows its art"
+			and str(artwork.texture.resource_path).ends_with("maps/volcano_map/ground.png"),
+		"the Volcano map shows its ground art"
 	)
 	_check(
 		PlateauMap.world_bounds().is_equal_approx(Unit.MAP_BOUNDS),
@@ -513,8 +514,46 @@ func _test_match_presentation() -> void:
 		default_camera.global_position.is_equal_approx(expected),
 		"the match camera clamps with a screen-pixel edge offset"
 	)
+	_check_camera_ui_padding(default_camera, half_view)
 	default_camera.free()
 	match_root.free()
+
+
+## docs/controls.README.md §2.2: the camera scrolls past the map edge as far as the HUD covers
+## that side (+ ui_clearance), so a map corner can be scrolled out from under the building panel.
+func _check_camera_ui_padding(camera: Camera2D, half_view: Vector2) -> void:
+	var CameraScript: GDScript = camera.get_script()
+	var view := Vector2(1920.0, 1080.0)
+	var rects: Array[Rect2] = [
+		Rect2(view.x - 436.0, view.y - 616.0, 420.0, 600.0), ## building panel, bottom-right corner
+		Rect2(view.x * 0.5 - 260.0, view.y - 216.0, 520.0, 200.0), ## selection panel, bottom
+		Rect2(16.0, view.y - 162.0, 220.0, 146.0), ## minimap, bottom-left corner
+		Rect2(700.0, 300.0, 400.0, 300.0), ## floating dialog: no edge
+		Rect2(Vector2.ZERO, view), ## full-screen root
+	]
+	var insets: Vector4 = CameraScript.ui_insets(rects, view)
+	_check(is_equal_approx(insets.z, 436.0), "a corner panel counts on the side it reaches less into (right 436, got %s)" % insets)
+	_check(is_equal_approx(insets.w, 216.0), "the bottom inset is the deepest bottom panel (216)")
+	_check(is_equal_approx(insets.x, 0.0) and is_equal_approx(insets.y, 0.0),
+		"the minimap counts at the bottom, floating and full-screen controls nowhere")
+
+	## Padding grows at once with the HUD, then eases back when the panel closes.
+	camera.bound_padding = 100.0
+	camera.ui_clearance = 48.0
+	camera._ui_scan_wait = 1000.0 ## keep the injected insets; no tree scan
+	camera._ui_insets = Vector4(0.0, 0.0, 436.0, 0.0)
+	camera._update_padding(0.016)
+	_check(is_equal_approx(camera.padding().z, 484.0) and is_equal_approx(camera.padding().x, 100.0),
+		"the right side pads by the panel + clearance, the others keep bound_padding")
+	camera.global_position = Vector2(10000.0, 0.0)
+	camera._clamp_to_bounds()
+	_check(is_equal_approx(camera.global_position.x, 1000.0 - half_view.x + 484.0),
+		"the camera scrolls the map edge out past the panel")
+	camera._ui_insets = Vector4.ZERO
+	camera._update_padding(0.1)
+	_check(camera.padding().z < 484.0 and camera.padding().z > 100.0, "closing the panel eases the padding back, no jump")
+	camera._update_padding(5.0)
+	_check(is_equal_approx(camera.padding().z, 100.0), "and settles on bound_padding")
 
 
 func _test_lobby() -> void:

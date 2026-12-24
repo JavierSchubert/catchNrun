@@ -98,8 +98,7 @@ func _test_xp_rules() -> void:
 	_eq(int(capped.level), XpProgress.max_level(), "XP stops at the max level")
 	_near(float(capped.xp), 0.0, "no XP is kept at the max level")
 	_near(XpProgress.fill_ratio(XpProgress.max_level(), 0.0), 1.0, "the ring is full at the max level")
-	## 0.05 until the 2026-12-02 rebalance (Crystal numbers x10, Hunter income x2).
-	_near(GameManager.economy_config.hunter_crystals_per_damage, 1.0, "1.0 Crystals per point of damage")
+	_check(GameManager.economy_config.hunter_crystals_per_damage > 0.0, "the Hunter earns Crystals per point of damage")
 
 
 func _test_level_growth_and_points() -> void:

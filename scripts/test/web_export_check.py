@@ -125,7 +125,8 @@ def _check_browser(url: str, boot_seconds: float, screenshot: str, checks: Check
         if browser is None:
             checks.check(False, "browser boot", "no Edge / Chrome / Playwright Chromium found")
             return
-        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        # Pixel ratio 2 like a HiDPI / 4K screen: the cursor must come as image-set 2x (sharp).
+        page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=2)
         page.on("console", lambda msg: console.append(f"[{msg.type}] {msg.text}"))
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         page.goto(url, wait_until="load")
@@ -139,10 +140,16 @@ def _check_browser(url: str, boot_seconds: float, screenshot: str, checks: Check
             Path(screenshot).parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=screenshot)
         has_canvas = page.locator("canvas").count() > 0
+        cursor = page.evaluate("() => (document.querySelector('canvas') || {style: {}}).style.cursor || ''")
         browser.close()
     errors = [line for line in console if any(marker in line for marker in ERROR_MARKERS)]
     checks.check(has_canvas, "page has a game canvas")
     checks.check(booted, "engine booted in the browser", f"waited up to {boot_seconds:.0f}s")
+    checks.check(
+        "image-set(" in cursor and " 2x)" in cursor,
+        "game cursor is sharp on a 2x screen (CSS image-set 2x)",
+        cursor[:60] + " ... " + cursor[-40:] if cursor else "canvas has no cursor style",
+    )
     checks.check(not page_errors, "no uncaught JavaScript errors", "; ".join(page_errors[:3]))
     checks.check(not errors, "no Godot script errors in the console", "; ".join(errors[:3]))
     if not booted or errors or page_errors:

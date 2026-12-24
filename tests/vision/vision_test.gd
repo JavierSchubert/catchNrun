@@ -240,8 +240,9 @@ func _test_terrain_states() -> void:
 	_end()
 
 
-## §3.1: vision does not cross cliffs. A source reveals only its own level; a ramp belongs to
-## the lowland and its plateau. Without terrain levels (above) the map is one level.
+## §3.1: vision does not climb cliffs. A lowland source does not see the plateau top; a plateau
+## source sees its plateau and looks down onto the lowland; a ramp belongs to the lowland and
+## its plateau. Without terrain levels (above) the map is one level.
 func _test_vision_stops_at_cliffs() -> void:
 	_begin(RoleConfig.Role.RUNNER)
 	var runner := _spawn_unit(RUNNER_SCENE, ALLY_PEER_A, Vector2.ZERO)
@@ -268,8 +269,19 @@ func _test_vision_stops_at_cliffs() -> void:
 	_vision.update_vision()
 	_check(_vision.terrain_state(top) == VisionKnowledge.State.VISIBLE, "a source on the plateau lights it")
 	_check(_vision.can_see_unit(hunter), "an enemy on the same plateau is visible")
-	_check(not _vision.is_world_visible(Vector2(0.0, 0.0)), "the lowland is not visible from the plateau")
+	_check(_vision.is_world_visible(Vector2(reach * 0.2, reach * 0.6)), "the lowland is visible from the plateau")
+	_check(_vision.terrain_state(Vector2(reach * 0.2, reach * 0.6)) == VisionKnowledge.State.VISIBLE,
+		"a source on the plateau lights the lowland below")
 	_check(_vision.is_world_visible(on_ramp), "the ramp is visible from its plateau")
+	var live := _vision.live_vision_sources()
+	_check(live.size() == 1 and int(live[0].w) == VisionSystem.sight_mask(1 << 1),
+		"live sources carry the plateau source's sight mask")
+	_check(VisionSystem.sight_mask(VisionSystem.LOWLAND_LEVEL) == VisionSystem.LOWLAND_LEVEL,
+		"a lowland source sees only the lowland")
+	_check(VisionSystem.sight_mask(1 << 2) == (1 << 2) | VisionSystem.LOWLAND_LEVEL,
+		"a plateau source sees its plateau and the lowland")
+	_check((VisionSystem.sight_mask(1 << 1) & (1 << 2)) == 0,"a plateau source does not see another plateau")
+	_check(VisionSystem.sight_mask(0) == 0, "without levels a source sees everything")
 
 	_place(runner, on_ramp)
 	_vision.update_vision()

@@ -3,7 +3,7 @@ extends StaticBody2D
 ## Grid-placed structure. Footprint cells define the rectangular hitbox (building.README.md).
 ##
 ## `def == null` keeps the original CP-11 footprint-only behavior used by
-## tests/construction/building_grid_test.tscn (plain hitbox, no health/levels/economy).
+## tests/construction/building_grid_playground.tscn (plain hitbox, no health/levels/economy).
 ## `def != null` (wall / tower / crystal mine instances) drives health, construction time,
 ## leveling, and type-specific ticking entirely from BuildingDef — one script for every
 ## structure type, matching docs/construction.README.md §7.
@@ -107,7 +107,7 @@ func _ready() -> void:
 		global_position = grid.footprint_center(anchor_cell, footprint)
 	_apply_footprint_visual()
 	if def == null:
-		## Legacy footprint-only building (building_grid_test.tscn) — nothing else to do.
+		## Legacy footprint-only building (building_grid_playground.tscn) — nothing else to do.
 		if health_bar != null:
 			health_bar.visible = false
 		if shield_bar != null:
@@ -145,7 +145,7 @@ func _tick_attack_flash(delta: float) -> void:
 		refresh_selection_visual()
 
 
-## Old call site kept intact: tests/construction/building_grid_test.gd places footprint-only
+## Old call site kept intact: tests/construction/building_grid_playground.gd places footprint-only
 ## buildings with no owner / economy / health via this exact signature.
 func setup(p_grid: BuildGrid, p_anchor: Vector2i, p_footprint: Vector2i = Vector2i.ZERO) -> void:
 	grid = p_grid
@@ -491,7 +491,11 @@ func _tick_mine(delta: float) -> void:
 func _tick_tower(delta: float) -> void:
 	_refresh_spec_stats()
 	attack.tick(delta)
-	var target := attack.pick_target(global_position, _hunter_candidates())
+	## An upgrading Tower holds fire until the new level is done (it keeps vision and shield).
+	if state == State.UPGRADING:
+		_spec_state.track_target(tower_spec, null, delta)
+		return
+	var target := _tower_target()
 	if target == null or not attack.in_attack_range(global_position, target):
 		_spec_state.track_target(tower_spec, null, delta)
 		return
@@ -623,6 +627,49 @@ func heal_targets() -> Array[Building]:
 			continue
 		result.append(structure)
 	return result
+
+
+## The Hunter this Tower shoots now: its attack focus while that one is in attack range, else
+## the nearest Hunter (the focus is kept and wins again once it comes back into range).
+func _tower_target() -> Node2D:
+	var focus := attack.explicit_target
+	if focus != null and is_instance_valid(focus) and not attack.in_attack_range(global_position, focus):
+		attack.explicit_target = null
+		var nearest := attack.pick_target(global_position, _hunter_candidates())
+		attack.explicit_target = focus
+		return nearest
+	return attack.pick_target(global_position, _hunter_candidates())
+
+
+## Tower attack focus (RMB on a Hunter with the Tower selected, docs/controls.README.md §6):
+## a finished Tower that is not upgrading can focus an attackable Hunter in its attack range.
+func can_attack_focus(target: Unit) -> bool:
+	if not is_tower() or state != State.IDLE or target == null or not is_instance_valid(target):
+		return false
+	if target.role() != RoleConfig.Role.HUNTER or not target.is_attackable():
+		return false
+	return attack.in_attack_range(global_position, target)
+
+
+## Host-only. `target` = null clears the focus (back to the nearest Hunter).
+func set_attack_focus(target: Unit) -> bool:
+	if not is_tower():
+		return false
+	if target == null:
+		attack.explicit_target = null
+		return true
+	if not can_attack_focus(target):
+		return false
+	attack.explicit_target = target
+	return true
+
+
+## The Hunter set as attack focus, or null (none / dead / gone).
+func attack_focus() -> Unit:
+	var focus := attack.explicit_target as Unit if attack != null else null
+	if focus == null or not is_instance_valid(focus) or not focus.is_attackable():
+		return null
+	return focus
 
 
 func _hunter_candidates() -> Array[Node2D]:

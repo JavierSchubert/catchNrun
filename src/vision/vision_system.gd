@@ -13,8 +13,9 @@ extends Node
 ##  - Own team is always visible.
 ##  - Enemy units are visible only while inside current vision. They are never remembered.
 ##  - Enemy structures are remembered at their last-known state until the spot is seen empty.
-##  - Vision does not cross cliffs: a source only reveals terrain on its own level (lowland or
-##    one plateau); ramps belong to both the lowland and their plateau (§3.1).
+##  - Vision does not climb cliffs: a lowland source does not see plateau tops, a plateau
+##    source sees its own plateau and looks down onto the lowland; ramps belong to both the
+##    lowland and their plateau (§3.1).
 ##  - The Hunter's Seek reveal (WP-43) is an extra, temporary source that ignores levels.
 ##
 ## Phase 1 is data + queries only. Fog overlay, ghost drawing and minimap use are consumers
@@ -25,6 +26,8 @@ signal vision_updated
 signal fog_enabled_changed(enabled: bool)
 ## Emitted when a remembered structure was added, changed or forgotten.
 signal last_known_changed
+## Emitted when the gathered knowledge was discarded (the viewing team changed).
+signal knowledge_reset
 
 const GROUP := "vision_system"
 
@@ -43,7 +46,10 @@ var _since_update := 0.0
 var _knowledge_role := -1
 var _source_centers := PackedVector2Array()
 var _source_radii := PackedFloat32Array()
+## Sight mask per source (sight_mask() of its level; 0 = sees every level).
 var _source_levels := PackedInt32Array()
+## Bumped whenever set_terrain_levels() runs, so presentation can rebuild its level texture.
+var terrain_levels_version := 0
 ## Terrain levels: [{mask: int, polygon: PackedVector2Array (world)}], ramps first. Empty =
 ## flat map (no VolcanoMap, isolated tests). Built once from the map, or set by tests.
 var _level_areas: Array[Dictionary] = []
@@ -125,6 +131,7 @@ func update_vision() -> void:
 		## The viewing team changed (sandbox switch): the old team's knowledge is not ours.
 		knowledge.reset()
 		_knowledge_role = role
+		knowledge_reset.emit()
 	_ensure_terrain_levels(tree)
 	_collect_sources(tree, role)
 	knowledge.begin_update()
@@ -139,30 +146,37 @@ func _collect_sources(tree: SceneTree, role: int) -> void:
 	_source_centers.clear()
 	_source_radii.clear()
 	_source_levels.clear()
+	for source in _gather_sources(tree, role):
+		_source_centers.append(Vector2(source.x, source.y))
+		_source_radii.append(source.z)
+		_source_levels.append(int(source.w))
+
+
+## Every vision source of `role` right now: Vector4(center.x, center.y, radius, sight_mask).
+func _gather_sources(tree: SceneTree, role: int) -> Array[Vector4]:
+	var result: Array[Vector4] = []
 	for node in tree.get_nodes_in_group("units"):
 		var unit := node as Unit
 		if unit == null or unit.team_role() != role or not unit.is_alive():
 			continue
 		var radius := unit.get_vision_range()
 		if radius > 0.0:
-			_source_centers.append(unit.global_position)
-			_source_radii.append(radius)
-			_source_levels.append(level_mask_at(unit.global_position))
+			var pos := unit.global_position
+			result.append(Vector4(pos.x, pos.y, radius, sight_mask(level_mask_at(pos))))
 	for node in tree.get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building == null or building.team_role() != role or not building.provides_vision():
 			continue
 		var radius := building.get_vision_range()
 		if radius > 0.0:
-			_source_centers.append(building.global_position)
-			_source_radii.append(radius)
-			_source_levels.append(level_mask_at(building.global_position))
+			var pos := building.global_position
+			result.append(Vector4(pos.x, pos.y, radius, sight_mask(level_mask_at(pos))))
 	## WP-43 Seek: the casting Hunter's temporary reveal. Level 0 = it ignores cliffs (it is
 	## meant to scout plateau tops from below). Only the caster's machine has one.
 	if role == RoleConfig.Role.HUNTER and SeekPresentation.reveal_visible_for_local_peer():
-		_source_centers.append(SeekPresentation.reveal_center)
-		_source_radii.append(SeekPresentation.reveal_radius)
-		_source_levels.append(0)
+		var center := SeekPresentation.reveal_center
+		result.append(Vector4(center.x, center.y, SeekPresentation.reveal_radius, 0.0))
+	return result
 
 
 # --- Terrain levels (§3.1) -------------------------------------------------------------------
@@ -184,6 +198,16 @@ static func levels_meet(a: int, b: int) -> bool:
 	return a == 0 or b == 0 or (a & b) != 0
 
 
+## Levels a source standing on `level` sees (§3.1): its own level(s), and from a plateau (or
+## ramp) also the lowland below. A lowland source does not see up onto any plateau.
+static func sight_mask(level: int) -> int:
+	if level == 0:
+		return 0
+	if (level & ~LOWLAND_LEVEL) != 0:
+		return level | LOWLAND_LEVEL
+	return level
+
+
 ## Replaces the terrain levels. `plateaus` / `ramps` are world polygons; ramp i leads onto
 ## plateau i (1-based, VolcanoMap's authoring rule). Empty arrays switch levels off.
 func set_terrain_levels(plateaus: Array[PackedVector2Array], ramps: Array[PackedVector2Array]) -> void:
@@ -193,6 +217,7 @@ func set_terrain_levels(plateaus: Array[PackedVector2Array], ramps: Array[Packed
 	for i in plateaus.size():
 		_level_areas.append({"mask": 1 << (i + 1), "polygon": plateaus[i]})
 	_levels_ready = true
+	terrain_levels_version += 1
 	if knowledge == null:
 		return
 	if _level_areas.is_empty():
@@ -261,8 +286,8 @@ static func _snapshot(building: Building, id: String) -> VisionKnowledge.LastKno
 # --- Public queries -------------------------------------------------------------------------
 
 
-## Point test against the current vision circles (exact, not cell-quantized) on the same
-## terrain level as the source.
+## Point test against the current vision circles (exact, not cell-quantized) on a terrain
+## level the source can see (sight_mask).
 ## Always true while fog is disabled.
 func is_world_visible(world_pos: Vector2) -> bool:
 	if not fog_enabled:
@@ -363,3 +388,18 @@ func visible_mask() -> PackedByteArray:
 ## Row-major bytes, 1 = explored at least once. Read only; do not mutate.
 func explored_mask() -> PackedByteArray:
 	return knowledge.explored_cells
+
+
+## Live vision sources of the viewing team for the fog shader (read every frame, so the lit
+## circles follow units smoothly between refreshes): Vector4(center.x, center.y, radius,
+## sight_mask). Empty with fog off or before the viewing team's first refresh.
+func live_vision_sources() -> Array[Vector4]:
+	var tree := get_tree() if is_inside_tree() else null
+	if not fog_enabled or tree == null or viewer_role() != _knowledge_role:
+		return []
+	return _gather_sources(tree, _knowledge_role)
+
+
+## Terrain level areas [{mask, polygon}] in lookup order (ramps first); empty = flat map.
+func terrain_level_areas() -> Array[Dictionary]:
+	return _level_areas

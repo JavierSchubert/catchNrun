@@ -24,7 +24,9 @@ func _ready() -> void:
 	_test_legacy_tower_fields_are_gone()
 	_test_tower_def_numbers_are_pinned()
 	_test_tower_shot_damages_a_hunter()
+	_test_tower_attack_focus()
 	_test_tower_plain_upgrade()
+	_test_tower_attack_focus_host_validation()
 	_test_every_kind_upgrades_plainly()
 	if _failures.is_empty():
 		print("PASS: tower projectile")
@@ -240,6 +242,74 @@ func _test_tower_shot_damages_a_hunter() -> void:
 	)
 	holder.queue_free()
 	tower.queue_free()
+
+
+## RMB with the Tower selected (docs/controls.README.md §6): the focused Hunter is shot first
+## while in range, out of range the nearest one; the cursor shows the sword (RmbIntent).
+func _test_tower_attack_focus() -> void:
+	var tower := _building(TOWER_SCENE, "FocusTower")
+	tower.state = Building.State.IDLE
+	tower.global_position = Vector2.ZERO
+	var holder := Node2D.new()
+	add_child(holder)
+	var near := _hunter(holder, "8", Vector2(60.0, 0.0))
+	var far := _hunter(holder, "9", Vector2(0.0, tower.attack.attack_range * 0.8))
+	var away := _hunter(holder, "10", Vector2(tower.attack.attack_range * 3.0, 0.0))
+	_check(tower._tower_target() == near, "without a focus the tower shoots the nearest Hunter")
+	_check(tower.set_attack_focus(far) and tower.attack_focus() == far, "a Hunter in range can be focused")
+	_check(tower._tower_target() == far, "the focused Hunter is shot instead of the nearest")
+	_check(not tower.set_attack_focus(away), "a Hunter out of range cannot be focused")
+	far.global_position = Vector2(0.0, tower.attack.attack_range * 3.0)
+	_check(tower._tower_target() == near, "a focus that left the range yields to the nearest Hunter")
+	_check(tower.attack_focus() == far, "the focus is kept while out of range")
+	far.global_position = Vector2(0.0, tower.attack.attack_range * 0.8)
+	_check(tower._tower_target() == far, "back in range the focus wins again")
+	_check(tower.set_attack_focus(null) and tower.attack_focus() == null, "null resets to the nearest Hunter")
+	var wall := _building(WALL_SCENE, "FocusWall")
+	wall.state = Building.State.IDLE
+	_check(not wall.set_attack_focus(near), "only Towers take an attack focus")
+
+	## Cursor / RMB intent: sword where the click focuses, greyed out of range, arrow on the ground.
+	const K := RmbIntent.Kind
+	var towers: Array[Building] = [tower]
+	_check(RmbIntent.performs(RmbIntent.tower_attack(towers, far), K.ATTACK), "a Hunter in range is the sword")
+	var out := RmbIntent.tower_attack(towers, away)
+	_check(out["kind"] == K.ATTACK and not out["enabled"], "a Hunter out of range is the greyed sword")
+	_check(RmbIntent.tower_attack(towers, null)["kind"] == K.MOVE, "the ground (reset) is the normal cursor")
+	var none: Array[Building] = []
+	_check(RmbIntent.tower_attack(none, far)["kind"] == K.MOVE, "without own Towers there is no sword")
+	_check(CursorManager.cursor_for(RmbIntent.tower_attack(towers, far)) == "sword", "the Tower attack cursor is the sword")
+	holder.queue_free()
+	wall.queue_free()
+	tower.queue_free()
+
+
+## Host path: only the owner (an active Runner) can focus its own Tower.
+func _test_tower_attack_focus_host_validation() -> void:
+	GameManager.prepare_game_test() ## peer 1 = active Runner
+	var manager := _manager()
+	if manager == null:
+		return
+	var tower := _owned_building(manager, TOWER_SCENE, "FocusHostTower")
+	var holder := Node2D.new()
+	add_child(holder)
+	var hunter := _hunter(holder, "11", tower.global_position + Vector2(60.0, 0.0))
+	manager.request_attack_focus(str(tower.name), "11")
+	_check(tower.attack_focus() == hunter, "the owner sets the attack focus through the host")
+	manager._server_attack_focus(2, str(tower.name), "")
+	_check(tower.attack_focus() == hunter, "nobody else can reset another player's Tower")
+	manager.request_attack_focus(str(tower.name), "")
+	_check(tower.attack_focus() == null, "an empty name resets the focus")
+	holder.queue_free()
+	tower.queue_free()
+
+
+func _hunter(holder: Node, peer_name: String, at: Vector2) -> Unit:
+	var hunter := HUNTER_SCENE.instantiate() as Unit
+	hunter.name = peer_name ## Unit takes its peer id from the node name.
+	holder.add_child(hunter)
+	hunter.global_position = at
+	return hunter
 
 
 func _projectile_aimed_at(target: Node2D) -> Projectile:

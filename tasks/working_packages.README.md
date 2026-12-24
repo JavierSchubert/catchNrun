@@ -467,7 +467,7 @@ Everything needed to continue is in this section plus the files it names — no 
 
 **Hard invariants — breaking any of these is silent, not loud:**
 
-- `Building` with `def == null` is a supported legacy path (`tests/construction/building_grid_test.tscn` places footprint-only buildings with no health / stats / economy). Nothing may assume `def != null`.
+- `Building` with `def == null` is a supported legacy path (`tests/construction/building_grid_playground.tscn` places footprint-only buildings with no health / stats / economy). Nothing may assume `def != null`.
 - `StatBlock.Stat` is **append-only**. Inserting a value silently rewrites every serialized `.tres`.
 - `load_steps` in a `[gd_scene]` header must equal `[ext_resource]` + `[sub_resource]` count **+ 1**.
 - Any node a script reaches via `%Name` needs `unique_name_in_owner = true`, or `@onready` resolves to null at runtime.
@@ -498,7 +498,7 @@ Everything needed to continue is in this section plus the files it names — no 
 - [x] `ui/hud/resource_bar/` top-center, visible to **both** roles, with `+X/s` mine income
 - [x] `BuildingIcons.crystal_icon()` (runtime-drawn, no art dependency, headless-safe)
 - [x] Build panel 260×224 → 300×340: `CrystalsLabel` removed, per-structure detail line, "Max level" state, 2×2 tower pick grid staged
-- [x] Interactive harness `tests/construction/building_system_test.tscn` shows the bar without the lobby flow
+- [x] Interactive harness `tests/construction/building_system_playground.tscn` shows the bar without the lobby flow
 - [x] Income readout counts a mine that is mid-upgrade (it keeps producing in `State.UPGRADING`)
 
 ### C — Tower stats, projectiles, upgrade picks — landed, reviewed
@@ -515,7 +515,7 @@ Everything needed to continue is in this section plus the files it names — no 
   - test: tower balance pinned as literals (18 dmg, 1.0 atk/s, 280 range, ×1.5 crit, pick increments, 650 px/s), plus one end-to-end `_tick_tower` → projectile → Hunter HP check
   - `push_warning` when a tower def has no `tower_base_stats` (it would silently never fire)
   - build panel shows "Upgrading to Lv N…" instead of the stale cost line while an upgrade runs
-- [x] Interactive `tests/construction/tower_combat_test.tscn` — it did exist (the earlier "dropped" note was wrong); reviewed as usable. Pick buttons now disable during an upgrade; patrol widened to 1100 px so the dummy still leaves range after many Range picks
+- [x] Interactive `tests/construction/tower_combat_playground.tscn` — it did exist (the earlier "dropped" note was wrong); reviewed as usable. Pick buttons now disable during an upgrade; patrol widened to 1100 px so the dummy still leaves range after many Range picks
 
 ### D — Wall shield and Runner `repair` skill — landed, reviewed
 
@@ -526,7 +526,7 @@ Everything needed to continue is in this section plus the files it names — no 
 - [x] `src/skills/skill_def.gd` + `balance/skills/repair.tres`; rules in `src/skills/repair_skill.gd` (`RepairSkill.can_repair` / `in_range` / `approach_point`), shared by the click, the RPC and the tests
 - [x] Runner RMB on an own finished, damaged structure → walk into range, heal `value_per_second`; green `MoveClickMarker.REPAIR_COLOR`. RMB precedence: enemy → repairable own structure → ground move. Every other command (move, chain, attack, attack-move, death, phase lock) cancels the channel; it also ends by itself at full HP
 - [x] Host validation: Runner role, owner match, alive, damaged, not `UNDER_CONSTRUCTION` (upgrading structures *can* be repaired)
-- [x] Interactive `tests/construction/wall_repair_test.tscn` (Lv 1 + Lv 15 wall, damage button, repairing Runner)
+- [x] Interactive `tests/construction/wall_repair_playground.tscn` (Lv 1 + Lv 15 wall, damage button, repairing Runner)
 - [x] Headless `tests/skills/repair_skill_test.*` + `scripts/test/repair_skill_test.ps1`
 - [x] **Independent feature review of D** — no blockers. Fixed from it:
   - RMB precedence: a nearby Hunter swallowed the Runner's repair click (Runners cannot attack, so "enemy beats structure" now only applies to a unit that can attack)
@@ -554,7 +554,7 @@ Static checks already done without Godot (2026-11-26): all `.gd` files parse wit
 ### Open decisions for the user — not bugs, judgement calls
 
 - [x] ~~**Late-level costs are unreachable by construction.**~~ superseded: per-level tables + curves in WP-33 (CP-51). ×1.8 over 20 levels puts Wall Lv 20 at ~566k and Tower Lv 20 at ~1.7M Crystals; cumulative ~1.27M / ~3.82M. A maxed mine pays 1024/s and mine output caps at Lv 11 while costs keep compounding, so levels past ~15 cannot be reached in a realistic match. Faithful to the confirmed ×1.8 decision — change `cost_growth` in the three `.tres` if that is not the intent.
-- [x] ~~**Build panel vertical margin is ~2px**~~ superseded by the WP-21 panel rework (CP-27). in the worst case (Tower below max level selected *while* a structure is armed): ~322px of content in 324px. Inside the reviewer's font-metric error bar. Fix = panel height 340 → 364 plus the two instance offsets in `hud.tscn` and `building_system_test.tscn`.
+- [x] ~~**Build panel vertical margin is ~2px**~~ superseded by the WP-21 panel rework (CP-27). in the worst case (Tower below max level selected *while* a structure is armed): ~322px of content in 324px. Inside the reviewer's font-metric error bar. Fix = panel height 340 → 364 plus the two instance offsets in `hud.tscn` and `building_system_playground.tscn`.
 - [x] ~~**Build-button row overflows horizontally**~~ fixed in WP-21 A (CP-27). (~418px of buttons in 280px) because of the 48px icon + `"Crystal Mine"`. Pre-existing, not a WP-16 regression.
 - [ ] **`StatBlock.attack_range` duplicates `RoleConfig.attack_range`.** Units report `ATTACK_RANGE = 0.0` through their sheet while `RoleConfig` holds the real 70.0 / 64.0. Harmless today (the selection panel's stat grid is fixed and does not show it), a trap once anything enumerates it.
 - [ ] **`ATTACK_RANGE` and `RANGED_DAMAGE` render the same icon.** `assets/sprites/stats/attack_range2.png` exists if a distinct one is wanted.
@@ -587,7 +587,7 @@ Everything needed is in this section plus the files it names — no external pla
 
 - `HudMode` mutual exclusion: build placement buttons only in `UNIT_BUILD`; Upgrade / Destroy / tower picks only in `BUILDING_MANAGE`. Never show both at once.
 - `BuildingPanel.is_armed()` and the `"building_ui"` group are called by `unit.gd` and `selection_manager.gd` — that contract must not change.
-- `Building` with `def == null` is a supported legacy path (`tests/construction/building_grid_test.tscn` places footprint-only buildings). Nothing may assume `def != null` (HudMode / SelectionPanel treat those as non-manageable / generic).
+- `Building` with `def == null` is a supported legacy path (`tests/construction/building_grid_playground.tscn` places footprint-only buildings). Nothing may assume `def != null` (HudMode / SelectionPanel treat those as non-manageable / generic).
 - Do **not** install Godot to "verify". Static review and evidence paths only until an editor pass is explicitly requested.
 
 **Reuse instead of rewriting:** `StatIcons` · `BuildingIcons` (incl. `crystal_icon()`) · `SelectionCircle` · `SelectionResolver` · `ConstructionManager.request_destroy` / `_server_*` · `ui/hud/widgets/stat_icon_row.tscn` for shared icon+label rows.
@@ -1120,7 +1120,7 @@ Each step stays playable and testable on its own. **Updated 2026-11-30:** the Hu
 
 - [x] Per-player research state on the host: `research_levels: Dictionary` (research id → level), replicated to the owning player for the UI only
 - [x] Research definitions as `.tres` under `balance/research/` (cost per level, research time, max level, effect values), one file per research
-- [x] Research runs in the Research Center with a visible timer (greyed countdown, see `docs/games/design-tips.md`), and only one research runs at a time per center
+- [x] Research runs in the Research Center with a visible timer (greyed countdown, see `docs/guidelines/guidelines.md`), and only one research runs at a time per center
 - [x] **Destroyed center:** finished research stays, a running research is cancelled (refund to be decided), no new research until rebuilt
 - [x] Host validates every research start and every specialization pick (the client only displays)
 - [x] Paid with normal Crystals until WP-29 adds the second currency
@@ -1323,7 +1323,7 @@ Like League of Legends:
 - [x] Each level grants **1 skill point**. Basic skills (Q/W/E) have 5 ranks, the ultimate (R) has 3, unlocked at Lv 6 / 11 / 16. Max Hunter level 18 (1 + 17 points = 3 × 5 + 3).
 - [x] Spending a point: a `+` on the skill slot, plus a hotkey (to decide, e.g. Ctrl+Q/W/E/R). Host-validated.
 - [x] One `SkillDef` `.tres` per skill with per-rank tables (cooldown, duration, strength), following `balance/skills/seek.tres`
-- [x] Skill bar in the selection panel (icons, rank pips, cooldown as a greyed clock sweep, `docs/games/design-tips.md`)
+- [x] Skill bar in the selection panel (icons, rank pips, cooldown as a greyed clock sweep, `docs/guidelines/guidelines.md`)
 - [x] Keys: Q / W / E / R are free for the Hunter. The W / C / T / H build keys only apply to Runners, and `A` stays attack-move.
 
 ### B — Base stats grow per level

@@ -5,7 +5,10 @@ extends Control
 ## Frame / texture live in minimap.tscn + minimap_frame_style.tres.
 ## LMB recenters the camera. RMB issues a move. A-armed LMB issues attack-move.
 
-const DEFAULT_MAP_TEXTURE := preload("res://assets/sprites/maps/volcano_map/map.png")
+## Editor / fallback: the plain ground. In a match the map draws itself small (VolcanoMap.preview_image),
+## so moved or scaled map parts show up on the minimap too.
+const DEFAULT_MAP_TEXTURE := preload("res://assets/sprites/maps/volcano_map/ground.png")
+const PREVIEW_WIDTH := 512
 const MAP_INSET := 3.0
 
 @export var map_bounds: Rect2 = Unit.MAP_BOUNDS
@@ -18,6 +21,8 @@ const MAP_INSET := 3.0
 	set(value):
 		frame_style = value
 		_apply_frame_style()
+
+var _preview_applied := false
 
 @onready var _frame: Panel = %Frame
 @onready var _map_rect: TextureRect = %MapRect
@@ -37,6 +42,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _preview_applied:
+		_apply_map_preview()
 	if _dots != null:
 		_dots.queue_redraw()
 
@@ -126,3 +133,14 @@ func _apply_map_texture() -> void:
 	if not is_node_ready() or _map_rect == null:
 		return
 	_map_rect.texture = map_texture
+
+
+## Once the match map is in the tree: show it as it really is (parts where they stand).
+func _apply_map_preview() -> void:
+	var map := VolcanoMap.find_in(get_tree())
+	if map == null:
+		return
+	_preview_applied = true
+	var image := map.preview_image(PREVIEW_WIDTH)
+	if image != null:
+		map_texture = ImageTexture.create_from_image(image)

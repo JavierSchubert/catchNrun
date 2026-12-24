@@ -176,14 +176,14 @@ func _test_defense_constant_cache_is_invalidated() -> void:
 func _test_reset_all_restores_everything() -> void:
 	var economy := _resource_for(ECONOMY_PATH) as EconomyConfig
 	var wall := _resource_for(WALL_PATH) as BuildingDef
-	var economy_before := economy.starting_crystals
+	var economy_before := economy.runner_starting_crystals
 	var wall_before := wall.base_hp
-	SandboxBalanceTuner.set_value(economy, "starting_crystals", economy_before + 777.0, ECONOMY_PATH, get_tree())
+	SandboxBalanceTuner.set_value(economy, "runner_starting_crystals", economy_before + 777.0, ECONOMY_PATH, get_tree())
 	SandboxBalanceTuner.set_value(wall, "base_hp", wall_before + 777.0, WALL_PATH, get_tree())
 	_check(SandboxBalanceTuner.change_count() == 2, "two fields are listed as changed")
 	var reset_count := SandboxBalanceTuner.reset_all(get_tree())
 	_check(reset_count == 2, "reset_all reports both fields (got %d)" % reset_count)
-	_check(is_equal_approx(economy.starting_crystals, economy_before),
+	_check(is_equal_approx(economy.runner_starting_crystals, economy_before),
 		"reset_all restores the economy value")
 	_check(is_equal_approx(wall.base_hp, wall_before), "reset_all restores the building value")
 	_check(SandboxBalanceTuner.change_count() == 0, "reset_all leaves no change behind")

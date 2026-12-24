@@ -35,7 +35,7 @@ def test_dead_script_and_arena_removed() -> None:
     assert not (ROOT / "game/maps/arena_plateau2.tscn").exists()
     ## WP-38: the Volcano map replaced the lava placeholder arena.
     assert not (ROOT / "game/maps/arena_plateau.tscn").exists()
-    assert (ROOT / "game/maps/volcano_map/volcano_map.tscn").is_file()
+    assert (ROOT / "assets/maps/volcano_map/volcano_map.tscn").is_file()
 
 
 def test_project_godot_cleaned() -> None:

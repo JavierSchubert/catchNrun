@@ -8,12 +8,17 @@
 # Steps (each one is reported PASS / FAIL / SKIP in the summary):
 #   1. import    Godot imports the project (catches broken resources and parse errors).
 #   2. python    Offline checks in tools/test/*.py.                        (-SkipPython)
-#   3. headless  Every automated scene tests/**/*_test.tscn (interactive sandboxes that
-#                never quit on their own are skipped automatically).    (-Filter <text>)
+#   3. headless  Every automated scene tests/**/*_test.tscn, simulated with --fixed-fps 60
+#                (as fast as the CPU allows instead of real time).        (-Filter <text>)
+#                Interactive scenes are named *_playground.tscn and never run here.
 #   4. smoke     scripts/test/smoke_test.ps1: host + 3 bots over WebSocket. (-SkipSmoke)
 #   5. web       Export the "Web" preset to build/web and check it is complete and
 #                servable over HTTP. -Browser also boots it in headless Edge/Chrome
 #                (needs: pip install playwright).                         (-SkipWeb)
+#
+# -Quick is the feature-development loop: only the scenes the change touches
+# (tools/test/select_tests.py: uncommitted changes, or since -Base <ref>), the smoke test only
+# when network code changed, no web export. Run the full suite (no -Quick) before a merge.
 #
 # build/test-reports/integration_summary.txt lists every result; build/test-reports/logs/
 # keeps a log only for steps that FAILED (passing logs are deleted). Exit code 0 = all passed.
@@ -26,6 +31,8 @@ param(
     [switch] $Browser,
     [switch] $ExportDebug,
     [string] $Filter = "",
+    [switch] $Quick,
+    [string] $Base = "HEAD",
     [int] $TestTimeout = 180
 )
 
@@ -200,9 +207,20 @@ if ($SkipPython) {
 # 3. Headless Godot test scenes -------------------------------------------------------
 Write-Section "3/5 headless Godot tests (tests/**/*_test.tscn)"
 $scenes = Get-ChildItem -LiteralPath (Join-Path $ProjectRoot "tests") -Recurse -Filter "*_test.tscn" | Sort-Object FullName
+$quickPick = $null
+if ($Quick) {
+    if ($null -eq $python) { throw "-Quick needs python on PATH (tools/test/select_tests.py)" }
+    $json = & $python (Join-Path $ProjectRoot "tools\test\select_tests.py") --json --base $Base
+    if ($LASTEXITCODE -ne 0) { throw "select_tests.py failed (is -Base '$Base' a valid git ref?)" }
+    $quickPick = $json | ConvertFrom-Json
+    Write-Host ("  -Quick: {0} changed file(s) since {1} -> {2} test scene(s), smoke {3}" -f `
+        @($quickPick.changed).Count, $Base, @($quickPick.scenes).Count, $(if ($quickPick.smoke) { "needed" } else { "not needed" }))
+    foreach ($rel in @($quickPick.uncovered)) { Write-Host "  no test refers to $rel - consider adding one" -ForegroundColor Yellow }
+}
 foreach ($scene in $scenes) {
     $rel = $scene.FullName.Substring($ProjectRoot.Length + 1).Replace("\", "/")
     if ($Filter -and $rel -notlike "*$Filter*") { continue }
+    if ($null -ne $quickPick -and @($quickPick.scenes) -notcontains $rel) { continue }
     $testScript = [IO.Path]::ChangeExtension($scene.FullName, ".gd")
     # Automated tests end with get_tree().quit(<code>); interactive sandboxes only quit on Esc.
     if (-not (Test-Path -LiteralPath $testScript) -or
@@ -212,7 +230,8 @@ foreach ($scene in $scenes) {
     }
     $t = Get-Date
     $logName = "godot_" + ($rel -replace "[/\\.]", "_")
-    $run = Invoke-Godot -Arguments "res://$rel" -LogName $logName -TimeoutSec $TestTimeout
+    # --fixed-fps: every frame advances 1/60 s of game time, without waiting for the wall clock.
+    $run = Invoke-Godot -Arguments "--fixed-fps 60 res://$rel" -LogName $logName -TimeoutSec $TestTimeout
     $seconds = ((Get-Date) - $t).TotalSeconds
     if ($run.TimedOut) {
         Add-Result "headless" $rel "FAIL" $seconds "timed out after $TestTimeout s"
@@ -225,9 +244,10 @@ foreach ($scene in $scenes) {
 
 # 4. Multiplayer smoke test -----------------------------------------------------------
 Write-Section "4/5 multiplayer smoke test"
-if ($SkipSmoke -or $Filter) {
+if ($SkipSmoke -or $Filter -or ($null -ne $quickPick -and -not $quickPick.smoke)) {
     $why = "-SkipSmoke"
     if ($Filter) { $why = "-Filter set" }
+    if ($null -ne $quickPick -and -not $quickPick.smoke) { $why = "-Quick: no network code changed" }
     Add-Result "smoke" "host + 3 bots" "SKIP" 0 $why
 } elseif (-not (Test-PortFree 9082)) {
     Add-Result "smoke" "host + 3 bots" "FAIL" 0 "port 9082 is busy - stop the running game server first"
@@ -251,9 +271,10 @@ if ($SkipSmoke -or $Filter) {
 
 # 5. Web export -----------------------------------------------------------------------
 Write-Section "5/5 web export"
-if ($SkipWeb -or $Filter) {
+if ($SkipWeb -or $Filter -or $Quick) {
     $why = "-SkipWeb"
     if ($Filter) { $why = "-Filter set" }
+    if ($Quick) { $why = "-Quick (export once at the end: python tools/build.py --game catchNrun)" }
     Add-Result "web" "export Web preset" "SKIP" 0 $why
 } else {
     if (Test-Path -LiteralPath $WebDir) { Remove-Item -LiteralPath $WebDir -Recurse -Force }

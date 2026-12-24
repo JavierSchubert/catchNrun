@@ -402,6 +402,43 @@ func _server_heal_focus(peer_id: int, tower_name: String, wall_name: String) -> 
 		])
 
 
+## Tower attack focus (RMB on a Hunter while own Tower(s) are selected). `hunter_name` ""
+## clears it: the tower goes back to shooting the nearest Hunter.
+func request_attack_focus(tower_name: String, hunter_name: String) -> void:
+	if _is_net_server():
+		_server_attack_focus(_local_peer_id(), tower_name, hunter_name)
+	else:
+		_rpc_request_attack_focus.rpc_id(1, tower_name, hunter_name)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_attack_focus(tower_name: String, hunter_name: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_attack_focus(GameManager.sender_id(multiplayer), tower_name, hunter_name)
+
+
+## Host. Own Tower only; the target must be an attackable Hunter in its attack range.
+func _server_attack_focus(peer_id: int, tower_name: String, hunter_name: String) -> void:
+	if not multiplayer.is_server() or not _can_build(peer_id):
+		return
+	var tower := buildings_root.get_node_or_null(tower_name) as Building
+	if tower == null or tower.owner_peer_id != peer_id or not tower.is_tower():
+		return
+	var hunter: Unit = null
+	if not hunter_name.is_empty():
+		for node in get_tree().get_nodes_in_group("units"):
+			if str(node.name) == hunter_name and node is Unit:
+				hunter = node as Unit
+				break
+		if hunter == null:
+			return
+	if tower.set_attack_focus(hunter):
+		GameLog.info("CONSTRUCTION", "peer %d set attack focus of %s to %s" % [
+			peer_id, tower_name, hunter_name if not hunter_name.is_empty() else "(nearest)"
+		])
+
+
 func request_destroy(building_name: String) -> void:
 	if _is_net_server():
 		_server_destroy(_local_peer_id(), building_name)

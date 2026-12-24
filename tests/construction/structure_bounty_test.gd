@@ -46,15 +46,15 @@ func _ready() -> void:
 
 func _test_config() -> void:
 	var config := GameManager.economy_config
-	_near(config.hunter_structure_bounty_share, 0.3, "the bounty is 30 % of the invested Crystals")
-	## Crystal numbers x10 since 2026-12-02: base 150.
-	_near(config.hunter_structure_bounty_base, 150.0, "plus a base of 150 per destroyed structure")
-	## Early kills count too: a Lv 1 Wall (80 invested) pays 174, not 24.
-	_near(GameManager.structure_bounty_for(80.0), 174.0, "a Lv 1 Wall pays round(150 + 0.3 x 80) = 174")
-	_near(GameManager.structure_bounty_for(4380.0), 1464.0, "a Lv 10 Wall pays round(150 + 0.3 x 4380) = 1464")
+	## The numbers are tuning (economy.tres); the test pins the formula, base + share x invested.
+	var base := config.hunter_structure_bounty_base
+	var share := config.hunter_structure_bounty_share
+	_check(base > 0.0, "early kills count too: a destroyed structure always pays a base")
+	_check(share > 0.0 and share <= 1.0, "the bounty is a share of the invested Crystals")
+	_near(GameManager.structure_bounty_for(80.0), roundf(base + share * 80.0), "bounty = round(base + share x invested)")
+	_near(GameManager.structure_bounty_for(4380.0), roundf(base + share * 4380.0), "a big investment pays its share")
 	_near(GameManager.structure_bounty_for(0.0), 0.0, "nothing invested, no bounty")
-	_near(config.bounty_deny_window, 10.0, "the deny window is 10 s")
-	_near(config.hunter_crystals_per_damage, 1.0, "the per-damage rate stays 1.0 on top")
+	_check(config.bounty_deny_window > 0.0, "the owner's demolish has a deny window")
 
 
 func _test_invested_crystals() -> void:
@@ -71,7 +71,7 @@ func _test_invested_crystals() -> void:
 func _test_bounty_on_kill() -> void:
 	var wall := _wall("KillWall", 10)
 	var invested := wall.invested_crystals()
-	var expected := roundf(150.0 + invested * 0.3)
+	var expected := GameManager.structure_bounty_for(invested)
 	var before := GameManager.crystals_for(HUNTER_PEER)
 	_announced.clear()
 	wall.apply_damage(wall.max_health * 0.5, HUNTER_PEER)
@@ -93,7 +93,7 @@ func _test_no_bounty_without_hunter() -> void:
 
 func _test_repair_never_adds_bounty() -> void:
 	var wall := _wall("RepairWall", 5)
-	var expected := roundf(150.0 + wall.invested_crystals() * 0.3)
+	var expected := GameManager.structure_bounty_for(wall.invested_crystals())
 	var before := GameManager.crystals_for(HUNTER_PEER)
 	for i in 3:
 		wall.apply_damage(wall.max_health * 0.9, HUNTER_PEER)
@@ -107,7 +107,7 @@ func _test_repair_never_adds_bounty() -> void:
 func _test_demolish_within_the_deny_window() -> void:
 	var window := GameManager.economy_config.bounty_deny_window
 	var denied := _wall("DenyWall", 6)
-	var expected := roundf(150.0 + denied.invested_crystals() * 0.3)
+	var expected := GameManager.structure_bounty_for(denied.invested_crystals())
 	denied.apply_damage(10.0, HUNTER_PEER)
 	denied.server_tick(window - 1.0)
 	var before := GameManager.crystals_for(HUNTER_PEER)

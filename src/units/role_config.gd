@@ -19,7 +19,7 @@ enum Role { HUNTER, RUNNER }
 ## Radius (pixels) of the circle this unit reveals for its team (docs/vision.README.md).
 ## Runner 450, Hunter 500 in the shipped configs.
 @export var vision_range := 450.0
-## Seconds without taking damage before HEALTH_REGENERATION ticks. 0 = regenerate always
+## Seconds out of combat (no damage taken AND none dealt) before HEALTH_REGENERATION ticks. 0 = regenerate always
 ## (while the regen stat is > 0). Uses real seconds, not physics ticks — same as wall
 ## shield_recharge_delay. Hunter default 3s: longer than a Tower shot (~1/s) so regen
 ## never ticks under fire, short enough to recover after disengaging.

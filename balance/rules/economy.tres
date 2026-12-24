@@ -4,5 +4,6 @@
 
 [resource]
 script = ExtResource("1_config")
-starting_crystals = 0.0
+runner_starting_crystals = 200.0
+hunter_starting_crystals = 0.0
 hunter_structure_bounty_base = 150.0

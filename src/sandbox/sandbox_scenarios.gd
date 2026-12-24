@@ -28,7 +28,8 @@ const MATCH_VALUE := -1.0
 ## active:    which character the player starts on (RoleConfig.Role).
 ## prepares:  true = open in the Runner preparation phase, false = Hunter phase already open.
 ## head_start: Runner preparation seconds, or MATCH_VALUE for balance/rules/match.tres.
-## crystals:  Crystals both characters start with, or MATCH_VALUE for balance/rules/economy.tres.
+## crystals:  Crystals both characters start with, or MATCH_VALUE for each role's value in
+##            balance/rules/economy.tres (Runner / Hunter starting Crystals).
 ## dummies:   training dummies placed around the Hunter spawn (0 = none).
 const DEFS: Array[Dictionary] = [
 	{
@@ -117,12 +118,14 @@ static func dummy_count(scenario_id: String) -> int:
 	return maxi(int(get_def(scenario_id).get("dummies", 0)), 0)
 
 
-## Crystals both sandbox characters start with. `match_starting` is
-## EconomyConfig.starting_crystals, used when the scenario asks for MATCH_VALUE.
+## True when the scenario starts each character with its role's match value
+## (EconomyConfig.runner_starting_crystals / hunter_starting_crystals).
 static func uses_match_crystals(scenario_id: String) -> bool:
 	return float(get_def(scenario_id).get("crystals", TEST_CRYSTALS)) < 0.0
 
 
+## Crystals one sandbox character starts with. `match_starting` is that character's
+## EconomyConfig.starting_crystals_for(role), used when the scenario asks for MATCH_VALUE.
 static func crystals_for(scenario_id: String, match_starting: float) -> float:
 	var value := float(get_def(scenario_id).get("crystals", TEST_CRYSTALS))
 	return match_starting if value < 0.0 else value

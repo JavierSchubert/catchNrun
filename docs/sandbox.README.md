@@ -30,15 +30,16 @@ button that restarts into another one.
 
 | Id | Title | Opens in | Crystals | You play | Dummies |
 | --- | --- | --- | --- | --- | --- |
-| `free` | Free play | Hunter phase | `EconomyConfig.starting_crystals` each (adjustable) | Runner (switchable) | – |
+| `free` | Free play | Hunter phase | Runner / Hunter match values (adjustable) | Runner (switchable) | – |
 | `hunter_dummy` | Hunter training ground | Hunter phase | 1 000 000 each | Hunter | 3 |
-| `early_game` | Early game | Runner preparation | `EconomyConfig.starting_crystals` | Runner | – |
+| `early_game` | Early game | Runner preparation | Runner / Hunter match values | Runner | – |
 
 - **Free play**: both characters on the map with the match's real starting Crystals, swap
   sides by clicking a character or using the Runner / Hunter buttons. For balancing the opening
-  economy, the sandbox panel has a **Start Crystals** dial: **Apply & Restart** sets
-  `EconomyConfig.starting_crystals` and restarts, **Default** restores the `.tres` value and
-  restarts. The dial edits the balance value itself through `SandboxBalanceTuner` (it shows up
+  economy, the sandbox panel has **Runner start** and **Hunter start** Crystal dials:
+  **Apply & Restart** sets `EconomyConfig.runner_starting_crystals` / `hunter_starting_crystals`
+  and restarts, **Default** restores the `.tres` values and restarts. The dials edit the balance
+  values themselves through `SandboxBalanceTuner` (it shows up
   as a change under All values → Economy and can be saved from there), so there is no second,
   sandbox-only number. It
   is shown only for scenarios that read the match starting Crystals (Free play, Early game).
@@ -178,7 +179,7 @@ Two kinds of value need more than the write, and `SandboxBalanceTuner.apply_live
 > `tower_damage_growth = 1.15` line this way. Check `git diff` after saving.
 
 Values that are only read once, when a match or sandbox is set up — `MatchConfig.min_players`,
-`runner_head_start_duration`, `EconomyConfig.starting_crystals` — change the *next* sandbox
+`runner_head_start_duration`, `EconomyConfig.runner_starting_crystals` / `hunter_starting_crystals` — change the *next* sandbox
 start, not the running one. Restart the sandbox (Scenario / Restart) to see them; for the
 starting Crystals the sandbox panel's **Apply & Restart** does both in one click. The footer
 says so ("Applies to the next read") instead of a live count.
@@ -202,7 +203,7 @@ says so ("Applies to the next read") instead of a live count.
 | One collapsible category of values (number fields, amber = changed) | `ui/sandbox/value_section.gd` |
 | Look: palette, Theme, line icons (SVG paths, drawn at runtime), field → icon map | `ui/sandbox/god_mode_style.gd` |
 | Collapsible card (chevron, coloured icon, title, badge, summary) | `ui/sandbox/god_mode_fold.gd` |
-| Game tab sandbox part (Runner / Hunter, Scenario, Restart, Exit, Start Crystals) | `game/match/sandbox_controls.gd` |
+| Game tab sandbox part (Runner / Hunter, Scenario, Restart, Exit, Runner / Hunter start Crystals) | `game/match/sandbox_controls.gd` |
 | Panel placement | `game/sandbox/sandbox_layout.tscn` |
 | The panel as a scene (the `Sandbox` autoload in `project.godot`) | `game/sandbox/sandbox_panel.tscn` |
 | Backup: the panel before the restyle (commit 228f8bf), classes suffixed `Prototype` | `game/sandbox/prototype/` |

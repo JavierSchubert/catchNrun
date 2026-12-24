@@ -55,6 +55,24 @@ The map uses fog of war. Hunter and Runner teams can only see entities within th
 
 ## Testing
 
+### While developing a feature: the quick loop
+
+```bat
+.\integration_test.cmd -Quick               :: only what your uncommitted change touches
+.\integration_test.cmd -Quick -Base main    :: everything the branch changed since main
+python tools\build.py --game catchNrun      :: (repo root) once at the end: web export for playtesting
+```
+
+`-Quick` runs the import (parse errors), the Python checks (~3 s), and only the test scenes that
+can see the change, picked by `tools/test/select_tests.py`: a scene runs when it refers to a
+changed file by path, `class_name` or autoload name, directly or through one file that uses it
+(never through hubs like `GameManager` or `Unit`). Docs and assets select nothing. The
+multiplayer smoke test runs only when network code (`@rpc`, `server/`, bots) changed; the web
+export is skipped. `python tools/test/select_tests.py` alone prints what would run and which
+changed scripts no test covers.
+
+### Before a merge: the full run
+
 One command runs every automated check and builds the web export:
 
 ```bat
@@ -70,7 +88,43 @@ The first time, tell it where the Godot **console** exe is (it is remembered in 
 
 It runs, in order: project import, `tools/test/*.py`, every automated `tests/**/*_test.tscn` scene, the multiplayer smoke test (host + 3 bots on port 9082, so stop a running game server first), and the `Web` export to `build/web/` with an HTTP serve check. Exit code `0` means everything passed. The full result list is in `build/test-reports/integration_summary.txt`; `build/test-reports/logs/` keeps logs only for what failed.
 
-Useful options: `-SkipWeb` / `-SkipSmoke` / `-SkipPython` for a quicker run, `-Filter <text>` to run only matching tests (e.g. `-Filter balance`), `-Browser` to also boot the web build in headless Edge/Chrome (needs `pip install playwright`).
+Useful options: `-SkipWeb` / `-SkipSmoke` / `-SkipPython` for a quicker run, `-Filter <text>` to run only matching tests (e.g. `-Filter balance`), `-Browser` to also boot the web build in headless Edge/Chrome (see below).
+
+### Browser test
+
+Checks the real web export in a real browser (headless Edge or Chrome, via Playwright). It does not simulate anything.
+
+One-time setup (the Python package only; it uses the installed Edge / Chrome, no browser download):
+
+```bat
+pip install playwright
+:: if pip reports CERTIFICATE_VERIFY_FAILED (company proxy / virus scanner), use the Windows
+:: certificate store instead. It still verifies TLS:
+pip install --use-feature=truststore playwright
+```
+
+Run it:
+
+```bat
+.\integration_test.cmd -Browser                                   :: full run + browser test
+python scripts\test\web_export_check.py build\web --browser       :: only the export in build\web
+python scripts\test\web_export_check.py build\web --browser --screenshot build\test-reports\web.png
+```
+
+It serves the export over HTTP, opens it at 1280 x 720 with **pixel ratio 2** (like a 200 % / 4K screen) and checks:
+
+- the page has a game canvas and the engine boots (`--boot-seconds`, default 25);
+- no uncaught JavaScript errors and no Godot script errors in the console;
+- the game cursor is sharp: the canvas cursor is CSS `image-set(... 2x)` (`docs/controls.README.md` §6).
+
+On a failure it prints the last 40 console lines. Without Playwright the browser step fails with `Playwright missing`, so it never passes silently.
+
+Test rules that keep the suite fast and quiet:
+
+- Test scenes run with `--fixed-fps 60`: game time advances 1/60 s per frame without waiting for the clock, so a test that waits for units to walk costs CPU time, not real seconds.
+- Tests check mechanics, not tuning. Balance numbers are tuned in the sandbox and saved to `balance/*.tres`, so a test reads the expected price, rate or HP from the data (`ShopCatalog.cost_for`, `economy_config.hunter_crystals_per_damage`, `max_health * 0.5`) instead of pinning `1000.0`.
+- Design goals that depend on tuning (Mine timeline, early Tower vs Hunter) live in `tests/balance/balance_curve_report.tscn`: a report run by hand that always exits 0, never a gate.
+- Interactive scenes that only quit on Esc are named `*_playground.tscn` (e.g. `tests/construction/building_grid_playground.tscn`) and are never part of a run.
 
 ## Balance data
 
@@ -198,7 +252,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | --- | --- |
 | Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel; audio overlay opens to the gear's left, top-aligned |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
-| Match map | `game/maps/volcano_map/volcano_map.tscn` (Volcano map, 6144×4096, plateaus + ramps + gates; `docs/volcano_map.README.md`) |
+| Match map | `assets/maps/volcano_map/volcano_map.tscn` (Volcano map, 4608×3072 with surroundings, plateaus + ramps + gates; `docs/volcano_map.README.md`) |
 | Sandbox | One god-mode panel flush left (x 16, 460 px wide, tabs Game / Inspect / All values / Log, fixed height, `G` minimizes), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slot GodMode, loaded by `sandbox_layout.gd`); bot headless default **on** |
 | Sandbox scenarios | Lobby **Sandbox** opens a scenario picker: Free play / Hunter training ground / Early game (`docs/sandbox.README.md`) |
 | Balance values | God-mode **Inspect** (the selected entity) and **All values** (`F2`, every `balance/*.tres`): each value once, in collapsible categories, live on everything on the map; reset per file / all, optionally save back |
@@ -213,6 +267,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | Middle-mouse drag | hold MMB | Pan camera until release |
 | `zoom_factor` | `1.0` | Sets `Camera2D.zoom` |
 | `bound_padding` | `360` | Screen px overscroll so map corners stay inset; converted with `/ zoom` |
+| `ui_clearance` | `48` | Extra overscroll per side beyond the HUD covering it, so the UI never hides the map edge (`controls.README.md` §2.2) |
 
 Also: no edge scroll over blocking UI; no auto-recenter on eliminations; minimap LMB → `center_on`; `C` no longer moves the camera (Crystal Mine hotkey only); `F` tap centers on own unit, `F` hold follows it (edge scroll / MMB drag paused, ignored while typing).
 

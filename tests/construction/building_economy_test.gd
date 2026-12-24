@@ -16,6 +16,7 @@ func _ready() -> void:
 	_test_construction_catalog()
 	_test_building_icons()
 	_test_economy_spend_and_grant()
+	_test_starting_crystals_per_role()
 	_test_damage_resolution()
 	_test_attack_range_stat()
 	if _failures.is_empty():
@@ -202,11 +203,29 @@ func _test_building_icons() -> void:
 	)
 
 
+## Runners and the Hunter start a match with different budgets (balance/rules/economy.tres):
+## the preparation broadcast funds every roster entry by its assigned role.
+func _test_starting_crystals_per_role() -> void:
+	var economy := GameManager.economy_config
+	_near(economy.runner_starting_crystals, 200.0, "Runners start with 200 Crystals")
+	_near(economy.hunter_starting_crystals, 0.0, "the Hunter starts with 0 Crystals")
+	_near(economy.starting_crystals_for(RoleConfig.Role.RUNNER), 200.0, "the Runner role maps to the Runner value")
+	_near(economy.starting_crystals_for(RoleConfig.Role.HUNTER), 0.0, "the Hunter role maps to the Hunter value")
+	GameManager._apply_preparation({
+		1: {"name": "Hunter", "role": RoleConfig.Role.HUNTER, "crystals": 999.0},
+		2: {"name": "Runner A", "role": RoleConfig.Role.RUNNER, "crystals": 999.0},
+		3: {"name": "Runner B", "role": RoleConfig.Role.RUNNER},
+	}, 10.0)
+	_near(GameManager.crystals_for(1), economy.hunter_starting_crystals, "the match Hunter gets the Hunter starting Crystals")
+	_near(GameManager.crystals_for(2), economy.runner_starting_crystals, "a match Runner gets the Runner starting Crystals")
+	_near(GameManager.crystals_for(3), economy.runner_starting_crystals, "every Runner gets the Runner starting Crystals")
+
+
 func _test_economy_spend_and_grant() -> void:
 	GameManager.prepare_game_test()
 	var starting := GameManager.crystals_for(1)
-	_near(starting, 200.0, "a fresh match grants 200 starting crystals")
-	_near(starting, GameManager.economy_config.starting_crystals, "starting crystals match EconomyConfig")
+	_near(starting, 200.0, "a fresh match grants a Runner 200 starting crystals")
+	_near(starting, GameManager.economy_config.runner_starting_crystals, "Runner starting crystals match EconomyConfig")
 
 	var spent := GameManager.try_spend_crystals(1, 8.0)
 	_check(spent, "spending less than the balance succeeds")
@@ -221,18 +240,14 @@ func _test_economy_spend_and_grant() -> void:
 
 	_check(not GameManager.try_spend_crystals(999, 1.0), "spending for an unknown player fails")
 
-	## WP-32 H-14: 0.05 Crystals per point of damage; since 2026-12-02 x10 numbers and x2 Hunter
-	## income = 1.0 per point.
-	_near(
-		GameManager.economy_config.hunter_crystals_per_damage,
-		1.0,
-		"the hunter earns 1 Crystal per point of damage"
-	)
+	## WP-32 H-14: damage pays hunter_crystals_per_damage per point (the rate is tuning).
+	var rate := GameManager.economy_config.hunter_crystals_per_damage
+	_check(rate > 0.0, "the Hunter earns Crystals for damage")
 	var before := GameManager.crystals_for(1)
 	GameManager.award_damage_crystals(1, 100.0)
-	_near(GameManager.crystals_for(1), before + 100.0, "100 damage pays the hunter 100 crystals")
+	_near(GameManager.crystals_for(1), before + 100.0 * rate, "100 damage pays the hunter 100 x the rate")
 	GameManager.award_damage_crystals(1, 0.0)
-	_near(GameManager.crystals_for(1), before + 100.0, "zero damage pays nothing")
+	_near(GameManager.crystals_for(1), before + 100.0 * rate, "zero damage pays nothing")
 
 
 func _test_damage_resolution() -> void:

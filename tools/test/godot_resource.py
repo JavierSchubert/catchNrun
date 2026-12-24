@@ -8,7 +8,7 @@ file text therefore breaks on any editor save even though nothing changed in the
 
     from godot_resource import resource_values
     v = resource_values("balance/rules/economy.tres")
-    assert float(v["starting_crystals"]) == 20.0
+    assert float(v["runner_starting_crystals"]) == 200.0
 """
 
 from __future__ import annotations

@@ -111,22 +111,28 @@ func _test_prepare_free() -> void:
 		"the sandbox Hunter has the Hunter role")
 	_check(GameManager.resolved_hunter_id == GameManager.SANDBOX_HUNTER_ID,
 		"the Hunter is the resolved Hunter")
-	var starting := GameManager.economy_config.starting_crystals
-	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting),
-		"free play gives the Runner the match starting Crystals")
-	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID), starting),
-		"free play gives the Hunter the match starting Crystals")
-	## The sandbox panel's Start Crystals dial: edit the balance value, restart, it applies.
 	var economy := GameManager.economy_config
-	SandboxBalanceTuner.set_value(economy, "starting_crystals", starting + 500.0, "res://balance/rules/economy.tres")
+	var runner_start := economy.runner_starting_crystals
+	var hunter_start := economy.hunter_starting_crystals
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), runner_start),
+		"free play gives the Runner the Runner starting Crystals")
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID), hunter_start),
+		"free play gives the Hunter the Hunter starting Crystals")
+	## The sandbox panel's Start Crystals dials: edit the balance values, restart, they apply
+	## separately per role.
+	SandboxBalanceTuner.set_value(economy, "runner_starting_crystals", runner_start + 500.0, "res://balance/rules/economy.tres")
+	SandboxBalanceTuner.set_value(economy, "hunter_starting_crystals", hunter_start + 70.0, "res://balance/rules/economy.tres")
 	GameManager.prepare_sandbox(SandboxScenarios.FREE)
-	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting + 500.0),
-		"an edited starting_crystals applies on the next sandbox start")
-	SandboxBalanceTuner.reset(economy, "starting_crystals")
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), runner_start + 500.0),
+		"an edited runner_starting_crystals applies to the Runner on the next sandbox start")
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID), hunter_start + 70.0),
+		"an edited hunter_starting_crystals applies to the Hunter on the next sandbox start")
+	SandboxBalanceTuner.reset(economy, "runner_starting_crystals")
+	SandboxBalanceTuner.reset(economy, "hunter_starting_crystals")
 	GameManager.prepare_sandbox(SandboxScenarios.FREE)
-	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting),
-		"resetting starting_crystals restores the default on the next start")
-
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), runner_start)
+		and is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID), hunter_start),
+		"resetting the starting Crystals restores the defaults on the next start")
 
 func _test_prepare_hunter_dummy() -> void:
 	GameManager.prepare_sandbox(SandboxScenarios.HUNTER_DUMMY)
@@ -148,9 +154,12 @@ func _test_prepare_early_game() -> void:
 		"the early game runs the full preparation timer (%.1f s, got %.1f s)" % [
 			GameManager.head_start_duration, GameManager.time_left
 		])
-	var starting := GameManager.economy_config.starting_crystals
+	var starting := GameManager.economy_config.runner_starting_crystals
 	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID), starting),
-		"the early game funds the Runner with the match starting Crystals (%.0f)" % starting)
+		"the early game funds the Runner with the Runner starting Crystals (%.0f)" % starting)
+	_check(is_equal_approx(GameManager.crystals_for(GameManager.SANDBOX_HUNTER_ID),
+			GameManager.economy_config.hunter_starting_crystals),
+		"the early game funds the Hunter with the Hunter starting Crystals")
 	_check(GameManager.crystals_for(GameManager.SANDBOX_RUNNER_ID) < SandboxScenarios.TEST_CRYSTALS,
 		"the early game is not the million-Crystal budget")
 

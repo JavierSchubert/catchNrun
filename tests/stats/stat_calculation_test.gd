@@ -126,13 +126,15 @@ func _test_hunter_reward_icons() -> void:
 			_failures.append("Hunter skill %s has an icon" % skill.display_name)
 
 
-## WP-32 H-15 / H-23: items have 3 levels at 1000 / 5000 / 25000 (x10 since 2026-12-02); refund = price of the last level.
+## WP-32 H-15 / H-23: items have 3 levels priced by their level_costs table; refund = price of the last level.
 ## The formula fallback (round(cost * cost_growth^level), WP-23) stays for items without a table.
 func _test_shop_price_scaling() -> void:
 	var entry := ShopCatalog.item_by_id("shop_armor")
-	_near(ShopCatalog.cost_for(entry, 0), 1000.0, "level 1 costs 1000")
-	_near(ShopCatalog.cost_for(entry, 1), 5000.0, "level 2 costs 5000")
-	_near(ShopCatalog.cost_for(entry, 2), 25000.0, "level 3 costs 25000")
+	var table: PackedFloat64Array = entry.get("level_costs", PackedFloat64Array())
+	_check_true(table.size() == 3, "Armor has a price table with 3 levels")
+	for level in table.size():
+		_near(ShopCatalog.cost_for(entry, level), table[level], "level %d costs its table price" % (level + 1))
+	_near(ShopCatalog.cost_for(entry, 99), table[table.size() - 1], "a level past the table keeps the top price")
 	_check_true(not ShopCatalog.is_max_level(entry, 2), "level 2 can still be raised")
 	_check_true(ShopCatalog.is_max_level(entry, 3), "level 3 is the top")
 	var legacy := {"id": "legacy", "cost": 35.0, "cost_growth": 1.35}

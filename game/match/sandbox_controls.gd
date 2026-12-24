@@ -14,15 +14,18 @@ const SandboxLayout := preload("res://game/sandbox/sandbox_layout.gd")
 const BORDER_COLOR := Color(0.95, 0.82, 0.35, 0.55)
 const PANEL_WIDTH := SandboxLayout.COLUMN_WIDTH
 const ECONOMY_PATH := "res://balance/rules/economy.tres"
+const RUNNER_START_KEY := "runner_starting_crystals"
+const HUNTER_START_KEY := "hunter_starting_crystals"
 
 var _runner_button: Button
 var _hunter_button: Button
 var _hint: Label
 var _scenario_label: Label
 var _title: Label
-var _crystals_row: HBoxContainer
+var _crystals_row: VBoxContainer
 var _crystals_buttons: HBoxContainer
-var _crystals_spin: SpinBox
+var _runner_crystals_spin: SpinBox
+var _hunter_crystals_spin: SpinBox
 
 
 func _ready() -> void:
@@ -108,63 +111,77 @@ func _dock() -> void:
 	SandboxLayout.place(self, layout, SandboxLayout.Slot.GOD_MODE)
 
 
-## Start-Crystals dial for scenarios that use the match economy (Free play, Early game).
-## It edits EconomyConfig.starting_crystals through SandboxBalanceTuner — the same in-memory
-## value the F2 editor shows — so it is one balance value, not a sandbox copy: it appears as a
-## change in F2, "Default" / Reset all restore the .tres, Save to .tres persists it. The value is
-## read when the sandbox is prepared, hence "Apply & Restart".
+## Start-Crystals dials for scenarios that use the match economy (Free play, Early game): one for
+## the Runner, one for the Hunter. They edit EconomyConfig.runner_starting_crystals /
+## hunter_starting_crystals through SandboxBalanceTuner — the same in-memory values the F2 editor
+## shows — so they are balance values, not a sandbox copy: they appear as changes in F2,
+## "Default" / Reset all restore the .tres, Save to .tres persists them. The values are read when
+## the sandbox is prepared, hence "Apply & Restart".
 func _build_start_crystals(parent: Node) -> void:
-	_crystals_row = HBoxContainer.new()
-	_crystals_row.add_theme_constant_override("separation", 6)
+	_crystals_row = VBoxContainer.new()
+	_crystals_row.add_theme_constant_override("separation", 4)
 	parent.add_child(_crystals_row)
-	_crystals_row.add_child(GodModeStyle.icon_rect(GodModeStyle.icon("crystal", GodModeStyle.VIOLET, 14), 14))
-	var label := Label.new()
-	label.text = "Start Crystals"
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 13)
-	_crystals_row.add_child(label)
-	_crystals_spin = SpinBox.new()
-	_crystals_spin.min_value = 0.0
-	_crystals_spin.max_value = 10000000.0
-	_crystals_spin.step = 10.0
-	_crystals_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_crystals_spin.value = _economy().starting_crystals if _economy() != null else 0.0
-	_crystals_row.add_child(_crystals_spin)
+	_runner_crystals_spin = _add_crystals_dial(_crystals_row, "Runner start", RUNNER_START_KEY)
+	_hunter_crystals_spin = _add_crystals_dial(_crystals_row, "Hunter start", HUNTER_START_KEY)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 6)
 	parent.add_child(buttons)
 	_crystals_buttons = buttons
 	var apply := GodModeStyle.primary(_add_button(buttons, "Apply & Restart", false))
-	apply.tooltip_text = "Set the match starting Crystals to this value and restart the sandbox."
+	apply.tooltip_text = "Set the Runner's and the Hunter's starting Crystals and restart the sandbox."
 	apply.pressed.connect(func() -> void:
 		SoundManager.play_ui()
-		apply_start_crystals(_crystals_spin.value)
+		apply_start_crystals(_runner_crystals_spin.value, _hunter_crystals_spin.value)
 	)
 	var default_button := _add_button(buttons, "Default", false)
-	default_button.tooltip_text = "Back to the value in balance/rules/economy.tres and restart."
+	default_button.tooltip_text = "Back to the values in balance/rules/economy.tres and restart."
 	default_button.pressed.connect(func() -> void:
 		SoundManager.play_ui()
 		reset_start_crystals()
 	)
 
 
-## Writes the starting Crystals (balance value) and restarts the sandbox so they take effect.
-func apply_start_crystals(value: float) -> void:
+func _add_crystals_dial(parent: Node, text: String, key: String) -> SpinBox:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	row.add_child(GodModeStyle.icon_rect(GodModeStyle.icon("crystal", GodModeStyle.VIOLET, 14), 14))
+	var label := Label.new()
+	label.text = text
+	label.custom_minimum_size = Vector2(96, 0)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 13)
+	row.add_child(label)
+	var spin := SpinBox.new()
+	spin.name = key
+	spin.min_value = 0.0
+	spin.max_value = 10000000.0
+	spin.step = 10.0
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spin.value = float(_economy().get(key)) if _economy() != null else 0.0
+	row.add_child(spin)
+	return spin
+
+
+## Writes both starting-Crystals balance values and restarts the sandbox so they take effect.
+func apply_start_crystals(runner_value: float, hunter_value: float) -> void:
 	var economy := _economy()
 	if economy != null:
-		SandboxBalanceTuner.set_value(economy, "starting_crystals", value, ECONOMY_PATH, get_tree())
+		SandboxBalanceTuner.set_value(economy, RUNNER_START_KEY, runner_value, ECONOMY_PATH, get_tree())
+		SandboxBalanceTuner.set_value(economy, HUNTER_START_KEY, hunter_value, ECONOMY_PATH, get_tree())
 	GameManager.restart_sandbox()
 
 
-## Restores starting_crystals from disk and restarts the sandbox.
+## Restores both starting-Crystals values from disk and restarts the sandbox.
 func reset_start_crystals() -> void:
 	var economy := _economy()
 	if economy != null:
-		SandboxBalanceTuner.reset(economy, "starting_crystals", get_tree())
-		_crystals_spin.set_value_no_signal(economy.starting_crystals)
+		SandboxBalanceTuner.reset(economy, RUNNER_START_KEY, get_tree())
+		SandboxBalanceTuner.reset(economy, HUNTER_START_KEY, get_tree())
+		_runner_crystals_spin.set_value_no_signal(economy.runner_starting_crystals)
+		_hunter_crystals_spin.set_value_no_signal(economy.hunter_starting_crystals)
 	GameManager.restart_sandbox()
-
 
 func _economy() -> EconomyConfig:
 	return GameManager.economy_config
@@ -186,7 +203,7 @@ func _process(_delta: float) -> void:
 	_runner_button.disabled = not _is_character_alive(GameManager.SANDBOX_RUNNER_ID)
 	_hunter_button.disabled = not _is_character_alive(GameManager.SANDBOX_HUNTER_ID)
 	_scenario_label.text = SandboxScenarios.title_of(GameManager.sandbox_scenario)
-	## Only scenarios that use the match economy read starting_crystals; the others fix it.
+	## Only scenarios that use the match economy read the starting Crystals; the others fix them.
 	var adjustable := SandboxScenarios.uses_match_crystals(GameManager.sandbox_scenario)
 	_crystals_row.visible = adjustable
 	_crystals_buttons.visible = adjustable

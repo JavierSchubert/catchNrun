@@ -17,10 +17,10 @@ def _read(rel: str) -> str:
 
 
 def test_plateau_map_volcano_size() -> None:
-    ## WP-38: the Volcano map centred on the origin; since the 2026-12-02 rescale 3840x2560.
+    ## WP-38: the Volcano map centred on the origin; 4608x3072 since it was widened on 2026-12-06.
     src = _read("src/maps/plateau_map.gd")
-    assert "const SIZE := Vector2(3840.0, 2560.0)" in src
-    assert "const WORLD_BOUNDS := Rect2(-1920.0, -1280.0, 3840.0, 2560.0)" in src
+    assert "const SIZE := Vector2(4608.0, 3072.0)" in src
+    assert "const WORLD_BOUNDS := Rect2(-2304.0, -1536.0, 4608.0, 3072.0)" in src
     assert "SPAWN_RING_RADIUS := 220.0" in src
     assert "hunter_spawn_position" in src
     assert "SPAWN_RING_RADIUS" in src.split("func hunter_spawn_position")[1]
@@ -142,13 +142,13 @@ def test_item_shop_panel_wiring() -> None:
 
 
 def test_volcano_art_covers_bounds() -> None:
-    ## map.png 1536x1024 at x2.5 = 3840x2560 from the map's top-left (PlateauMap.MAP_ORIGIN).
-    tscn = _read("game/maps/volcano_map/volcano_map.tscn")
-    art = tscn.split('[node name="Artwork"')[1].split("[node")[0]
-    assert "scale = Vector2(2.5, 2.5)" in art and "centered = false" in art
-    assert 'path="res://assets/sprites/maps/volcano_map/map.png"' in tscn
+    ## ground.png 3840x2560 at x1.2 = 4608x3072 (built by tools/volcano_map_art.py) from the map's top-left (PlateauMap.MAP_ORIGIN).
+    tscn = _read("assets/maps/volcano_map/volcano_map.tscn")
+    art = tscn.split('[node name="Ground"')[1].split("[node")[0]
+    assert "scale = Vector2(1.2, 1.2)" in art and "centered = false" in art
+    assert 'path="res://assets/sprites/maps/volcano_map/ground.png"' in tscn
     match = _read("game/match/match.tscn")
-    assert "position = Vector2(-1920, -1280)" in match.split('[node name="VolcanoMap"')[1].split("[node")[0]
+    assert "position = Vector2(-2304, -1536)" in match.split('[node name="VolcanoMap"')[1].split("[node")[0]
 
 
 def test_stat_modifier_has_source() -> None:

@@ -36,9 +36,14 @@ const SPARK_SIZE := 4.0
 const TRAIL_LENGTH := 5
 const TRAIL_STEP_SECONDS := 0.05
 const TRAIL_ALPHA := 0.32
-## Status icon row: above the NameLabel (unit.tscn: name -98…-74, health bar -72…-44).
+## Status icon row: always just above the NameLabel. The label is not at a fixed height: a
+## bigger body lifts name and health bar (Unit._apply_body_size, the Hunter), so the row follows
+## the label instead of a constant (it used to sit inside the Hunter's health bar).
 const ICON_SIZE := 18.0
 const ICON_GAP := 3.0
+## Free space between the icon backdrop and the top of the name label.
+const ICON_LABEL_GAP := 4.0
+## Fallback when there is no name label (tests with a bare unit): unit.tscn's default.
 const ICON_ROW_Y := -116.0
 const ICON_BACKDROP := Color(0.05, 0.05, 0.08, 0.7)
 
@@ -74,7 +79,7 @@ func _ready() -> void:
 	_icons.name = "StatusIcons"
 	_icons.z_as_relative = true
 	_icons.z_index = 3
-	_icons.position = Vector2(0.0, ICON_ROW_Y)
+	_icons.position = Vector2(0.0, icon_row_y())
 	_icons.visible = false
 	add_child(_icons)
 	if _unit != null:
@@ -107,6 +112,16 @@ func refresh(delta: float = 0.0) -> void:
 			if _left(SHOWN_SKILLS[bit]) > 0.0:
 				mask |= 1 << bit
 	_icons.set_mask(mask)
+	if mask != 0:
+		_icons.position.y = icon_row_y()
+
+
+## Centre height of the status icon row (unit space): above the name label, whose offsets
+## already include the body-size lift. The backdrop is drawn 1.5 px around each icon.
+func icon_row_y() -> float:
+	if _unit == null or not is_instance_valid(_unit) or _unit.name_label == null:
+		return ICON_ROW_Y
+	return _unit.name_label.offset_top - ICON_LABEL_GAP - 1.5 - ICON_SIZE * 0.5
 
 
 ## Pool skill ids whose effect runs right now, in icon order (status icon row).

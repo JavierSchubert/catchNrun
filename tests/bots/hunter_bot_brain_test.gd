@@ -108,12 +108,17 @@ func _test_shop_choice() -> void:
 	if pick.is_empty():
 		return
 	_near(ShopCatalog.cost_for(ShopCatalog.item_by_id(pick), 0), cheapest, "it picks the cheapest level")
-	## Owning a level makes another item's first level the cheaper choice (prices rise per level).
+	## Owning a level: the owned item competes with its *next* level's price, the others with
+	## their first level. Expected value comes from the shop data, so price tuning cannot break it.
 	var owned := PackedStringArray([pick])
 	var second := Brain.next_purchase(items, owned, 1.0e9)
-	if items.size() > 1:
-		_check(second != pick or ShopCatalog.cost_for(ShopCatalog.item_by_id(pick), 1) <= cheapest,
-			"an owned item's next level is weighed by its own price")
+	var expected_cost := INF
+	for entry in items:
+		var level := ShopCatalog.level_of(owned, str(entry["id"]))
+		if not ShopCatalog.is_max_level(entry, level):
+			expected_cost = minf(expected_cost, ShopCatalog.cost_for(entry, level))
+	_near(ShopCatalog.cost_for(ShopCatalog.item_by_id(second), ShopCatalog.level_of(owned, second)),
+		expected_cost, "an owned item's next level is weighed by its own price")
 	var maxed := PackedStringArray()
 	var top := ShopCatalog.max_level_of(ShopCatalog.item_by_id(pick))
 	for i in top:

@@ -29,6 +29,7 @@ SettingsManager="*res://autoloads/settings_manager.gd"
 SoundManager="*res://autoloads/sound_manager.gd"
 BotClient="*res://tests/bots/bot_client.gd"
 Sandbox="*res://game/sandbox/sandbox_panel.tscn"
+CursorManager="*res://autoloads/cursor_manager.gd"
 
 [display]
 

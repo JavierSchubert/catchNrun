@@ -9,6 +9,7 @@ const WALL_SCENE := preload("res://src/buildings/wall.tscn")
 const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
 const RUNNER_SCENE := preload("res://src/units/runner/runner.tscn")
 const HUNTER_SCENE := preload("res://src/units/hunter/hunter.tscn")
+const RESEARCH_SCENE := preload("res://src/buildings/research_center.tscn")
 
 const RUNNER_PEER_ID := 1
 const OTHER_PEER_ID := 2
@@ -36,6 +37,7 @@ func _ready() -> void:
 	_test_shield_and_repair_numbers_are_pinned()
 	_test_repair_never_restores_the_shield()
 	_test_hunter_earns_crystals_on_hits()
+	_test_right_click_intent()
 	if _failures.is_empty():
 		print("PASS: repair skill")
 		get_tree().quit(0)
@@ -161,7 +163,7 @@ func _test_only_walls_get_a_shield() -> void:
 
 
 func _test_legacy_building_ignores_damage_and_repair() -> void:
-	## def == null is the CP-11 footprint-only path (building_grid_test.tscn).
+	## def == null is the CP-11 footprint-only path (building_grid_playground.tscn).
 	var legacy := BUILDING_SCENE.instantiate() as Building
 	legacy.name = "LegacyBuilding"
 	add_child(legacy)
@@ -415,6 +417,62 @@ func _test_hunter_earns_crystals_on_hits() -> void:
 
 
 ## Levels a building up by running the real upgrade path without waiting for build timers.
+## Cursor / RMB share one decision (Unit.rmb_intent_at, docs/controls.README.md §6).
+func _test_right_click_intent() -> void:
+	const K := RmbIntent.Kind
+	var runner := _runner("IntentRunner", RUNNER_PEER_ID, Vector2(3000.0, 0.0))
+	var wall := _wall("IntentWall", RUNNER_PEER_ID, Vector2(3040.0, 0.0))
+	var full := runner.rmb_intent_at(wall.global_position)
+	_check(full["kind"] == K.REPAIR and not full["enabled"] and full["target"] == wall,
+		"an own full structure is the greyed wrench")
+	wall.apply_damage(wall.max_health * 0.5)
+	var damaged := runner.rmb_intent_at(wall.global_position)
+	_check(RmbIntent.performs(damaged, K.REPAIR) and damaged["target"] == wall,
+		"an own damaged structure is the wrench (repair)")
+	_check(runner.rmb_intent_at(wall.global_position, true)["kind"] == K.MOVE,
+		"Shift + RMB on a damaged structure queues a move, it does not repair")
+	_check(runner.rmb_intent_at(Vector2(3000.0, 900.0))["kind"] == K.MOVE, "the ground is a move")
+
+	var foreign := _wall("IntentForeign", OTHER_PEER_ID, Vector2(3400.0, 0.0))
+	foreign.apply_damage(foreign.max_health * 0.5)
+	_check(runner.rmb_intent_at(foreign.global_position)["kind"] == K.MOVE,
+		"another Runner's structure is a move (no wrench: never repairable for us)")
+
+	var center := _building(RESEARCH_SCENE, "IntentCenter", RUNNER_PEER_ID, Vector2(3000.0, 400.0))
+	var research := runner.rmb_intent_at(center.global_position)
+	_check(RmbIntent.performs(research, K.RESEARCH) and research["target"] == center,
+		"an own built Research Center is the test tube (opens research)")
+	center.state = Building.State.UNDER_CONSTRUCTION
+	var unfinished := runner.rmb_intent_at(center.global_position)
+	_check(unfinished["kind"] == K.RESEARCH and not unfinished["enabled"],
+		"an unfinished Research Center is the greyed test tube")
+	center.state = Building.State.IDLE
+	center.apply_damage(center.max_health * 0.5)
+	_check(RmbIntent.performs(runner.rmb_intent_at(center.global_position), K.REPAIR),
+		"a damaged Research Center is repaired first")
+
+	var hunter := _hunter("IntentHunter", 5, Vector2(3000.0, -300.0))
+	## An enemy unit next to a structure outranks it (the click attacks the unit): keep apart.
+	runner.global_position = Vector2(3000.0, -900.0)
+	var attack := hunter.rmb_intent_at(wall.global_position)
+	_check(RmbIntent.performs(attack, K.ATTACK) and attack["target"] == wall,
+		"the Hunter on a Runner structure is the sword (attack)")
+	_check(RmbIntent.performs(hunter.rmb_intent_at(wall.global_position, true), K.ATTACK),
+		"Shift + RMB on a structure queues an attack")
+	_check(RmbIntent.performs(hunter.rmb_intent_at(runner.global_position), K.ATTACK),
+		"the Hunter on a Runner is the sword")
+	_check(runner.rmb_intent_at(hunter.global_position)["kind"] == K.MOVE,
+		"a Runner cannot attack: no sword on the Hunter")
+	_check(CursorManager.cursor_for(attack) == "sword" and CursorManager.cursor_for(damaged) == "wrench"
+		and CursorManager.cursor_for(research) == "research" and CursorManager.cursor_for(RmbIntent.move()) == "arrow",
+		"each intent shows its cursor")
+
+	runner.get_parent().queue_free()
+	hunter.get_parent().queue_free()
+	for node in [wall, foreign, center]:
+		node.queue_free()
+
+
 func _level_to(building: Building, target_level: int) -> void:
 	while building.level < target_level:
 		building.state = Building.State.IDLE

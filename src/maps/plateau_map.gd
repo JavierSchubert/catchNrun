@@ -1,7 +1,7 @@
 class_name PlateauMap
 extends RefCounted
 ## World bounds and spawn fallbacks of the match arena (WP-38: the Volcano map,
-## game/maps/volcano_map/volcano_map.tscn, docs/volcano_map.README.md).
+## assets/maps/volcano_map/volcano_map.tscn, docs/volcano_map.README.md).
 ##
 ## The single source of truth for the map size: Unit.MAP_BOUNDS, the camera, minimap, build
 ## grid, vision and fog all read WORLD_BOUNDS. The map is authored at 0..SIZE in its own
@@ -11,10 +11,11 @@ extends RefCounted
 
 const TILE := 128.0
 ## Scaled 2026-12-02 (art x2.5 instead of x4): smaller map, bigger figures, 2–3 Walls per gate.
-const SIZE := Vector2(3840.0, 2560.0)
+## Widened 2026-12-06 by 1.2 (parts keep their size, they only move apart): more room between them.
+const SIZE := Vector2(4608.0, 3072.0)
 ## Top-left corner of the map in world space (the map node's position in match.tscn).
-const MAP_ORIGIN := Vector2(-1920.0, -1280.0)
-const WORLD_BOUNDS := Rect2(-1920.0, -1280.0, 3840.0, 2560.0)
+const MAP_ORIGIN := Vector2(-2304.0, -1536.0)
+const WORLD_BOUNDS := Rect2(-2304.0, -1536.0, 4608.0, 3072.0)
 ## Fallback ring used when placing players near map center (see Match.spawn_ring_radius).
 const SPAWN_RING_RADIUS := 220.0
 

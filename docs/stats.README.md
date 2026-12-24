@@ -88,7 +88,7 @@ The initial character stat system supports the following stats.
 | Stat | Category | Example Base Value | Description |
 | --- | --- | ---: | --- |
 | `max_health` | Resource | 100 | Maximum amount of health |
-| `health_regeneration` | Resource | 2.0 | Health restored per second (Hunter: only after `RoleConfig.regen_delay_after_damage` with no HP loss; ×`RoleConfig.sanctuary_regen_multiplier` in the shop sanctuary, see below) |
+| `health_regeneration` | Resource | 2.0 | Health restored per second (Hunter: only out of combat, i.e. `RoleConfig.regen_delay_after_damage` after the last damage taken **or dealt**; ×`RoleConfig.sanctuary_regen_multiplier` in the shop sanctuary, see below) |
 | `defense` | Survivability | 20 | Reduces incoming damage with diminishing returns: `damage = raw * K / (K + defense)`, `K = 100` (§2.3) |
 | `movement_speed` | Movement | 5.0 | Character movement speed |
 | `melee_damage` | Damage | 10 | Damage dealt by melee attacks |
@@ -128,7 +128,7 @@ xp per damage     = 1.0 against Runners, 0.15 against structures
 - **Hunter recovery (WP-39, 2026-12-02, current):**
   - Base regeneration **6.0** HP/s, **+0.5** per level (doubled from 3.0 / +0.25). Lv 1 goes from 0 to 160 HP in ~27 s.
   - **Sanctuary:** within `ItemShop.SANCTUARY_RADIUS` (300 px) of the Item Shop centre the final regeneration is multiplied by `RoleConfig.sanctuary_regen_multiplier` (**Hunter 10**, Runner 1 = no bonus). Lv 1: 60 HP/s, full in ~3 s. The multiplier acts on the final value, so it scales with level and items.
-  - The bonus uses the normal out-of-combat gate: nothing heals within `regen_delay_after_damage` (3 s) of a hit, inside or outside the zone. HP only, no effect on cooldowns.
+  - The bonus uses the normal out-of-combat gate: nothing heals within `regen_delay_after_damage` (3 s) of a hit, inside or outside the zone. A hit means one the Hunter takes **or lands** (his melee on a Runner or a structure, `Unit._mark_in_combat`): hitting a Wall that cannot hit back also stops his regen. HP only, no effect on cooldowns.
   - Host-authoritative in `Unit._regen` / `Unit.sanctuary_regen_factor`. Test: `tests/shop/item_shop_test` (`_test_sanctuary_regen`).
 - **Starting Hunter balance (CP-22 / follow-up, superseded by WP-39 for regen):** `22.5` melee damage at `1.25` attacks/sec (`0.8s` interval), down from `25` at `1.333` attacks/sec. This reduces opening sustained damage by about `16%`. For survivability, Hunter regeneration is `3.0` HP/s after **`regen_delay_after_damage = 3.0` seconds** without taking damage (`balance/units/hunter.tres`) — same idea as wall shield recharge, in real seconds (not ticks). Movement is unchanged. The level-1 Tower deals `12` ranged damage at `1` attack/sec; its upgrades grant 10% damage/speed/range increments and smaller flat crit bonuses.
 - **Hunter rewards:** each gained level queues three different stat choices. The host rolls each choice's stat, rarity, and bonus; the Hunter chooses one in the bottom-right HUD panel. Overflow levels remain queued and show one offer at a time.

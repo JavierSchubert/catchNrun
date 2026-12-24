@@ -10,6 +10,7 @@ Owns lobby presentation, the persistent settings dock, audio buses / playlist be
 | --- | --- | --- |
 | `SettingsManager` | `autoloads/settings_manager.gd` | Loads / saves `user://settings.cfg`; syncs Music/SFX volume + mute onto `SoundManager`; optional fullscreen |
 | `SoundManager` | `autoloads/sound_manager.gd` | SFX pool + music playlist; applies bus volumes; starts music at boot |
+| `CursorManager` | `autoloads/cursor_manager.gd` | Context mouse cursor (`docs/controls.README.md` §6); off in headless runs and for bots |
 
 Load order in `project.godot`: `SettingsManager` before `SoundManager`. Settings re-applies bus values deferred, then calls `ensure_music()`.
 
@@ -174,7 +175,8 @@ Above the name label a small row of **status icons** (18 px, `SkillIcons`, dark 
 
 ## 8. Related map / camera notes
 
-- Active match map: `game/maps/volcano_map/volcano_map.tscn` (`assets/sprites/maps/volcano_map/map.png` ×4); the minimap shows the same art scaled to its 220×146 frame (3:2).
+- Active match map: `assets/maps/volcano_map/volcano_map.tscn` (ground + parts, docs/volcano_map.README.md §3); the minimap shows the same art composed at match start (`VolcanoMap.preview_image`), scaled to its 220×146 frame (3:2).
 - Optional props + editor spawn-ring preview on the arena; gizmos hide at runtime.
 - Camera overscroll, UI-aware edge scroll, and no kill-recenter: `docs/controls.README.md` §2.
+- Context mouse cursors (sword, wrench, heal cross, ...): `docs/controls.README.md` §6.
 - Optional style gallery: `ui/widgets/ui_kit/ui_kit.tscn`.

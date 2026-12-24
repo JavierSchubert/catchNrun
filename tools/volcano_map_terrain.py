@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Generate the Volcano map's derived terrain collision from its plateau and ramp shapes (WP-38 B).
 
-Source of truth in game/maps/volcano_map/volcano_map.tscn (map coordinates 0..3840 x 0..2560):
-  Plateaus/PlateauN/Shape   walkable plateau top (hand-traced over the art)
-  Ramps/RampN/Shape         the stairs; the edge whose two points are plateau vertices is the mouth
+Source of truth: the plateau parts placed in assets/maps/volcano_map/volcano_map.tscn (map
+coordinates 0..4608 x 0..3072; read through tools/volcano_map_scene.py, so a moved or scaled
+part counts where it stands now):
+  Plateaus/PlateauN -> parts/plateau_N.tscn  Top/Shape: walkable plateau top (traced over the art)
+                                             Ramp/Shape: the stairs; the edge whose two points are
+                                             plateau vertices is the mouth
+  Lava/*, Props/*    their Body shapes (lava, the spire) count as obstacles for the door check.
+
+Run it after moving or scaling a plateau (tests/maps/volcano_map_test fails until you do).
 
 Generated (replaced on every run, so the script is idempotent):
   Obstacles/CliffN          the thin rim (RIM px, centred on the outline) along every plateau
@@ -19,7 +25,7 @@ Generated (replaced on every run, so the script is idempotent):
                             Hunter could not climb an OPEN ramp. Without posts the gaps left at
                             the ends of a full gate line are < one cell (64 px): the Hunter
                             (80 px) never fits, a Runner (44 px) may. Old Post bodies are deleted.)
-  Ramps/RampN metadata      gate_cells (Array of Vector2i build cells, 48 px grid whose origin is
+  Plateaus/PlateauN metadata  gate_cells (Array of Vector2i build cells, 48 px grid whose origin is
                             the map's top-left = Unit.MAP_BOUNDS.position) and gate_axis: the
                             shortest straight Wall "row" / "column" across the ramp, or for a
                             diagonal ramp a 4-connected "stairs" line (consecutive cells share an
@@ -31,10 +37,14 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from volcano_map_scene import load_map  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
-SCENE = ROOT / "game/maps/volcano_map/volcano_map.tscn"
+SCENE = ROOT / "assets/maps/volcano_map/volcano_map.tscn"
 CELL = 64.0  # ConstructionManager.CELL_SIZE
 BAND = 80.0
 CLIFF_HEIGHT = 80.0  # the visible cliff face at art x2.5
@@ -520,16 +530,16 @@ def main() -> None:
             continue
         kept.append(block)
     blocks = kept
+    data = load_map()
     plateaus = {}
     ramps = {}
-    for block in blocks:
-        name, parent = block_name(block)
-        if name == "Shape" and parent.startswith("Plateaus/Plateau"):
-            plateaus[int(parent.removeprefix("Plateaus/Plateau"))] = block_polygon(block)
-        if name == "Shape" and parent.startswith("Ramps/Ramp"):
-            ramps[int(parent.removeprefix("Ramps/Ramp"))] = block_polygon(block)
-    ## hand-authored blockers that stay (lava, spire, map border) for the door check
-    static_obstacles = []
+    for index, part in enumerate(data.plateaus(), start=1):
+        if part.name != f"Plateau{index}":
+            raise SystemExit(f"Plateaus/ must hold Plateau1..N in order (found {part.name} at {index})")
+        plateaus[index] = part.to_map(part.polygons["Top"])
+        ramps[index] = part.to_map(part.polygons["Ramp"])
+    ## blockers that stay (map border) and the parts' bodies (lava, spire) for the door check
+    static_obstacles = list(data.hazards())
     for block in blocks:
         name, parent = block_name(block)
         if parent.startswith("Obstacles/") and "polygon = " in block:
@@ -550,14 +560,14 @@ def main() -> None:
         gate_meta[index] = (axis, cells, door)
         print(f"Ramp{index}: band {len(band)} parts, gate {axis} of {len(cells)} walls {cells}, "
               f"door {door if door else 'not needed (Runner gap at the end)'}")
-    # insert generated bodies right before the Plateaus node, write gate metadata on the ramps
+    # insert generated bodies right before the Spawns node, write gate metadata on the plateaus
     out_blocks = []
     for block in blocks:
         name, parent = block_name(block)
-        if name == "Plateaus" and parent in ("", "."):
+        if name == "Spawns" and parent in ("", "."):  # after the Obstacles block and its children
             out_blocks.extend(generated)
-        if parent == "Ramps" and name.startswith("Ramp"):
-            index = int(name.removeprefix("Ramp"))
+        if parent == "Plateaus" and name.startswith("Plateau"):
+            index = int(name.removeprefix("Plateau"))
             block = re.sub(r"(?m)^metadata/gate_(cells|axis|door|runner_gap) = .*\n", "", block)
             if index in gate_meta:
                 axis, cells, door = gate_meta[index]

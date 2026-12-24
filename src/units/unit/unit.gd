@@ -950,53 +950,82 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var world_pos := get_global_mouse_position()
 	var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)
+	## One decision for the click and the cursor (RmbIntent, CursorManager).
+	var intent := rmb_intent_at(world_pos, chain_modifier_held)
+	var target: Node = intent["target"]
 	if chain_modifier_held:
-		var chain_enemy: Node2D = null
-		if can_attack():
-			chain_enemy = _clickable_enemy_at(world_pos)
-			if chain_enemy == null:
-				chain_enemy = _clickable_enemy_building_at(world_pos)
-		if chain_enemy != null:
-			issue_chain_attack(chain_enemy)
+		if RmbIntent.performs(intent, RmbIntent.Kind.ATTACK):
+			issue_chain_attack(target as Node2D)
 		else:
 			issue_chain_append(world_pos)
 		get_viewport().set_input_as_handled()
 		return
-	var shop := _item_shop_at(world_pos)
-	if shop != null and _in_shop_range(shop):
+	if RmbIntent.performs(intent, RmbIntent.Kind.SHOP):
 		_open_item_shop()
-		get_viewport().set_input_as_handled()
-		return
-	var target := _clickable_enemy_at(world_pos)
-	var building_target: Building = null
-	if can_attack() and target == null:
-		building_target = _clickable_enemy_building_at(world_pos)
-	## An enemy only outranks the structure for a unit that can actually attack it: a Runner
-	## repairing a wall under attack clicks right next to the Hunter.
-	var structure: Building = null
-	if (target == null and building_target == null) or not can_attack():
-		structure = _repairable_structure_at(world_pos)
-	if target != null and can_attack():
+	elif RmbIntent.performs(intent, RmbIntent.Kind.ATTACK) and target is Unit:
 		## Attack only — cancels any active move chain.
 		_clear_chain_visual()
-		_request_attack(target)
-		_show_attack_click_marker_on(target)
-	elif building_target != null and can_attack():
+		_request_attack(target as Unit)
+		_show_attack_click_marker_on(target as Node2D)
+	elif RmbIntent.performs(intent, RmbIntent.Kind.ATTACK):
 		## Hunter RMB on a structure: explicit target (same combat path as A-move acquire).
 		_clear_chain_visual()
-		_request_attack_building(building_target)
-		_show_attack_click_marker_on(building_target)
-	elif structure != null:
+		_request_attack_building(target as Building)
+		_show_attack_click_marker_on(target as Node2D)
+	elif RmbIntent.performs(intent, RmbIntent.Kind.REPAIR):
 		## Runner RMB on an own damaged structure = repair (RepairSkill).
 		_clear_chain_visual()
-		_request_repair(structure)
-		MoveClickMarker.spawn_on(structure, MoveClickMarker.REPAIR_COLOR)
+		_request_repair(target as Building)
+		MoveClickMarker.spawn_on(target as Node2D, MoveClickMarker.REPAIR_COLOR)
+	elif RmbIntent.performs(intent, RmbIntent.Kind.RESEARCH):
+		## Runner RMB on an own built Research Center opens its research (like the shop).
+		_open_research(target as Building)
 	else:
-		## Ground RMB cancels chain / attack and walks to the click.
+		## Ground RMB (or a greyed "not here" target) cancels chain / attack and walks there.
 		_clear_chain_visual()
 		_request_move(world_pos)
 		_show_move_click_marker(world_pos)
 	get_viewport().set_input_as_handled()
+
+
+## What a right-click at `world_pos` does for this unit (RmbIntent). The click handler above and
+## CursorManager both read it, so the cursor always shows what the click will do.
+## Priority: shop in reach > enemy (if this unit can attack) > repair > research > greyed
+## variants (shop out of reach, own structure that needs no repair, unfinished Research
+## Center) > move. With the chain modifier only attack or move apply (Shift/Ctrl + RMB queues).
+func rmb_intent_at(world_pos: Vector2, chain := false) -> Dictionary:
+	var attacker := can_attack()
+	if chain:
+		if attacker:
+			var chain_enemy: Node2D = _clickable_enemy_at(world_pos)
+			if chain_enemy == null:
+				chain_enemy = _clickable_enemy_building_at(world_pos)
+			if chain_enemy != null:
+				return RmbIntent.make(RmbIntent.Kind.ATTACK, chain_enemy)
+		return RmbIntent.move()
+	var shop := _item_shop_at(world_pos)
+	if shop != null and _in_shop_range(shop):
+		return RmbIntent.make(RmbIntent.Kind.SHOP, shop)
+	var target := _clickable_enemy_at(world_pos)
+	if attacker and target != null:
+		return RmbIntent.make(RmbIntent.Kind.ATTACK, target)
+	## An enemy only outranks the structure for a unit that can actually attack it: a Runner
+	## repairing a wall under attack clicks right next to the Hunter.
+	if attacker:
+		var building_target := _clickable_enemy_building_at(world_pos)
+		if building_target != null:
+			return RmbIntent.make(RmbIntent.Kind.ATTACK, building_target)
+	var structure := _repairable_structure_at(world_pos)
+	if structure != null:
+		return RmbIntent.make(RmbIntent.Kind.REPAIR, structure)
+	var own := _own_structure_at(world_pos)
+	if own != null and own.is_research_center():
+		return RmbIntent.make(RmbIntent.Kind.RESEARCH, own, own.state != Building.State.UNDER_CONSTRUCTION)
+	if shop != null:
+		return RmbIntent.make(RmbIntent.Kind.SHOP, shop, false)
+	if own != null:
+		return RmbIntent.make(RmbIntent.Kind.REPAIR, own, false)
+	return RmbIntent.move()
 
 
 func _physics_process(delta: float) -> void:
@@ -1343,6 +1372,7 @@ func _perform_melee_on_unit(target: Unit) -> void:
 	var max_health := target.stats.final_value(StatBlock.Stat.MAX_HEALTH)
 	var applied: float = target.health.take_damage(damage, max_health)
 	target.sync_health = target.health.current
+	_mark_in_combat()
 	if role() == RoleConfig.Role.HUNTER:
 		_award_hunter_crystals(applied)
 		grant_xp(XpProgress.xp_for_damage(applied, false))
@@ -1379,6 +1409,7 @@ func _perform_melee_on_building(target: Building) -> void:
 	var critical := bool(result.critical)
 	## The Hunter is remembered as the attacker: destroying it pays his bounty (H-22).
 	var applied := target.apply_damage(raw, peer_id if role() == RoleConfig.Role.HUNTER else -1)
+	_mark_in_combat()
 	if role() == RoleConfig.Role.HUNTER:
 		_award_hunter_crystals(applied)
 		grant_xp(XpProgress.xp_for_damage(applied, true))
@@ -1408,11 +1439,17 @@ func _perform_melee_on_building(target: Building) -> void:
 func _on_health_changed_for_regen(current: float, _maximum: float) -> void:
 	## Any HP loss restarts the out-of-combat delay (heals do not).
 	if current < _last_health_for_regen:
-		_since_damage = 0.0
-		_regen_fx_accum = 0.0
+		_mark_in_combat()
 		if _runner_research != null:
 			_runner_research.on_damage_taken()
 	_last_health_for_regen = current
+
+
+## In combat = took or dealt damage: regeneration waits RoleConfig.regen_delay_after_damage
+## from now (Hunter 3 s; Runners regenerate always). Only taking damage restarts First Aid.
+func _mark_in_combat() -> void:
+	_since_damage = 0.0
+	_regen_fx_accum = 0.0
 
 
 ## WP-39: regeneration factor from the Item Shop sanctuary (1 outside it or without a bonus).
@@ -2531,6 +2568,33 @@ func _repairable_structure_at(world_pos: Vector2) -> Building:
 			best_distance = distance
 			best = structure
 	return best
+
+
+## The nearest structure of this Runner under the cursor (same hit radius as repair), or null.
+## Only Runners own structures; a Hunter always gets null.
+func _own_structure_at(world_pos: Vector2) -> Building:
+	if role() != RoleConfig.Role.RUNNER:
+		return null
+	var best: Building = null
+	var best_distance := INF
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var structure := node as Building
+		if structure == null or structure.def == null or structure.owner_peer_id != peer_id:
+			continue
+		if structure.is_queued_for_deletion() or not structure.is_alive():
+			continue
+		var hit_radius := maxf(structure.selection_hit_radius(), 24.0)
+		var distance := world_pos.distance_to(structure.global_position)
+		if distance <= hit_radius and distance < best_distance:
+			best_distance = distance
+			best = structure
+	return best
+
+
+func _open_research(center: Building) -> void:
+	var panel := get_tree().get_first_node_in_group(ResearchPanel.GROUP)
+	if panel != null and panel.has_method("open_for"):
+		panel.call("open_for", center)
 
 
 func _clickable_enemy_at(world_pos: Vector2) -> Unit:
