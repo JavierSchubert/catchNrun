@@ -10,11 +10,30 @@ import json
 import sys
 from pathlib import Path
 
-import bpy
+import bpy  # first: it brings bmesh and mathutils
+import bmesh
 import numpy as np
+from mathutils import Vector
 
 REACH = 0.035  # how far the two shapes may be apart, in cells
 work, detailed, size = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+
+
+def widen_cracks(ob, by=0.014):
+    """The lava cracks are thinner than one pixel of the small image. They are the only glowing parts with loose edges."""
+    glow = [i for i, m in enumerate(ob.data.materials) if m.name.split(".")[0].endswith("_glow")]
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=list({v for f in bm.faces if f.material_index in glow for v in f.verts}), dist=1e-5)
+    todo = {v for e in bm.edges if e.is_boundary and e.link_faces[0].material_index in glow for v in e.verts}
+    # a point of the strip lies on its border: away from its neighbours is outwards
+    move = {v: (v.co - sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges)).normalized() * by for v in todo}
+    for v, d in move.items():
+        v.co += d + v.normal * 0.012
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
@@ -26,6 +45,9 @@ for ob in list(scene.objects):  # rest pose: that is how the reduced shape was m
     if ob.type == "MESH":
         ob.modifiers.clear()
 high = {int(o.name.split("_tier")[1][0]): o for o in scene.objects if o.type == "MESH" and "_tier" in o.name}
+if "/buildings/" in detailed:
+    for ob in high.values():
+        widen_cracks(ob)
 if len(sys.argv) > 4:
     colour = bpy.data.images.load(sys.argv[4])
     for m in bpy.data.materials:

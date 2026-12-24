@@ -2,7 +2,8 @@
 
   python hidden.py IN.json OUT.json [ground]
 
-IN: position, index, bone (one per point). OUT: list with 1 = visible for every triangle.
+IN: position, index, bone (one per point); test = how many triangles to look at, the rest only hides them.
+OUT: list with 1 = visible for every triangle looked at.
 Only parts on the same bone hide each other, because the others move. "ground": the model never
 tips over, so nothing is seen from below.
 """
@@ -26,10 +27,12 @@ for i in range(48):  # evenly spread directions, y is up
     if len(sys.argv) < 4 or y > 0.15:
         rays.append(Vector((math.cos(a) * r, y, math.sin(a) * r)))
 rays = rays[::5] + rays[1::5] + rays[2::5] + rays[3::5] + rays[4::5]  # neighbours late: a hit comes sooner
-visible = np.zeros(len(faces), int)
+test = mesh["test"]
+visible = np.zeros(test, int)
 for b in np.unique(bone):
     mine = np.flatnonzero(bone == b)
     tree = BVHTree.FromPolygons(points.tolist(), faces[mine].tolist())
+    mine = mine[mine < test]
     corners = points[faces[mine]]
     middle = corners.mean(1)
     spots = np.concatenate([middle[:, None], corners * 0.85 + middle[:, None] * 0.15], 1)

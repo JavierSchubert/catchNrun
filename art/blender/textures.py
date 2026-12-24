@@ -1,5 +1,5 @@
 """Tileable stone and lava images (numpy only): python textures.py -> textures_v3/*.jpg
-(textures/ belongs to the models of version 2, which the game uses.)"""
+(textures/ belongs to the models of version 2.)"""
 from pathlib import Path
 
 import numpy as np

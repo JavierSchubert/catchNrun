@@ -1,4 +1,4 @@
-// Makes the models the game loads (../../assets/models) from the detailed ones (../models/v2).
+// Makes the models the game loads (../../assets/models) from the detailed ones (../models).
 //   node build.mjs                 everything
 //   node build.mjs tower wall      only these
 //
@@ -21,20 +21,25 @@ import { MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SOURCE = path.join(HERE, "../models/v2"), OUT = path.join(HERE, "../../assets/models");
+const MODELS = path.join(HERE, "../models"), OUT = path.join(HERE, "../../assets/models");
+// Which iteration of the detailed models the game shows.
+const VERSION = { runner: "v2", other: "v3" };
+const TEXTURES = "../blender/textures_v3"; // tileable images of the map, same iteration as the map
 // triangles of the first level; the additions of later levels keep the same share
-const BUDGET = { hunter: 10000, runner: 6500, wall: 1600, item_shop: 7000, building: 5500, map: 45000 };
+const BUDGET = { hunter: 10000, runner: 6500, wall: 1600, item_shop: 7000, building: 5500, map: 66000 };
 // image edge in px: at the closest zoom a Hunter is about 200 px tall
 const IMAGE = 512;
-// The colours the game ships, so the two sides are easy to tell apart. v2 has both for every model.
+// The colours the game ships, so the two sides are easy to tell apart. Both are there for every model.
 const SKIN = { hunter: "crimson" };
+const GOLD = [1.2, 1.34, 1.55]; // exponent per colour channel for the gold of the buildings
 const CHUNK = [24, 16]; // map cells per chunk
 // map material -> [surface, tint]; the tint comes from the material itself
-const SURFACE = { ground: "ground", slate: "slate", magma: "magma", lava: "magma", crystal: "vein", basalt: "rock", basalt_light: "rock", basalt_dark: "rock", rim: "rock", rail: "rock", tread: "rock", heat: "rock" };
+const SURFACE = { ground: "ground", slate: "slate", magma: "magma", lava: "magma", crystal: "vein", basalt: "rock", basalt_light: "rock", basalt_dark: "rock", rim: "rock", rail: "rock", tread: "rock", ember: "rock" };
 
 const ATTRIBUTES = [["POSITION", "VEC3", 3], ["NORMAL", "VEC3", 3], ["TEXCOORD_0", "VEC2", 2], ["COLOR_0", "VEC4", 4], ["JOINTS_0", "VEC4", 4], ["WEIGHTS_0", "VEC4", 4]];
 
 const kind = (name) => (name.startsWith("hunter") ? "hunter" : name.startsWith("runner") ? "runner" : ["wall", "item_shop"].includes(name) ? name : "building");
+const source = (name) => path.join(MODELS, VERSION[kind(name)] ?? VERSION.other);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 await MeshoptSimplifier.ready;
 
@@ -60,14 +65,15 @@ function gather(prims, colour) {
 }
 
 /** Fewer triangles. Points only move onto existing points, so bones and shading stay valid.
- *  `keepLayout`: also keep the place in the image (the map; everything else is baked anew). */
+ *  `keepLayout`: also keep the place in the image and the colour (the map; everything else is baked anew). */
 function simplify(mesh, target, keepLayout = false) {
-  const attributes = new Float32Array(mesh.count * 5), uv = keepLayout ? 0.6 : 0;
+  const uv = keepLayout ? 0.6 : 0, tint = mesh.COLOR_0 ? 0.8 : 0, n = 8, attributes = new Float32Array(mesh.count * n);
   for (let i = 0; i < mesh.count; i++) {
-    attributes.set(mesh.NORMAL.subarray(i * 3, i * 3 + 3), i * 5);
-    attributes.set(mesh.TEXCOORD_0.subarray(i * 2, i * 2 + 2), i * 5 + 3);
+    attributes.set(mesh.NORMAL.subarray(i * 3, i * 3 + 3), i * n);
+    attributes.set(mesh.TEXCOORD_0.subarray(i * 2, i * 2 + 2), i * n + 3);
+    if (tint) for (let k = 0; k < 3; k++) attributes[i * n + 5 + k] = mesh.COLOR_0[i * 4 + k] / 255;
   }
-  [mesh.index] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(mesh.index), mesh.POSITION, 3, attributes, 5, [0.35, 0.35, 0.35, uv, uv], null, target * 3, 1, ["Permissive", "Prune"]);
+  [mesh.index] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(mesh.index), mesh.POSITION, 3, attributes, n, [0.35, 0.35, 0.35, uv, uv, tint, tint, tint], null, target * 3, 1, ["Permissive", "Prune"]);
   // without the triangles that lost their area
   const place = (i) => Array.from(mesh.POSITION.subarray(i * 3, i * 3 + 3), (v) => v.toFixed(5)).join();
   const index = [];
@@ -95,16 +101,61 @@ async function python(step, use) {
   try { return await use(work, run); } finally { fs.rmSync(work, { recursive: true }); }
 }
 
-/** Drops the triangles hidden inside the model. */
-const withoutHidden = (mesh, ground) => python("hidden.py", async (work, run) => {
+/** Drops the triangles hidden inside the model. `cover`: more shapes that can hide them. */
+const withoutHidden = (mesh, ground, cover = []) => python("hidden.py", async (work, run) => {
   const input = path.join(work, "in.json"), output = path.join(work, "out.json");
-  const bone = Array.from({ length: mesh.count }, (_, i) => mesh.JOINTS_0[i * 4]);
-  fs.writeFileSync(input, JSON.stringify({ position: [...mesh.POSITION], index: mesh.index, bone }));
+  const position = [...mesh.POSITION], index = [...mesh.index], bone = Array.from({ length: mesh.count }, (_, i) => mesh.JOINTS_0?.[i * 4] ?? 0);
+  for (const c of cover) {
+    for (const i of c.index) index.push(i + bone.length);
+    for (const v of c.POSITION) position.push(v);
+    for (let i = 0; i < c.count; i++) bone.push(0);
+  }
+  fs.writeFileSync(input, JSON.stringify({ position, index, bone, test: mesh.index.length / 3 }));
   await run(input, output, ...(ground ? ["ground"] : []));
   const visible = JSON.parse(fs.readFileSync(output, "utf8"));
   mesh.index = mesh.index.filter((_, i) => visible[Math.floor(i / 3)]);
   return mesh;
 });
+
+/** Lava cracks are thin strips just above the stones: as a picture on the stones they are enough. */
+function withoutCracks(prims) {
+  const mesh = gather(prims), place = (i) => mesh.POSITION.subarray(i * 3, i * 3 + 3).join(), parent = new Map(), edges = new Map();
+  const root = (k) => { while (parent.get(k) !== k) k = parent.get(k); return k; };
+  const name = Array.from({ length: mesh.count }, (_, i) => place(i));
+  for (const n of name) parent.set(n, n);
+  for (let i = 0; i < mesh.index.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+    const p = name[mesh.index[i + a]], q = name[mesh.index[i + b]], key = p < q ? p + "/" + q : q + "/" + p;
+    edges.set(key, [(edges.get(key)?.[0] ?? 0) + 1, p]);
+    parent.set(root(p), root(q));
+  }
+  const open = new Set(); // only the cracks have loose edges, everything else that glows is a closed body
+  for (const [n, p] of edges.values()) if (n === 1) open.add(root(p));
+  mesh.index = mesh.index.filter((_, i) => !open.has(root(name[mesh.index[i - (i % 3)]])));
+  return mesh;
+}
+
+/** One vertex list from several. */
+function join(...meshes) {
+  const out = { index: [], count: 0 };
+  for (const [key] of ATTRIBUTES) if (meshes[0][key]) out[key] = new meshes[0][key].constructor(meshes.reduce((s, m) => s + m[key].length, 0));
+  const at = {};
+  for (const m of meshes) {
+    for (const i of m.index) out.index.push(i + out.count);
+    for (const [key] of ATTRIBUTES) if (out[key]) { out[key].set(m[key], at[key] ?? 0); at[key] = (at[key] ?? 0) + m[key].length; }
+    out.count += m.count;
+  }
+  return out;
+}
+
+/** The game light is brighter than the one the models were painted for: deeper gold, or its upper sides look cream. */
+function deepGold(colour, surface) {
+  for (let i = 0; i < colour.length; i += 3) {
+    const warm = Math.max(0, Math.min(1, (colour[i] - colour[i + 2] - 20) / 40)) * (1 - surface[i] / 255);
+    if (!warm) continue;
+    const c = [0, 1, 2].map((k) => 255 * (colour[i + k] / 255) ** GOLD[k]);
+    for (let k = 0; k < 3; k++) colour[i + k] += (c[k] - colour[i + k]) * warm;
+  }
+}
 
 /** New image layout and images for the reduced meshes {tier: mesh}. */
 const bake = (entry, meshes, size, folder) => python("bake.py", async (work, run) => {
@@ -113,10 +164,12 @@ const bake = (entry, meshes, size, folder) => python("bake.py", async (work, run
     const c = compact(m);
     return [t, { position: [...c.POSITION], normal: [...c.NORMAL], index: c.index }];
   }))));
-  await run(work, path.join(SOURCE, entry.file), String(size), ...(skin ? [path.join(SOURCE, entry.skins[skin])] : []));
+  await run(work, path.join(source(entry.name), entry.file), String(size), ...(skin ? [path.join(source(entry.name), entry.skins[skin])] : []));
   fs.mkdirSync(folder, { recursive: true });
+  const raw = Object.fromEntries(["color", "normal", "surface"].map((k) => [k, fs.readFileSync(path.join(work, k + ".raw"))]));
+  if (kind(entry.name) !== "runner" && !skin) deepGold(raw.color, raw.surface);
   for (const kind of ["color", "normal", "surface"])
-    await sharp(fs.readFileSync(path.join(work, kind + ".raw")), { raw: { width: size, height: size, channels: 3 } }).resize(kind === "surface" ? size / 2 : size).webp({ quality: 94, effort: 5 }).toFile(path.join(folder, `${entry.name}_${kind}.webp`));
+    await sharp(raw[kind], { raw: { width: size, height: size, channels: 3 } }).resize(kind === "surface" ? size / 2 : size).webp({ quality: 94, effort: 5 }).toFile(path.join(folder, `${entry.name}_${kind}.webp`));
   const uv = JSON.parse(fs.readFileSync(path.join(work, "uv.json"), "utf8"));
   for (const [t, m] of Object.entries(meshes)) meshes[t] = withLayout(m, uv[t]);
 });
@@ -151,12 +204,14 @@ function pick(mesh, from, out) {
 
 async function model(entry) {
   const { name } = entry, type = kind(name), folder = path.join(OUT, path.dirname(entry.file));
-  const doc = await io.read(path.join(SOURCE, entry.file)), buffer = doc.getRoot().listBuffers()[0];
+  const doc = await io.read(path.join(source(name), entry.file)), buffer = doc.getRoot().listBuffers()[0];
   const material = doc.createMaterial("model"), share = BUDGET[type] / entry.triangles["1"], meshes = {}, triangles = {};
   const nodes = doc.getRoot().listNodes().filter((n) => n.getMesh()), tierOf = (n) => n.getMesh().getName().match(/_tier(\d)/)[1];
   for (const node of nodes) {
-    const tier = tierOf(node), full = gather(node.getMesh().listPrimitives()), count = full.index.length / 3;
-    const all = await withoutHidden(full, path.dirname(entry.file) === "buildings");
+    const tier = tierOf(node), prims = node.getMesh().listPrimitives(), count = prims.reduce((s, p) => s + p.getIndices().getCount() / 3, 0);
+    const building = path.dirname(entry.file) === "buildings", glows = (p) => p.getMaterial().getName().endsWith("_glow");
+    const parts = building ? [prims.filter((p) => !glows(p)).map((p) => gather([p])), prims.filter(glows).map((p) => withoutCracks([p]))].flat() : [gather(prims)];
+    const all = await withoutHidden(join(...parts), building);
     // small additions are already simple; they keep at least a third
     meshes[tier] = simplify(all, Math.round(count * (tier === "1" ? share : Math.max(share, 0.35))));
   }
@@ -176,23 +231,39 @@ async function model(entry) {
 }
 
 async function map() {
-  const source = await io.read(path.join(SOURCE, "terrain/caldera_map.gltf")), doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene("map");
+  const detailed = await io.read(path.join(source("caldera_map"), "terrain/caldera_map.gltf")), doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene("map");
   doc.getRoot().setDefaultScene(scene);
   const surfaces = {}, folder = path.join(OUT, "map");
-  for (const p of source.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) (surfaces[SURFACE[p.getMaterial().getName()]] ??= []).push(p);
-  const total = Object.values(surfaces).flat().reduce((s, p) => s + p.getIndices().getCount() / 3, 0), chunks = {};
+  for (const p of detailed.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) (surfaces[SURFACE[p.getMaterial().getName()]] ??= []).push(p);
+  const chunks = {}, count = (prims) => prims.reduce((s, p) => s + p.getIndices().getCount() / 3, 0);
+  // lava cracks are thin lines, a few points are enough; the rock gets what the other surfaces leave
+  const wanted = (surface, have) => surface === "ground" || have <= 1500 ? have : Math.round(Math.min(have * 0.6, surface === "magma" ? 10000 : Infinity));
+  const left = Object.entries(surfaces).reduce((s, [surface, prims]) => s - (surface === "rock" ? 0 : wanted(surface, count(prims))), BUDGET.map);
   let triangles = 0;
   for (const [name, prims] of Object.entries(surfaces)) {
-    const v = [], all = gather(prims, (p, i) => {
+    const v = [], read = (list) => gather(list, (p, i) => {
       const m = p.getMaterial(), tint = m.getBaseColorFactor(), lava = name === "magma";
       p.getAttribute("COLOR_0").getElement(i, v);
       // rock faces the camera with its shaded sides: lifted, or it would be nearly black in the game light
-      const lift = m.getName() === "basalt_dark" ? 3.6 : m.getName() === "basalt" ? 2.2 : 1.5;
+      const lift = m.getName() === "basalt_dark" ? 3.6 : m.getName() === "basalt" ? 2.2 : m.getName() === "ember" ? 3.4 : 1.5;
       const c = lava ? [1, 1, 1] : v.map((x, k) => tint[k] * (name === "rock" ? lift * (0.4 + 0.6 * x) : x));
       return [...[0, 1, 2].map((k) => Math.round(255 * Math.sqrt(Math.min(1, c[k])))), Math.round(255 * m.getEmissiveFactor()[0])];
     });
-    const have = all.index.length / 3;
-    if (have > 1500 && name !== "ground") simplify(all, Math.round(name === "rock" ? BUDGET.map - (total - have) * 0.6 : have * 0.6), true);
+    let all;
+    if (name === "rock") {
+      // edge stones carry the glowing rim and the stairs: they stay as they are, the plain rock gives way
+      const edge = (p) => ["rim", "rail", "ember", "tread"].includes(p.getMaterial().getName());
+      const cover = Object.entries(surfaces).filter(([n]) => n !== "rock").map(([, list]) => gather(list));
+      const visible = await withoutHidden(read(prims.filter(edge).concat(prims.filter((p) => !edge(p)))), true, cover);
+      const border = gather(prims.filter(edge)).count, index = visible.index, is = (i) => index[i - (i % 3)] < border;
+      const stones = { ...visible, index: index.filter((_, i) => !is(i)) }, edges = { ...visible, index: index.filter((_, i) => is(i)) };
+      simplify(stones, left - edges.index.length / 3, true);
+      all = { ...visible, index: [...edges.index, ...stones.index] };
+    } else {
+      all = read(prims);
+      const have = all.index.length / 3, want = wanted(name, have);
+      if (want < have) simplify(all, want, true);
+    }
     const material = doc.createMaterial(name);
     const cut = {};
     for (let i = 0; i < all.index.length; i += 3) {
@@ -208,8 +279,9 @@ async function map() {
   }
   for (const m of Object.values(chunks)) scene.addChild(doc.createNode(m.getName()).setMesh(m));
   fs.mkdirSync(path.join(folder, "textures"), { recursive: true });
+  // plateaus a little lighter: a player must see at a glance where the ground is high
   for (const t of ["ground", "ground_n", "slate", "slate_n", "rock", "rock_n", "magma", "vein"])
-    await sharp(path.join(HERE, "../blender/textures", t + ".jpg")).resize(["ground", "slate", "rock"].includes(t) ? 1024 : 512).webp({ quality: 92, effort: 5 }).toFile(path.join(folder, "textures", t.replace(/_n$/, "_normal") + ".webp"));
+    await sharp(path.join(HERE, TEXTURES, t + ".jpg")).resize(["ground", "slate", "rock"].includes(t) ? 1024 : 512).modulate({ brightness: t === "slate" ? 1.25 : 1 }).webp({ quality: 92, effort: 5 }).toFile(path.join(folder, "textures", t.replace(/_n$/, "_normal") + ".webp"));
   await io.write(path.join(folder, "caldera_map.glb"), doc);
   return { triangles: { 1: triangles }, animations: {} };
 }
@@ -226,7 +298,7 @@ function importSettings() {
 
 const only = process.argv.slice(2), info = path.join(OUT, "models.json");
 const result = only.length && fs.existsSync(info) ? JSON.parse(fs.readFileSync(info, "utf8")) : {};
-const { models } = JSON.parse(fs.readFileSync(path.join(SOURCE, "manifest.json"), "utf8"));
+const models = [...new Set(Object.values(VERSION))].flatMap((v) => JSON.parse(fs.readFileSync(path.join(MODELS, v, "manifest.json"), "utf8")).models.filter((m) => source(m.name) === path.join(MODELS, v)));
 const jobs = models.filter((m) => (!m.file.startsWith("terrain") || m.name === "caldera_map") && (!only.length || only.includes(m.name))); // the map contains the pieces the game shows
 async function worker() {
   for (let m; (m = jobs.shift()); ) {
