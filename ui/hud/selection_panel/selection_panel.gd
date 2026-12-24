@@ -217,7 +217,7 @@ func _set_extra_column(shown: bool) -> void:
 func _show_unit(unit: Unit, _controllable: bool) -> void:
 	_right_col.visible = true
 	_set_extra_column(true)
-	_portrait.texture = unit.sprite.texture if unit.sprite else null
+	_portrait.texture = unit.portrait()
 	_portrait.tooltip_text = ""
 	## Building bind overwrites PANEL_STATS icons; restore before unit values.
 	_apply_stat_icons()
@@ -227,9 +227,9 @@ func _show_unit(unit: Unit, _controllable: bool) -> void:
 	_set_xp_chrome(unit.xp_fill_ratio(), unit.level, true, is_runner)
 
 
-func _show_generic(_selected: Node) -> void:
+func _show_generic(selected: Node) -> void:
 	_right_col.visible = false
-	_portrait.texture = null
+	_portrait.texture = ModelPictures.SHOP if selected is ItemShop else null
 	_portrait.tooltip_text = ""
 	_health_bar.value = 0.0
 	_regen_label.text = ""

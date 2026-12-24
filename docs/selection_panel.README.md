@@ -97,7 +97,7 @@ Additional values depend on the entity.
 
 Selecting a `Building` with a non-null `def` fills the same strip:
 
-- **Portrait:** structure icon from `BuildingIcons` (not a unit sprite).
+- **Portrait:** picture of the 3D model at its current level (`BuildingIcons.icon_for_def` -> `ModelPictures`); units use `Unit.portrait()`.
 - **Health bar:** current / max HP (level is on the portrait badge, not beside the bar).
 - **Kind-specific stat rows** (via `StatIcons` / crystal icon), for example:
   - Tower — damage, crit, level, attack speed, attack range

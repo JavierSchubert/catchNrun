@@ -30,6 +30,7 @@ theme_override_constants/separation = 2
 alignment = 1
 
 [node name="TopIcon" type="TextureRect" parent="Layout/VBox"]
+texture_filter = 4
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(28, 28)
@@ -45,6 +46,7 @@ mouse_filter = 2
 theme_override_constants/separation = 6
 
 [node name="InlineIcon" type="TextureRect" parent="Layout/VBox/Header"]
+texture_filter = 4
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(28, 28)
@@ -79,6 +81,7 @@ mouse_filter = 2
 theme_override_constants/separation = 4
 
 [node name="CostIcon" type="TextureRect" parent="Layout/VBox/CostRow"]
+texture_filter = 4
 unique_name_in_owner = true
 custom_minimum_size = Vector2(20, 20)
 layout_mode = 2

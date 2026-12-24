@@ -55,7 +55,11 @@ Each step ends playable, with a `-Quick` run and a web export. `--view=2d` / F4 
    edge and see-through. `hologram.gdshader`: the structure under the cursor before it is placed. Rings,
    build grid, waypoints and the Seek circle stay on the ground on purpose. Structure models are
    loaded at match start, so the first one does not stop the game.
-5. **HUD pictures.** Portraits, build icons and minimap rendered from the models.
+5. **HUD pictures.** Done: 30 still pictures in `assets/pictures` (0.8 MB), taken from the game models by
+   `tests/world3d/hud_pictures_playground.tscn`; the HUD and the lobby load no 3D models. `ui/widgets/model_pictures.gd`
+   hands them out: portraits by look, structure icons by level (same parts as the model), shop, minimap.
+   Sizes and layout are unchanged. The 2D art is only used by the 2D view now, so step 6 can remove it.
+   Damage numbers rise beside a unit's health bar instead of over it.
 6. **Finish.** Remove the 2D art and the switch, tune quality and download size, update docs, full test run.
 
 ## Risks

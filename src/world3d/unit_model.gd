@@ -37,7 +37,7 @@ var _outline_color := Color(0, 0, 0, 0)
 
 static func create(p_unit: Unit) -> UnitModel:
 	var model := UnitModel.new()
-	var look := clampi(int((GameManager.players.get(p_unit.peer_id, {}) as Dictionary).get("sprite_index", 0)), 0, 4)
+	var look := p_unit.look()
 	var hunter := p_unit.role() == RoleConfig.Role.HUNTER
 	model.unit = p_unit
 	model.setup(p_unit, (HUNTERS if hunter else RUNNERS)[look], HUNTER_SIZE if hunter else RUNNER_SIZE)

@@ -80,9 +80,7 @@ static func create_preview(kind: BuildingDef.Kind) -> StructureModel:
 
 ## Parts are added in equal steps over all levels, like the 2D art (BuildingIcons).
 static func tier_for(model_name: StringName, level: int, max_level: int) -> int:
-	var tiers := ModelView.tier_count(model_name)
-	@warning_ignore("integer_division")
-	return mini((clampi(level, 1, maxi(max_level, 1)) - 1) * tiers / maxi(max_level, 1), tiers - 1) + 1
+	return BuildingIcons.stage(level, max_level, ModelView.tier_count(model_name)) + 1
 
 
 func is_gaining_health() -> bool:

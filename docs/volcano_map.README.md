@@ -48,7 +48,7 @@ The map is **composed of parts** (decision 2026-12-06). Each part is its own sce
 
 Keep `Plateau1…N` in order: plateau *i* is vision level *i*, and its ramp is ramp *i*. The lava pools at the west, east and north edges are cut at the edge (the painting ends there), so they only look right touching an edge; the rim stones cover the cut.
 
-**Minimap:** the map draws itself small at match start (`VolcanoMap.preview_image`: ground + parts where they stand). A moved part shows up there without baking anything.
+**Minimap:** in 3D a picture of the 3D map (`assets/pictures/minimap.webp`); after moving a part, rebuild the 3D map and take the picture again (`art/README.md`), `world3d_test` checks that the plateaus match. In the 2D view the map draws itself small at match start (`VolcanoMap.preview_image`: ground + parts where they stand). A moved part shows up there without baking anything.
 
 **Lava animation** (`parts/lava.gdshader`, on every lava pool and the spire): the painted lava stays and its hot parts (the `heat` mask, built by the art tool) pulse in sequences. Slow heat waves roll south-east across the pool (`wave_period` 3.2 s), and every lava cell (`cell_size` ~26 texture px) flares on its own beat (`cell_period` 2.4 s), so the cells light up one after another. The dark rock stays as painted. It runs per client in the shader (no frames, no network) and works in the web build (GL Compatibility). Tune the strength per pool in the material (`glow`, `dim`, `hot_color`).
 

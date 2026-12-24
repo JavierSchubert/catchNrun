@@ -5,8 +5,8 @@ extends Control
 ## Frame / texture live in minimap.tscn + minimap_frame_style.tres.
 ## LMB recenters the camera. RMB issues a move. A-armed LMB issues attack-move.
 
-## Editor / fallback: the plain ground. In a match the map draws itself small (VolcanoMap.preview_image),
-## so moved or scaled map parts show up on the minimap too.
+## Editor / fallback: the plain ground. In a 3D match the picture of the 3D map (ModelPictures); in the
+## 2D view the map draws itself small (VolcanoMap.preview_image).
 const DEFAULT_MAP_TEXTURE := preload("res://assets/sprites/maps/volcano_map/ground.png")
 const PREVIEW_WIDTH := 512
 const MAP_INSET := 3.0
@@ -22,7 +22,9 @@ const MAP_INSET := 3.0
 		frame_style = value
 		_apply_frame_style()
 
-var _preview_applied := false
+## View the map picture belongs to: -1 none yet, 0 2D, 1 3D.
+var _shown_view := -1
+var _preview: Texture2D
 
 @onready var _frame: Panel = %Frame
 @onready var _map_rect: TextureRect = %MapRect
@@ -42,7 +44,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _preview_applied:
+	if _shown_view != int(WorldView.is_3d):
 		_apply_map_preview()
 	if _dots != null:
 		_dots.queue_redraw()
@@ -140,7 +142,13 @@ func _apply_map_preview() -> void:
 	var map := VolcanoMap.find_in(get_tree())
 	if map == null:
 		return
-	_preview_applied = true
-	var image := map.preview_image(PREVIEW_WIDTH)
-	if image != null:
-		map_texture = ImageTexture.create_from_image(image)
+	_shown_view = int(WorldView.is_3d)
+	if WorldView.is_3d:
+		map_texture = ModelPictures.MINIMAP
+		return
+	if _preview == null:
+		var image := map.preview_image(PREVIEW_WIDTH)
+		if image != null:
+			_preview = ImageTexture.create_from_image(image)
+	if _preview != null:
+		map_texture = _preview

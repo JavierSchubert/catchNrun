@@ -124,8 +124,10 @@ func _player_row(peer_id: int, player_name: String, displayed_role: int, sprite_
 		sprite_button.name = "SpriteOption%d" % (index + 1)
 		sprite_button.custom_minimum_size = Vector2(32, 32)
 		sprite_button.ignore_texture_size = true
+		## The pictures are much larger than the button.
+		sprite_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-		sprite_button.texture_normal = Unit.sprite_texture(index, sprite_role)
+		sprite_button.texture_normal = ModelPictures.portrait(index, sprite_role)
 		sprite_button.texture_pressed = sprite_button.texture_normal
 		sprite_button.disabled = not can_choose_sprite
 		sprite_button.modulate = Color(1.0, 0.8, 0.45) if index == sprite_index else Color.WHITE

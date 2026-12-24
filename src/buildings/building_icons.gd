@@ -1,5 +1,7 @@
 class_name BuildingIcons
 extends RefCounted
+## Pictures of structures: `icon_*` for the HUD (pictures of the 3D models, ModelPictures),
+## `art_for_def` / `texture_for_level` for the 2D view.
 
 const SIZE := 128
 const CRYSTAL_ICON_SIZE := 48
@@ -64,11 +66,28 @@ static func icon_for_kind(kind: BuildingDef.Kind) -> Texture2D:
 static func icon_for_def(def: BuildingDef, level: int = 1) -> Texture2D:
 	if def == null:
 		return _fallback_icon()
-	return texture_for_level(key_for_kind(def.kind), level, def.max_level)
+	return _icon(key_for_kind(def.kind), level, def.max_level)
 
 
 static func icon_for(building_key: String) -> Texture2D:
-	return texture_for_level(building_key, 1, 20)
+	return _icon(building_key, 1, 1)
+
+
+static func _icon(building_key: String, level: int, max_level: int) -> Texture2D:
+	var picture := ModelPictures.structure(building_key, level, max_level)
+	return picture if picture != null else _fallback_icon()
+
+
+## Structure on the ground in the 2D view.
+static func art_for_def(def: BuildingDef, level: int) -> Texture2D:
+	return texture_for_level(key_for_kind(def.kind), level, def.max_level)
+
+
+## Which of `count` looks a structure has: equal steps over all its levels.
+static func stage(level: int, max_level: int, count: int) -> int:
+	var level_count := maxi(max_level, 1)
+	@warning_ignore("integer_division")
+	return mini((clampi(level, 1, level_count) - 1) * count / level_count, count - 1)
 
 
 static func texture_for_level(building_key: String, level: int, max_level: int) -> Texture2D:
@@ -77,14 +96,7 @@ static func texture_for_level(building_key: String, level: int, max_level: int) 
 	var textures: Array = BUILDING_TEXTURES.get(building_key, [])
 	if textures.is_empty():
 		return _fallback_icon()
-	var level_count := maxi(max_level, 1)
-	var current_level := clampi(level, 1, level_count)
-	@warning_ignore("integer_division")
-	var texture_index := mini(
-		((current_level - 1) * textures.size()) / level_count,
-		textures.size() - 1,
-	)
-	return textures[texture_index]
+	return textures[stage(level, max_level, textures.size())]
 
 
 ## Crystal currency icon for resource bar / costs. Uses the painted asset (not a pixel diamond).

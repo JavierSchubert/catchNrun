@@ -157,7 +157,7 @@ func _test_building_icons() -> void:
 		var icon := BuildingIcons.icon_for(key)
 		_check(icon != null, "%s has a building icon" % key)
 		if icon != null:
-			_check(icon.get_width() == BuildingIcons.SIZE, "%s icon has the expected width" % key)
+			_check(icon.get_width() == ModelPictures.SIZE, "%s icon has the expected width" % key)
 	_check(
 		BuildingIcons.texture_for_level("tower", 5, 20)
 			== load("res://assets/sprites/buildings/tower_128/tower_blue_01.png"),

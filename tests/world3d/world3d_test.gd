@@ -47,6 +47,45 @@ func _test_catalog() -> void:
 		_check(_names().has(name), "catalog has " + name)
 
 
+## The HUD shows pictures of the very model that stands in the match.
+func _test_pictures(map: VolcanoMap) -> void:
+	for i in Unit.SPRITE_COUNT:
+		_check(_file(ModelPictures.portrait(i, RoleConfig.Role.HUNTER)) == UnitModel.HUNTERS[i], "Hunter portrait %d" % i)
+		_check(_file(ModelPictures.portrait(i, RoleConfig.Role.RUNNER)) == UnitModel.RUNNERS[i], "Runner portrait %d" % i)
+	for kind: BuildingDef.Kind in StructureModel.MODELS:
+		var def := ConstructionManager.def_for(BuildingIcons.key_for_kind(kind))
+		for level in range(1, def.max_level + 1):
+			var model: StringName = StructureModel.MODELS[kind]
+			_check(_file(BuildingIcons.icon_for_def(def, level)) == "%s_%d" % [model, StructureModel.tier_for(model, level, def.max_level)],
+				"%s level %d shows its parts" % [model, level])
+	## Minimap picture: plateaus are the bright areas. Fails when the map moved but not the picture.
+	var picture := ModelPictures.MINIMAP.get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	var bounds := PlateauMap.world_bounds()
+	_check(absf(float(picture.get_width()) / picture.get_height() - bounds.size.x / bounds.size.y) < 0.01, "minimap picture has the shape of the map")
+	var middle_grey := _brightness(picture)
+	for i in range(1, map.plateau_parts().size() + 1):
+		var at := (map.plateau_point(i) - bounds.position) / bounds.size * Vector2(picture.get_size())
+		var part := picture.get_region(Rect2i(Vector2i(at) - Vector2i(8, 8), Vector2i(16, 16)))
+		_check(_brightness(part) > middle_grey * 1.1, "minimap picture has plateau %d" % i)
+
+
+## Average brightness of a picture, 0..1.
+func _brightness(picture: Image) -> float:
+	var grey := picture.duplicate() as Image
+	grey.clear_mipmaps()
+	grey.convert(Image.FORMAT_L8)
+	var sum := 0
+	for value in grey.get_data():
+		sum += value
+	return sum / 255.0 / grey.get_data_size()
+
+
+func _file(texture: Texture2D) -> String:
+	return texture.resource_path.get_file().get_basename()
+
+
 func _test_models() -> void:
 	for text: String in _names():
 		var view := ModelView.create(text)
@@ -177,9 +216,16 @@ func _test_switch() -> void:
 	_check(WorldView.is_3d and not map.visible, "3D replaces the 2D map art")
 	_check(get_viewport().canvas_cull_mask & game.visibility_layer == 0, "3D takes the 2D world off the screen")
 	_check(get_viewport().canvas_cull_mask & 1 == 1, "the HUD stays on the screen")
+	_test_pictures(map)
+	var minimap := (load("res://ui/hud/minimap/minimap.tscn") as PackedScene).instantiate() as MatchMinimap
+	game.add_child(minimap)
+	await _frames(2)
+	_check(minimap.map_texture == ModelPictures.MINIMAP, "3D: the minimap shows the 3D map")
 	game._show_3d(false)
 	await get_tree().process_frame
 	_check(not WorldView.is_3d and map.visible and get_viewport().get_camera_3d() == null, "back to 2D")
+	await _frames(2)
+	_check(minimap.map_texture != ModelPictures.MINIMAP, "2D: the minimap shows the 2D map")
 	_check(get_viewport().canvas_cull_mask & game.visibility_layer != 0, "the 2D world is back on the screen")
 	game._show_3d(true)
 	game.free()
@@ -345,7 +391,10 @@ func _test_effects(models: EntityModels, camera: Camera2D, runner: Unit, hunter:
 	var screen := get_viewport().canvas_transform * number.position
 	var head := WorldView.project(hunter_model.entity.global_position, hunter_model.position.y + hunter_model.top, view,
 		camera.global_position, camera.zoom.x)
-	_check(number.top_level and screen.distance_to(head) < 90.0, "a number is drawn at the model (%s, head %s)" % [screen, head])
+	var reach := (EntityModels.NUMBER_SIDE + FloatingNumber.OFFSET_RADIUS) * camera.zoom.x + 2.0
+	_check(number.top_level and absf(screen.x - head.x) < reach and absf(screen.y - head.y) < 60.0, "a number is drawn at the model (%s, head %s)" % [screen, head])
+	var bar := hunter_model.entity.get_node("HealthBar") as Control
+	_check(number.position.x - 12.0 > bar.global_position.x + bar.size.x * bar.scale.x, "and beside the health bar, not over it")
 	var low := number.position.y
 	await _frames(20)
 	_check(number.position.y < low - 5.0, "it rises")

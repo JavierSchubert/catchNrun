@@ -25,5 +25,6 @@ python -m venv venv && venv/bin/pip install bpy==5.3.1 pillow
 venv/bin/python art/blender/textures.py          # only after changes to the tileable images
 venv/bin/python art/blender/build.py             # everything, or: build.py tower guardian
 cd art/game && npm install && PYTHON=../../venv/bin/python node build.mjs   # game models; or: build.mjs tower wall
+godot --path . res://tests/world3d/hud_pictures_playground.tscn   # HUD pictures in assets/pictures (needs a display)
 cd art/moodboard && npm install && node build.mjs && node thumbs.mjs && node build.mjs && node check.mjs
 ```

@@ -636,8 +636,8 @@ func _test_role_selection() -> void:
 	if sprite_selector != null:
 		var hunter_option := sprite_selector.get_node_or_null("SpriteOption3") as TextureButton
 		_check(
-			hunter_option != null and hunter_option.texture_normal.resource_path.ends_with("Enemy_3.png"),
-			"the Hunter sprite selector shows Enemy assets"
+			hunter_option != null and hunter_option.texture_normal == ModelPictures.portrait(2, RoleConfig.Role.HUNTER),
+			"the Hunter sprite selector shows the Hunter models"
 		)
 	GameManager.request_side(RoleConfig.Role.RUNNER)
 	await get_tree().process_frame

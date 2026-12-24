@@ -1071,7 +1071,7 @@ func _apply_footprint_edge(half: Vector2, shown: bool) -> void:
 func _refresh_building_art() -> void:
 	if def == null or art == null:
 		return
-	var texture := BuildingIcons.icon_for_def(def, level)
+	var texture := BuildingIcons.art_for_def(def, level)
 	if art.texture != texture:
 		art.texture = texture
 	var size_cells := BuildGrid.positive_footprint(footprint)

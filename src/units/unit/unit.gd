@@ -856,6 +856,17 @@ func xp_fill_ratio() -> float:
 	return XpProgress.fill_ratio(level, xp)
 
 
+## Picture for the HUD.
+func portrait() -> Texture2D:
+	return ModelPictures.portrait(look(), role())
+
+
+## The look the player chose in the lobby (`sprite_index`), 0 without one.
+func look() -> int:
+	return clampi(int((GameManager.players.get(peer_id, {}) as Dictionary).get("sprite_index", 0)), 0, SPRITE_COUNT - 1)
+
+
+## Figure in the 2D view.
 static func sprite_texture(sprite_index: int, role_id: int) -> Texture2D:
 	var textures: Array = HUNTER_SPRITES if role_id == RoleConfig.Role.HUNTER else RUNNER_SPRITES
 	return textures[clampi(sprite_index, 0, SPRITE_COUNT - 1)] as Texture2D

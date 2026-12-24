@@ -175,7 +175,7 @@ Above the name label a small row of **status icons** (18 px, `SkillIcons`, dark 
 
 ## 8. Related map / camera notes
 
-- Active match map: `assets/maps/volcano_map/volcano_map.tscn` (ground + parts, docs/volcano_map.README.md §3); the minimap shows the same art composed at match start (`VolcanoMap.preview_image`), scaled to its 220×146 frame (3:2).
+- Active match map: `assets/maps/volcano_map/volcano_map.tscn` (ground + parts, docs/volcano_map.README.md §3); the minimap shows a picture of the 3D map (`ModelPictures.MINIMAP`; 2D view: the same art composed at match start, `VolcanoMap.preview_image`), scaled to its 220×146 frame (3:2).
 - Optional props + editor spawn-ring preview on the arena; gizmos hide at runtime.
 - Camera overscroll, UI-aware edge scroll, and no kill-recenter: `docs/controls.README.md` §2.
 - Context mouse cursors (sword, wrench, heal cross, ...): `docs/controls.README.md` §6.

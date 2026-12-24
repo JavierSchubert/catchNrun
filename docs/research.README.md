@@ -12,7 +12,7 @@ The Runner's long-term progression: a **Research Center** researches upgrades th
 | Research tier opened | 1 | 2 | 3 |
 
 - Build key `R` in the build panel, 2 × 2, **one per player** (`ConstructionManager.is_capped`, same rule as the Crystal Mine). Upgrade with `[R] Upgrade`.
-- Data: `balance/buildings/research_center.tres` (kind `RESEARCH_CENTER`, `research_cancel_refund` = 0.5). Scene: `src/buildings/research_center.tscn`. Placeholder art: `BuildingIcons.research_center_icon()`.
+- Data: `balance/buildings/research_center.tres` (kind `RESEARCH_CENTER`, `research_cancel_refund` = 0.5). Scene: `src/buildings/research_center.tscn`. HUD icon: picture of the 3D model (`ModelPictures`); 2D view: placeholder `BuildingIcons.research_center_icon()`.
 
 ## 2. Research system
 

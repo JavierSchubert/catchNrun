@@ -5,6 +5,8 @@ extends Node3D
 
 ## Game px around the visible ground in which models are still animated (they are taller than flat).
 const SCREEN_MARGIN := 220.0
+## Damage numbers rise beside the health bar of a unit, not over it (canvas px from its middle).
+const NUMBER_SIDE := 84.0
 
 var _models := {}
 var _ghosts := {}
@@ -218,7 +220,8 @@ func _place_numbers(viewport: Viewport, camera: Camera2D) -> void:
 			number.height = model.position.y + model.top * 0.75
 		elif number.height == INF:
 			number.height = WorldView.height_at(number.place)
-		number.show_at(EntityModel.on_canvas(viewport, camera, number.place, number.height))
+		var side := Vector2(NUMBER_SIDE, 0.0) if model is UnitModel else Vector2.ZERO
+		number.show_at(EntityModel.on_canvas(viewport, camera, number.place, number.height) + side)
 
 
 ## Structures stand in the fog like the ground under them; what gives sight is always lit.
