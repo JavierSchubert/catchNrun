@@ -22,6 +22,7 @@ const EARLY_GAME := "early_game"
 
 ## "Both characters are rich": every build, upgrade and shop level can be tried at once.
 const TEST_CRYSTALS := 1000000.0
+const TEST_MINERALS := 10000.0
 ## A `crystals` / `head_start` of MATCH_VALUE means "take the real balance value".
 const MATCH_VALUE := -1.0
 
@@ -129,6 +130,11 @@ static func uses_match_crystals(scenario_id: String) -> bool:
 static func crystals_for(scenario_id: String, match_starting: float) -> float:
 	var value := float(get_def(scenario_id).get("crystals", TEST_CRYSTALS))
 	return match_starting if value < 0.0 else value
+
+
+## Minerals the Runner starts with: plenty where the Crystals are plenty too.
+static func minerals_for(scenario_id: String, match_starting: float) -> float:
+	return match_starting if uses_match_crystals(scenario_id) else TEST_MINERALS
 
 
 ## Runner preparation seconds. `match_head_start` is MatchConfig.runner_head_start_duration,

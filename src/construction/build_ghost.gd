@@ -42,11 +42,11 @@ func _draw() -> void:
 		return
 	## The effect radius is measured from the footprint centre (= this node's origin).
 	RangeRing.draw_ring(self, Vector2.ZERO, effect_radius)
-	var rect := grid.footprint_world_rect(anchor_cell, footprint)
-	var local_rect := Rect2(rect.position - global_position, rect.size)
+	var corners := Transform2D(0.0, -global_position) * grid.footprint_corners(anchor_cell, footprint)
 	var fill := Color(0.25, 0.9, 0.4, 0.28) if valid else Color(0.95, 0.25, 0.25, 0.32)
-	draw_rect(local_rect, fill, true)
-	draw_rect(local_rect, border_color(), false, 2.0)
+	draw_colored_polygon(corners, fill)
+	corners.append(corners[0])
+	draw_polyline(corners, border_color(), 2.0)
 
 
 func border_color() -> Color:

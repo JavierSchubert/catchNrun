@@ -3,7 +3,7 @@ extends Node2D
 ## Local combat / regen feedback: a rising, fading number near the affected entity.
 ## Spawn from combat resolve sites only (not bare health_changed). Pattern matches MoveClickMarker.
 
-enum Kind { DAMAGE, CRIT, LIFESTEAL, REGEN, CRYSTAL }
+enum Kind { DAMAGE, CRIT, LIFESTEAL, REGEN, CRYSTAL, MINERAL }
 
 const COLOR_DAMAGE := Color(1.0, 1.0, 1.0, 1.0)
 const COLOR_CRIT := Color(1.0, 0.92, 0.25, 1.0)
@@ -73,6 +73,8 @@ static func color_for(kind: Kind) -> Color:
 			return COLOR_HEAL
 		Kind.CRYSTAL:
 			return COLOR_CRYSTAL
+		Kind.MINERAL:
+			return MineralDeposit.COLOR.lightened(0.25)
 		_:
 			return COLOR_DAMAGE
 
@@ -81,7 +83,7 @@ static func format_value(value: float, kind: Kind) -> String:
 	var rounded := value
 	var text := str(int(roundf(rounded))) if is_equal_approx(rounded, roundf(rounded)) else "%.1f" % rounded
 	match kind:
-		Kind.LIFESTEAL, Kind.REGEN, Kind.CRYSTAL:
+		Kind.LIFESTEAL, Kind.REGEN, Kind.CRYSTAL, Kind.MINERAL:
 			return "+%s" % text
 		_:
 			return text

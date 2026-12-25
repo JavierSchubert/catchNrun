@@ -1,13 +1,10 @@
 class_name SkillIcons
 extends RefCounted
-## Runtime-drawn skill icons (no art dependency, headless-safe) — same idea as
-## BuildingIcons.crystal_icon(). Add new skill ids here as actives land.
+## Skill icons (art/icons/make_icons.py). Add new skill ids here as actives land.
 
 const SIZE := 64
-const SEEK_COLOR := Color(0.35, 0.7, 1.0, 1.0)
-const SEEK_ACCENT := Color(0.85, 0.95, 1.0, 1.0)
-const REPAIR_COLOR := Color(0.35, 0.9, 0.65, 1.0)
-const REPAIR_ACCENT := Color(0.85, 1.0, 0.9, 1.0)
+const SEEK := preload("res://assets/sprites/icons/skill_seek.png")
+const REPAIR := preload("res://assets/sprites/icons/skill_repair.png")
 
 static var _cache: Dictionary = {}
 
@@ -18,9 +15,9 @@ static func icon_for(skill_id: String) -> Texture2D:
 	var texture: Texture2D
 	match skill_id:
 		"seek":
-			texture = seek_icon()
+			texture = SEEK
 		"repair":
-			texture = repair_icon()
+			texture = REPAIR
 		"plunder":
 			## Hunter Plunder (WP-32): the Crystal it pays out.
 			texture = BuildingIcons.crystal_icon()
@@ -38,40 +35,6 @@ static func _stat_icon_for(skill_id: String) -> Texture2D:
 		if skill.id == skill_id and skill.icon_stat >= 0:
 			return StatIcons.icon_large(skill.icon_stat)
 	return null
-
-
-static func seek_icon() -> ImageTexture:
-	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0, 0, 0, 0))
-	var center := Vector2(SIZE * 0.5, SIZE * 0.5)
-	_draw_ring(image, center, 22, SEEK_COLOR, 2)
-	_draw_ring(image, center, 12, SEEK_COLOR, 1)
-	## Reticle ticks: Seek reveals a spot you aim at (WP-43).
-	var c := Vector2i(center)
-	for tick in [Rect2i(c.x - 1, c.y - 30, 3, 10), Rect2i(c.x - 1, c.y + 20, 3, 10),
-			Rect2i(c.x - 30, c.y - 1, 10, 3), Rect2i(c.x + 20, c.y - 1, 10, 3)]:
-		image.fill_rect(tick, SEEK_ACCENT)
-	## Center pip.
-	image.fill_rect(Rect2i(int(center.x) - 2, int(center.y) - 2, 4, 4), SEEK_ACCENT)
-	return ImageTexture.create_from_image(image)
-
-
-static func repair_icon() -> ImageTexture:
-	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	image.fill(Color(0, 0, 0, 0))
-	var center := Vector2(SIZE * 0.5, SIZE * 0.5)
-	_draw_ring(image, center, 22, REPAIR_COLOR, 2)
-	image.fill_rect(Rect2i(int(center.x) - 2, int(center.y) - 10, 4, 20), REPAIR_ACCENT)
-	image.fill_rect(Rect2i(int(center.x) - 10, int(center.y) - 2, 20, 4), REPAIR_ACCENT)
-	return ImageTexture.create_from_image(image)
-
-
-static func _draw_ring(image: Image, center: Vector2, radius: int, color: Color, thickness: int) -> void:
-	for y in range(SIZE):
-		for x in range(SIZE):
-			var d := Vector2(x + 0.5, y + 0.5).distance_to(center)
-			if absf(d - float(radius)) <= float(thickness) * 0.5 + 0.25:
-				image.set_pixel(x, y, color)
 
 
 static func _fallback_icon() -> Texture2D:

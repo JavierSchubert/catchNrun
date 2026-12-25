@@ -16,8 +16,9 @@ const TOUGHNESS := "toughness"
 const FIRST_AID := "first_aid"
 const LIGHT_FEET := "light_feet"
 const DODGE_ROLL := "dodge_roll"
+const MINERAL_MINING := "mineral_mining"
 
-## All 12 research of Lastenheft §5.2, grouped by tab (ResearchDef.tab: Tower, Base, Character),
+## The 12 research of Lastenheft §5.2 and Mineral Mining, grouped by tab (ResearchDef.tab: Tower, Base, Character),
 ## tier 1 first inside each tab, so the cheap answers to an early Hunter come first.
 const DEFS: Array[ResearchDef] = [
 	preload("res://balance/research/tower_focus.tres"),
@@ -25,6 +26,7 @@ const DEFS: Array[ResearchDef] = [
 	preload("res://balance/research/tower_wound.tres"),
 	preload("res://balance/research/tower_warden.tres"),
 	preload("res://balance/research/repair_efficiency.tres"),
+	preload("res://balance/research/mineral_mining.tres"),
 	preload("res://balance/research/wall_shield.tres"),
 	preload("res://balance/research/heal_emergency.tres"),
 	preload("res://balance/research/heal_shield.tres"),
@@ -38,7 +40,7 @@ const DEFS: Array[ResearchDef] = [
 const SPEC_RESEARCH := [TOWER_FOCUS, TOWER_FROST, TOWER_WOUND, TOWER_WARDEN]
 
 ## Why a research cannot be started right now (Status.OK = it can).
-enum Status { OK, UNKNOWN, MAXED, NEEDS_TIER, NEEDS_REQUIREMENT, BUSY, NOT_READY }
+enum Status { OK, UNKNOWN, MAXED, NEEDS_TIER, NEEDS_REQUIREMENT, BUSY, NOT_READY, NEEDS_TOTAL }
 
 
 static func all() -> Array[ResearchDef]:
@@ -83,6 +85,14 @@ static func level_in(entry: Dictionary, research_id: String) -> int:
 	return 0
 
 
+## All finished research levels of a player together.
+static func total_levels(levels: Dictionary) -> int:
+	var total := 0
+	for level: int in levels.values():
+		total += level
+	return total
+
+
 ## Pure rule check used by the host (ConstructionManager) and the panel alike.
 ##   levels       research id -> level of the player
 ##   center_level the Research Center's level (gates the tier)
@@ -98,6 +108,8 @@ static func start_status(research_id: String, levels: Dictionary, center_level: 
 		return Status.NEEDS_TIER
 	if not def.requires.is_empty() and int(levels.get(def.requires, 0)) < 1:
 		return Status.NEEDS_REQUIREMENT
+	if total_levels(levels) < def.requires_total:
+		return Status.NEEDS_TOTAL
 	if busy:
 		return Status.BUSY
 	return Status.OK
@@ -114,6 +126,8 @@ static func status_text(research_id: String, status: Status) -> String:
 		Status.NEEDS_REQUIREMENT:
 			var required := get_def(def.requires) if def != null else null
 			return "Needs research: %s" % (required.display_name if required != null else "?")
+		Status.NEEDS_TOTAL:
+			return "Needs %d finished research levels first" % (def.requires_total if def != null else 0)
 		Status.BUSY:
 			return "Another research is running"
 		Status.NOT_READY:

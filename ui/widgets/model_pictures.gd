@@ -5,7 +5,7 @@ extends RefCounted
 
 const FOLDER := "res://assets/pictures/"
 const SIZE := 256
-## In the order of `sprite_index`, like UnitModel.
+## In the order of the skins, like UnitModel.
 const RUNNERS: Array[Texture2D] = [
 	preload("res://assets/pictures/runner_core.webp"),
 	preload("res://assets/pictures/runner_arc.webp"),
@@ -53,6 +53,15 @@ const STRUCTURES := {
 }
 const SHOP := preload("res://assets/pictures/item_shop.webp")
 const MINIMAP := preload("res://assets/pictures/minimap.webp")
+
+
+const RUNNER_NAMES: Array[String] = ["Core", "Arc", "Shield", "Orbit", "Spire"]
+const HUNTER_NAMES: Array[String] = ["Guardian", "Specter", "Archon", "Phaseblade", "Conduit"]
+
+
+static func skin_name(index: int, role: int) -> String:
+	var names := HUNTER_NAMES if role == RoleConfig.Role.HUNTER else RUNNER_NAMES
+	return names[clampi(index, 0, names.size() - 1)]
 
 
 static func portrait(sprite_index: int, role: int) -> Texture2D:

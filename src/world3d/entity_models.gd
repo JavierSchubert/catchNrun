@@ -65,6 +65,7 @@ func preview() -> StructureModel:
 
 func refresh(delta: float) -> void:
 	_frames += 1
+	_drop_changed_skins()
 	_add_new()
 	_remove_gone()
 	_refresh_ghosts()
@@ -79,6 +80,8 @@ func refresh(delta: float) -> void:
 		model.structures = structures
 		if model is StructureModel:
 			model.shade(_light_at(model as StructureModel), (model as StructureModel)._tint, delta if _frames > 1 else 1.0)
+		elif model is MineralModel:
+			model.shade(_ground_light(model.entity.global_position), Color.WHITE, delta if _frames > 1 else 1.0)
 		model.follow(delta, camera == null or area.has_point(model.entity.global_position))
 		if camera != null:
 			model.place_chrome(viewport, camera)
@@ -104,6 +107,16 @@ func pick(from: Vector3, direction: Vector3) -> Node2D:
 	return found
 
 
+## The sandbox may change a skin in the middle of a match: _add_new builds the new model.
+func _drop_changed_skins() -> void:
+	for id: int in _models.keys():
+		var model := _models[id] as UnitModel
+		if model != null and is_instance_valid(model.entity) and model.unit.look() != model.look:
+			model.release_chrome()
+			model.queue_free()
+			_models.erase(id)
+
+
 func _add_new() -> void:
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
@@ -118,6 +131,9 @@ func _add_new() -> void:
 		if building != null and building.def != null and not building.is_queued_for_deletion() \
 				and not _models.has(building.get_instance_id()):
 			_add(building, StructureModel.create(building))
+	for node: Node2D in get_tree().get_nodes_in_group(MineralDeposit.GROUP):
+		if not _models.has(node.get_instance_id()):
+			_add(node, MineralModel.create(node))
 	for node in get_tree().get_nodes_in_group("item_shop"):
 		if node is ItemShop and not _models.has(node.get_instance_id()):
 			_add(node, StructureModel.create_shop(node))
@@ -207,6 +223,7 @@ func _follow_preview() -> void:
 		_preview_kind = ghost.def.kind
 		add_child(_preview)
 	_preview.place_at(ghost.global_position)
+	_preview.turn(ghost.grid.footprint_angle(ghost.anchor_cell))
 	_preview.view.set_shader_value(&"color", ghost.border_color())
 
 

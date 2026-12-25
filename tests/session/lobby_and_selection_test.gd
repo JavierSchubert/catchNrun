@@ -27,6 +27,7 @@ func _run() -> void:
 	_test_sandbox_panels_minimize()
 	_test_sandbox_roster()
 	_test_sprite_sync_data()
+	await _test_skin_screen()
 	_test_health_bar()
 	_test_match_presentation()
 	await _test_lobby()
@@ -342,11 +343,34 @@ func _first_of_type(root: Node, type_name: String) -> Node:
 
 func _test_sprite_sync_data() -> void:
 	var normalized := GameManager._normalize_players({
-		1: {"name": "Ada", "sprite_index": 3},
+		1: {"name": "Ada", "skins": PackedInt32Array([1, 3])},
 		2: {"name": "Bo"},
 	})
-	_check(int(normalized[1].sprite_index) == 3, "sprite selection survives roster synchronization")
-	_check(int(normalized[2].sprite_index) == 0, "missing sprite selection gets the default")
+	_check(normalized[1].skins == PackedInt32Array([1, 3]), "both skins survive roster synchronization")
+	_check(normalized[2].skins == PackedInt32Array([0, 0]), "a missing skin choice gets the default")
+
+
+## The skin screen in the sandbox: one choice per role, worn at once and kept for the next match.
+func _test_skin_screen() -> void:
+	var kept := SettingsManager.skins.duplicate()
+	GameManager.prepare_sandbox()
+	var screen := SkinScreen.open_over(self, RoleConfig.Role.RUNNER)
+	await get_tree().process_frame
+	screen.card(3).pressed.emit()
+	_check(GameManager.skin_of(GameManager.SANDBOX_RUNNER_ID, RoleConfig.Role.RUNNER) == 3, "a card dresses the Runner")
+	screen.show_role(RoleConfig.Role.HUNTER)
+	screen.card(1).pressed.emit()
+	_check(GameManager.skin_of(GameManager.SANDBOX_HUNTER_ID, RoleConfig.Role.HUNTER) == 1, "the Hunter tab dresses the Hunter")
+	_check(GameManager.skin_of(GameManager.SANDBOX_RUNNER_ID, RoleConfig.Role.RUNNER) == 3, "each role keeps its own skin")
+	GameManager.set_skin(RoleConfig.Role.HUNTER, GameManager.SPRITE_COUNT)
+	_check(SettingsManager.skin_for(RoleConfig.Role.HUNTER) == 1, "an unknown skin is ignored")
+	screen.close()
+	GameManager._reset_to_lobby_local()
+	GameManager.prepare_sandbox()
+	_check(GameManager.skin_of(GameManager.SANDBOX_HUNTER_ID, RoleConfig.Role.HUNTER) == 1, "the next match starts with the chosen skins")
+	GameManager._reset_to_lobby_local()
+	SettingsManager.skins = kept
+	await get_tree().process_frame
 
 
 func _test_health_bar() -> void:
@@ -378,9 +402,9 @@ func _test_health_bar() -> void:
 
 func _test_match_presentation() -> void:
 	GameManager.players[1] = _entry("Runner", RoleConfig.Role.RUNNER)
-	GameManager.players[1].sprite_index = 2
+	GameManager.players[1].skins = PackedInt32Array([0, 2])
 	GameManager.players[2] = _entry("Hunter", RoleConfig.Role.HUNTER)
-	GameManager.players[2].sprite_index = 4
+	GameManager.players[2].skins = PackedInt32Array([4, 0])
 	var scene_paths := [
 		"res://src/units/runner/runner.tscn",
 		"res://src/units/hunter/hunter.tscn",
@@ -604,7 +628,7 @@ func _test_role_selection() -> void:
 			sprite_option.pressed.emit()
 			await get_tree().process_frame
 			await get_tree().process_frame
-			_check(int(GameManager.players[1].sprite_index) == 2, "choosing a sprite updates the local roster entry")
+			_check(GameManager.skin_of(1, RoleConfig.Role.RUNNER) == 2, "choosing a sprite updates the local roster entry")
 
 	GameManager.request_side(RoleConfig.Role.HUNTER)
 	await get_tree().process_frame
@@ -683,7 +707,7 @@ func _entry(player_name: String, preferred_role: int) -> Dictionary:
 		"name": player_name,
 		"preferred_role": preferred_role,
 		"role": RoleConfig.Role.RUNNER,
-		"sprite_index": 0,
+		"skins": PackedInt32Array([0, 0]),
 		"alive": true,
 	}
 

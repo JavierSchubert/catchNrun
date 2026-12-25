@@ -23,7 +23,7 @@ static func from_polygons(tops: Array[PackedVector2Array], ramps: Array[PackedVe
 		result._top_boxes.append(_box(top))
 	for i in mini(ramps.size(), tops.size()):
 		if ramps[i].size() == 4:
-			result._ramps.append(_from_top_edge(ramps[i], tops[i]))
+			result._ramps.append(from_top_edge(ramps[i], tops[i]))
 			result._ramp_boxes.append(_box(ramps[i]))
 	return result
 
@@ -42,7 +42,7 @@ func at(place: Vector2) -> float:
 
 
 ## The ramp's corners, starting with the edge that touches the plateau.
-static func _from_top_edge(ramp: PackedVector2Array, top: PackedVector2Array) -> PackedVector2Array:
+static func from_top_edge(ramp: PackedVector2Array, top: PackedVector2Array) -> PackedVector2Array:
 	var first := 0
 	var nearest := INF
 	for i in 4:

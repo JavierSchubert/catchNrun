@@ -53,6 +53,7 @@ static func create(p_building: Building) -> StructureModel:
 	model.setup(p_building, MODELS[p_building.def.kind], float(maxi(cells.x, cells.y)) if dummy else 1.0)
 	model._tint = DUMMY_TINT if dummy else Color.WHITE
 	model._last_health = p_building.health.current
+	model.turn(p_building.facing_angle())
 	model._show_level()
 	if p_building.is_heal_tower():
 		model.beam = EnergyBeam.new()
@@ -80,6 +81,7 @@ static func create_ghost(known: VisionKnowledge.LastKnownBuilding) -> StructureM
 		model.view.set_shader_value(&"energy", plasma_color(known.level, ConstructionManager.def_for(BuildingIcons.key_for_kind(known.kind)).max_level))
 	model.view.hold(&"build" if known.under_construction else &"idle", 0.5 if known.under_construction else 0.0)
 	model.place_at(known.position)
+	model.turn(known.angle)
 	model._light = 0.5
 	model.shade(0.5, GHOST_TINT, 0.0)
 	return model
@@ -93,6 +95,11 @@ static func create_preview(kind: BuildingDef.Kind) -> StructureModel:
 	model.view.make_hologram()
 	model.view.hold(&"idle", 0.0)
 	return model
+
+
+## Turns the model by a 2D angle (game rotation runs the other way round than the 3D yaw).
+func turn(angle: float) -> void:
+	view.rotation.y = -angle
 
 
 ## Parts are added in equal steps over all levels.

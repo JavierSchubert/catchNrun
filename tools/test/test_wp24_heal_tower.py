@@ -96,7 +96,7 @@ def test_heal_tower_upgrade_is_plain() -> None:
     cm = _read("src/construction/construction_manager.gd")
     upgrade = _func_body(cm, "_server_upgrade")
     assert "pick" not in upgrade
-    assert upgrade.index("can_upgrade()") < upgrade.index("try_spend_crystals") < upgrade.index("begin_upgrade()")
+    assert upgrade.index("can_upgrade()") < upgrade.index("GameManager.try_spend(") < upgrade.index("begin_upgrade()")
 
 
 def test_heal_tower_def_values() -> None:

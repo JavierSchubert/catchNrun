@@ -12,6 +12,7 @@
 [ext_resource type="Script" uid="uid://d7u872yu7cp6" path="res://src/vision/entity_vision_presenter.gd" id="11_presenter"]
 [ext_resource type="Script" uid="uid://cm7mtalbjbyif" path="res://src/vision/last_known_building_layer.gd" id="12_ghosts"]
 [ext_resource type="Script" uid="uid://d3r1y1odw7x0y" path="res://src/vision/world_fog_overlay.gd" id="13_fog"]
+[ext_resource type="Script" path="res://src/economy/minerals/mineral_field.gd" id="14_minerals"]
 
 [node name="Match" type="Node2D" unique_id=1631963897]
 visibility_layer = 2
@@ -21,6 +22,9 @@ runner_scene = ExtResource("3_runner")
 
 [node name="VolcanoMap" parent="." unique_id=54884079 instance=ExtResource("6_map")]
 position = Vector2(-2304, -1536)
+
+[node name="MineralField" type="Node2D" parent="."]
+script = ExtResource("14_minerals")
 
 [node name="Players" type="Node2D" parent="." unique_id=546494604]
 

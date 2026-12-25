@@ -59,7 +59,7 @@ Keep `Plateau1…N` in order: plateau *i* is vision level *i*, and its ramp is r
 | `Plateaus/PlateauN/Ramp` | Area2D, layer 0 (data) | the stairs; `PlateauN` metadata `gate_cells`, `gate_axis`, `gate_door` (generated) |
 | `Spawns/Player1…4`, `Spawns/Hunter` | Marker2D | Runner spawns (more players share them in a small ring) and the Hunter spawn |
 | `ShopSpot` | Marker2D | Item Shop centre, south of the lava spire |
-| `Loot` | Marker2D | reserved for resource deposits (WP-29) |
+| `Deposits/Deposit*` | Marker2D | places for mineral deposits (`economy.README.md` §2.3); free lowland |
 
 Units collide with `obstacle | building`, and `PlacementValidator` rejects footprints on `obstacle`, so nothing walks or builds on cliffs, bands, rails, lava or the spire. **Building is allowed everywhere else**, in the lowland and on the plateaus (decision 2026-12-02).
 
@@ -111,6 +111,7 @@ The cliff band keeps the Hunter away from the rim, so his melee never reaches st
   - open map → both bodies reach every plateau
   - all gates built → the Hunter reaches no plateau (Runners may pass the end gaps)
   - gates built with their `gate_door` left free → the Runner reaches every plateau, the Hunter none
+  - only the three Wall places across each ramp top built → nobody passes; the middle one left free → only the Runner (`construction.README.md` §2.2)
 
 ## 7. Camera
 

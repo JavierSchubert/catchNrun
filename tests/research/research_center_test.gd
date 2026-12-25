@@ -8,6 +8,8 @@ const CENTER_SCENE := preload("res://src/buildings/research_center.tscn")
 const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
 const ActionButton := preload("res://ui/hud/widgets/hotkey_action_button.gd")
 const TowerSpecText := preload("res://src/research/tower_spec_text.gd")
+const WALL_SCENE := preload("res://src/buildings/wall.tscn")
+const MINE_SCENE := preload("res://src/buildings/crystal_mine.tscn")
 const OWNER := 1
 const BUDGET := 100000.0
 
@@ -26,6 +28,8 @@ func _ready() -> void:
 	_panel.set_process(false)
 	_selection.set_process(false)
 	_test_one_center_per_player()
+	_test_upgrade_requirements()
+	_test_mining_research_needs_loops()
 	_test_start_rules()
 	_test_start_countdown_finish()
 	_test_cancel_refund()
@@ -179,7 +183,13 @@ func _test_building_panel_research_button() -> void:
 	_eq(research_button.caption(), "[E] Research", "Research is on E")
 	_eq(_panel._upgrade_button.caption(), "[R] Upgrade", "the center upgrades with R")
 	_unhandled_key(KEY_R)
+	_check(center.state == Building.State.IDLE, "R does nothing while the required building is missing")
+	var needed := _meet_requirements(center.def, 2)
+	_refresh()
+	_unhandled_key(KEY_R)
 	_check(center.state == Building.State.UPGRADING, "R upgrades the Research Center")
+	for building in needed:
+		_free(building)
 	center.state = Building.State.IDLE
 	_unhandled_key(KEY_E)
 	_check(_research_panel.is_open(), "E opens the research panel")
@@ -274,6 +284,69 @@ func _test_spec_stat_text(tower: Building) -> void:
 	var plain := _owned(TOWER_SCENE, "NoSpecTower")
 	_eq(TowerSpecText.stat_line(plain), "No spec", "a Tower without a spec says so")
 	_free(plain)
+
+
+## Upgrades that need other buildings and Minerals (docs/construction.README.md §3.1).
+func _test_upgrade_requirements() -> void:
+	var def := ConstructionManager.def_for("wall")
+	var level := 0
+	for next in range(2, def.max_level + 1):
+		if not def.requirements_for_level(next).is_empty() and def.minerals_for_level(next) > 0.0:
+			level = next
+			break
+	_check(level > 0, "some Wall level needs a building and Minerals")
+	var wall := _owned(WALL_SCENE, "RuleWall")
+	wall.level = level - 1
+	_check(not _construction.unmet_requirements(OWNER, def, level).is_empty(), "the Wall level lacks its buildings")
+	GameManager.grant_minerals(OWNER, 1000.0)
+	_construction._server_upgrade(OWNER, wall.name)
+	_check(wall.state == Building.State.IDLE, "the host rejects the upgrade without the buildings")
+	var needed := _meet_requirements(def, level)
+	_check(_construction.unmet_requirements(OWNER, def, level).is_empty(), "with the buildings nothing is missing")
+	_check(not _construction.unmet_requirements(2, def, level).is_empty(), "a team mate's buildings do not count")
+	needed[0].state = Building.State.UNDER_CONSTRUCTION
+	_check(not _construction.unmet_requirements(OWNER, def, level).is_empty(), "a building site does not count")
+	needed[0].state = Building.State.IDLE
+	GameManager.try_spend(OWNER, 0.0, GameManager.minerals_for(OWNER))
+	var crystals := GameManager.crystals_for(OWNER)
+	_construction._server_upgrade(OWNER, wall.name)
+	_check(wall.state == Building.State.IDLE, "the host rejects the upgrade without Minerals")
+	_near(GameManager.crystals_for(OWNER), crystals, "a rejected upgrade costs no Crystals")
+	GameManager.grant_minerals(OWNER, def.minerals_for_level(level))
+	_construction._server_upgrade(OWNER, wall.name)
+	_check(wall.state == Building.State.UPGRADING, "with buildings, Crystals and Minerals the upgrade starts")
+	_near(GameManager.minerals_for(OWNER), 0.0, "the upgrade takes its Minerals")
+	_near(crystals - GameManager.crystals_for(OWNER), def.cost_for_level(level), "and its Crystals")
+	for building in needed + [wall] as Array[Building]:
+		_free(building)
+
+
+func _test_mining_research_needs_loops() -> void:
+	var center := _center("LoopCenter")
+	var lab := center.research_lab()
+	var def := ResearchCatalog.get_def(ResearchCatalog.MINERAL_MINING)
+	center.level = def.tier
+	_check(def.requires_total > 0, "Mineral Mining comes after other research")
+	_eq(lab.start_status(def.id), ResearchCatalog.Status.NEEDS_TOTAL, "it is locked at first")
+	GameManager.set_research_level(OWNER, ResearchCatalog.TOWER_FROST, def.requires_total)
+	_eq(lab.start_status(def.id), ResearchCatalog.Status.OK, "enough finished levels unlock it")
+	GameManager.set_research_level(OWNER, ResearchCatalog.TOWER_FROST, 0)
+	_free(center)
+
+
+## Places every building `def` needs for `level`, at the needed level, and grants the Minerals.
+func _meet_requirements(def: BuildingDef, level: int) -> Array[Building]:
+	var scenes := {
+		BuildingDef.Kind.CRYSTAL_MINE: MINE_SCENE, BuildingDef.Kind.RESEARCH_CENTER: CENTER_SCENE,
+		BuildingDef.Kind.TOWER: TOWER_SCENE, BuildingDef.Kind.WALL: WALL_SCENE,
+	}
+	var placed: Array[Building] = []
+	for line in def.requirements_for_level(level):
+		var building := _owned(scenes[line.needs], "Needed%d" % placed.size())
+		building.level = line.needs_level
+		placed.append(building)
+	GameManager.grant_minerals(OWNER, def.minerals_for_level(level))
+	return placed
 
 
 func _center(node_name: String) -> Building:

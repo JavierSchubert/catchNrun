@@ -24,6 +24,7 @@ func _ready() -> void:
 	await _test_light_feet()
 	await _test_dodge_roll()
 	await _test_dodge_slot()
+	await _test_mineral_mining()
 	if _failures.is_empty():
 		print("PASS: runner research")
 		get_tree().quit(0)
@@ -50,6 +51,62 @@ func _test_repair_efficiency() -> void:
 		var expected := per_second * (1.0 + (bonus[lvl - 1] if lvl > 0 else 0.0))
 		_near(wall.health.current - before, expected, "repair level %d heals %s per second" % [lvl, expected])
 	_free([wall, runner])
+
+
+## Minerals (docs/economy.README.md §2.3): locked without the research, walk there, one load per
+## dig, stopped by an order or damage, and a dry deposit comes back elsewhere.
+func _test_mineral_mining() -> void:
+	_reset()
+	var config := GameManager.economy_config
+	var field := MineralField.new()
+	add_child(field)
+	var places: Array[Vector2] = []
+	for i in config.mineral_deposit_count + 2:
+		places.append(Vector2(-1800.0 + 500.0 * i, 1000.0))
+	field.setup(places)
+	_check(field.filled().size() == config.mineral_deposit_count, "the field starts with the configured number of deposits")
+	var deposit := field.filled()[0]
+	var runner := await _runner("DigRunner", deposit.global_position + Vector2(0.0, -300.0))
+	runner.set_physics_process(true)
+	runner._server_begin_mine(deposit)
+	_check(not runner.is_mining(), "no digging without the research")
+	GameManager.set_research_level(OWNER, "mineral_mining", 1)
+	var before := GameManager.minerals_for(OWNER)
+	runner._server_begin_mine(deposit)
+	_check(runner.is_mining(), "the research unlocks digging")
+	await _frames(240, func() -> bool: return MineralMining.in_range(runner, deposit))
+	_check(MineralMining.in_range(runner, deposit), "the Runner walks to the deposit")
+	_near(GameManager.minerals_for(OWNER), before, "nothing before the first load is dug out")
+	var full := deposit.remaining
+	await _frames(ceili(config.mineral_dig_seconds * 60.0) + 30, func() -> bool: return deposit.remaining < full)
+	_near(GameManager.minerals_for(OWNER) - before, MineralMining.load_size(OWNER), "one dig brings one load")
+	_near(full - deposit.remaining, MineralMining.load_size(OWNER), "and the deposit shrinks by it")
+	await _frames(20)
+	_check(runner.mining_progress > 0.0, "digging goes on by itself")
+	runner.health.take_damage(1.0, runner.stats.final_value(StatBlock.Stat.MAX_HEALTH))
+	await _frames(2)
+	_check(not runner.is_mining() and runner.mining_progress == 0.0, "damage stops the digging")
+	runner._server_begin_mine(deposit)
+	await _frames(5)
+	runner._stop_channels()
+	_check(not runner.is_mining(), "another order stops the digging")
+	deposit.take(deposit.remaining)
+	runner._server_begin_mine(deposit)
+	_check(not runner.is_mining(), "a dry deposit cannot be dug")
+	field._physics_process(0.1)
+	_check(field.filled().size() == config.mineral_deposit_count - 1, "a dry deposit stays dry for a while")
+	field._physics_process(config.mineral_respawn_seconds)
+	_check(field.filled().size() == config.mineral_deposit_count, "then another place holds Minerals")
+	GameManager.set_research_level(OWNER, "mineral_mining", 0)
+	_free([runner, field])
+
+
+## Waits up to `count` physics frames, or until `done`.
+func _frames(count: int, done := Callable()) -> void:
+	for i in count:
+		if done.is_valid() and done.call():
+			return
+		await get_tree().physics_frame
 
 
 func _test_toughness() -> void:

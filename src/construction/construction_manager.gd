@@ -18,6 +18,8 @@ const RESEARCH_CENTER_DEF: BuildingDef = preload("res://balance/buildings/resear
 
 ## 64 px since the 2026-12-02 rescale (was 48): a ramp gate takes 2–3 Walls.
 const CELL_SIZE := 64.0
+## A Wall snaps to a ramp slot whose centre is this close to the cursor (share of a cell).
+const SLOT_SNAP := 0.75
 
 var grid := BuildGrid.new(
 	CELL_SIZE,
@@ -37,6 +39,33 @@ func _ready() -> void:
 	## WP-39: nothing is built in the Item Shop sanctuary (host check, ghost and raster alike).
 	validator.no_build_zones = func() -> Array[Rect2]: return ItemShop.sanctuary_zones(get_tree())
 	building_spawner.spawn_function = _spawn_building
+	add_ramp_slots(VolcanoMap.find_in(get_tree()))
+
+
+## Walls also fit across the top of every ramp, off the raster (docs/construction.README.md §2.1).
+## Runs on every peer; the slots come from the map, so all of them agree on the keys.
+func add_ramp_slots(map: VolcanoMap) -> void:
+	if map == null:
+		return
+	for ramp in range(1, map.ramp_count() + 1):
+		var places := map.ramp_top_slots(ramp, grid.cell_size)
+		for i in places.size():
+			grid.add_slot(ramp, i, places[i].origin, places[i].get_rotation())
+
+
+## The anchor a click at `world` means for this structure: a ramp slot near the cursor for a
+## Wall, else the raster cell.
+func snap_anchor(building_key: String, world: Vector2) -> Vector2i:
+	var def := def_for(building_key)
+	var cell := grid.snap_anchor_cell(world, def.footprint if def != null else Vector2i.ONE)
+	if def == null or def.kind != BuildingDef.Kind.WALL:
+		return cell
+	return grid.nearest_slot(world, grid.cell_size * SLOT_SNAP, cell)
+
+
+## Ramp slots are for Walls only.
+func _fits_slot(def: BuildingDef, anchor_cell: Vector2i) -> bool:
+	return def.kind == BuildingDef.Kind.WALL or not grid.is_slot(anchor_cell)
 
 
 static func scene_for(building_key: String) -> PackedScene:
@@ -81,7 +110,7 @@ enum PlaceResult {
 ## not matter, and the builder's own body is ignored: it will step off the spot.
 func can_place_preview(building_key: String, anchor_cell: Vector2i) -> bool:
 	var def := def_for(building_key)
-	if def == null:
+	if def == null or not _fits_slot(def, anchor_cell):
 		return false
 	var peer_id := _local_peer_id()
 	if is_capped(peer_id, building_key, true):
@@ -141,6 +170,29 @@ func owned_of_kind(peer_id: int, kind: BuildingDef.Kind) -> Building:
 	return null
 
 
+## Highest level among the finished structures of `kind` this player owns; 0 = none.
+func best_level(peer_id: int, kind: BuildingDef.Kind) -> int:
+	var best := 0
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building == null or building.def == null or building.owner_peer_id != peer_id \
+				or building.def.kind != kind or building.is_queued_for_deletion() or not building.is_alive() \
+				or building.state == Building.State.UNDER_CONSTRUCTION:
+			continue
+		best = maxi(best, building.level)
+	return best
+
+
+## The buildings this player still lacks before `def` can be raised to `level` (host rule and
+## building panel alike).
+func unmet_requirements(peer_id: int, def: BuildingDef, level: int) -> Array[BuildingRequirement]:
+	var missing: Array[BuildingRequirement] = []
+	for line in def.requirements_for_level(level):
+		if best_level(peer_id, line.needs) < line.needs_level:
+			missing.append(line)
+	return missing
+
+
 ## One-per-player structures: the Crystal Mine and the Research Center. `include_queued` also
 ## counts a site the builder has queued but not placed yet.
 func is_capped(peer_id: int, building_key: String, include_queued: bool) -> bool:
@@ -175,7 +227,7 @@ func _server_request_build(peer_id: int, building_key: String, anchor_cell: Vect
 	if not multiplayer.is_server() or not _can_build(peer_id):
 		return
 	var def := def_for(building_key)
-	if def == null:
+	if def == null or not _fits_slot(def, anchor_cell):
 		return
 	var unit := builder_unit(peer_id)
 	if unit == null:
@@ -198,7 +250,7 @@ func place_now(peer_id: int, building_key: String, anchor_cell: Vector2i) -> Pla
 	if not multiplayer.is_server() or not _can_build(peer_id):
 		return PlaceResult.REJECTED
 	var def := def_for(building_key)
-	if def == null or not grid.contains_footprint(anchor_cell, def.footprint):
+	if def == null or not _fits_slot(def, anchor_cell) or not grid.contains_footprint(anchor_cell, def.footprint):
 		return PlaceResult.REJECTED
 	if is_capped(peer_id, building_key, false):
 		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a %s" % [peer_id, def.display_name])
@@ -274,8 +326,9 @@ func _server_upgrade(peer_id: int, building_name: String) -> void:
 	var building := buildings_root.get_node_or_null(building_name) as Building
 	if building == null or building.owner_peer_id != peer_id or not building.can_upgrade():
 		return
-	var cost := building.next_upgrade_cost()
-	if not GameManager.try_spend_crystals(peer_id, cost):
+	if not unmet_requirements(peer_id, building.def, building.level + 1).is_empty():
+		return
+	if not GameManager.try_spend(peer_id, building.next_upgrade_cost(), building.next_upgrade_minerals()):
 		return
 	var next_level := building.level + 1
 	building.begin_upgrade()

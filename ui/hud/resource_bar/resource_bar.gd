@@ -22,12 +22,15 @@ const BOUNTY_FADE := 0.8
 @onready var _amount_label: Label = %AmountLabel
 @onready var _bounty_label: Label = %BountyLabel
 @onready var _income_label: Label = %IncomeLabel
+@onready var _mineral_icon: TextureRect = %MineralIcon
+@onready var _mineral_label: Label = %MineralLabel
 
 var _bounty_tween: Tween
 
 
 func _ready() -> void:
 	_crystal_icon.texture = BuildingIcons.crystal_icon()
+	_mineral_icon.texture = BuildingIcons.mineral_icon()
 	_bounty_label.visible = false
 	GameManager.bounty_paid.connect(_on_bounty_paid)
 	set_process(true)
@@ -67,6 +70,11 @@ func _process(_delta: float) -> void:
 		return
 	var peer_id := _local_peer_id()
 	_amount_label.text = "%d" % int(GameManager.crystals_for(peer_id))
+	## Minerals matter only once a Runner can dig for them.
+	var minerals := GameManager.minerals_for(peer_id)
+	_mineral_icon.visible = minerals > 0.0 or MineralMining.is_unlocked(peer_id)
+	_mineral_label.visible = _mineral_icon.visible
+	_mineral_label.text = "%d" % int(minerals)
 	var mines := _crystal_income_per_second(peer_id)
 	var farming := _farm_rate(peer_id)
 	var income := mines + farming

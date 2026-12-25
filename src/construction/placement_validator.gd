@@ -44,16 +44,19 @@ func _overlaps_blockers(
 	space: PhysicsDirectSpaceState2D,
 	exclude: Array[RID]
 ) -> bool:
-	var rect := grid.footprint_world_rect(anchor_cell, footprint)
+	var on_slot := grid.is_slot(anchor_cell)
+	var size := Vector2(BuildGrid.positive_footprint(footprint)) * grid.cell_size
 	# Slight inset avoids touching adjacent colliders that only share an edge.
-	var inset := 0.5
-	var query_size := Vector2(maxf(rect.size.x - inset * 2.0, 1.0), maxf(rect.size.y - inset * 2.0, 1.0))
+	var inset := BuildGrid.SLOT_INSET if on_slot else 0.5
+	var query_size := Vector2(maxf(size.x - inset * 2.0, 1.0), maxf(size.y - inset * 2.0, 1.0))
 	var shape := RectangleShape2D.new()
 	shape.size = query_size
 
 	var params := PhysicsShapeQueryParameters2D.new()
 	params.shape = shape
-	params.transform = Transform2D(0.0, rect.get_center())
+	params.transform = Transform2D(
+		grid.footprint_angle(anchor_cell), grid.footprint_center(anchor_cell, footprint)
+	)
 	params.collision_mask = blocker_mask
 	params.collide_with_areas = true
 	params.collide_with_bodies = true

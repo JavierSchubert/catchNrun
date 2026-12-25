@@ -85,7 +85,7 @@ def test_hunter_skill_bar_wired() -> None:
     assert "_draw_pips" in slot
     icons = _read("src/skills/skill_icons.gd")
     assert "class_name SkillIcons" in icons
-    assert "seek_icon" in icons
+    assert "skill_seek.png" in icons
     hud = _read("game/match/hud.tscn")
     assert "hunter_skill_bar.tscn" in hud
     assert "HunterSkillBar" in hud

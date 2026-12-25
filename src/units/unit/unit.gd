@@ -107,6 +107,13 @@ var _chain_visual: MoveChainVisual
 ## Host-only. Own structure this Runner is walking to / channelling `repair` on.
 var _repair_target: Building = null
 var _repair_repath_in := 0.0
+## Host-only. Deposit this Runner is walking to / digging at (MineralMining).
+var _mine_target: MineralDeposit = null
+var _mine_repath_in := 0.0
+## Health at the last digging tick: any loss breaks the digging off.
+var _mine_health := 0.0
+## Share of the current load of Minerals, 0 while not digging. Replicated.
+var mining_progress := 0.0
 var _build_repath_in := 0.0
 ## Owner's copy of the queued build sites (sent by the host) for the client-side one-mine
 ## check and tests. Each entry: {"key": String, "anchor": Vector2i}.
@@ -840,9 +847,9 @@ func portrait() -> Texture2D:
 	return ModelPictures.portrait(look(), role())
 
 
-## The look the player chose in the lobby (`sprite_index`), 0 without one.
+## The skin the player chose for this role (SkinScreen).
 func look() -> int:
-	return clampi(int((GameManager.players.get(peer_id, {}) as Dictionary).get("sprite_index", 0)), 0, SPRITE_COUNT - 1)
+	return GameManager.skin_of(peer_id, role())
 
 
 func can_attack() -> bool:
@@ -961,6 +968,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_clear_chain_visual()
 		_request_repair(target as Building)
 		MoveClickMarker.spawn_on(target as Node2D, MoveClickMarker.REPAIR_COLOR)
+	elif RmbIntent.performs(intent, RmbIntent.Kind.MINE):
+		_clear_chain_visual()
+		_request_mine(target as MineralDeposit)
+		MoveClickMarker.spawn_on(target as Node2D, MineralDeposit.COLOR)
 	elif RmbIntent.performs(intent, RmbIntent.Kind.RESEARCH):
 		## Runner RMB on an own built Research Center opens its research (like the shop).
 		_open_research(target as Building)
@@ -976,7 +987,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## CursorManager both read it, so the cursor always shows what the click will do.
 ## Priority: shop in reach > enemy (if this unit can attack) > repair > research > greyed
 ## variants (shop out of reach, own structure that needs no repair, unfinished Research
-## Center) > move. With the chain modifier only attack or move apply (Shift/Ctrl + RMB queues).
+## Center) > mineral deposit > move. With the chain modifier only attack or move apply (Shift/Ctrl + RMB queues).
 func rmb_intent_at(world_pos: Vector2, chain := false) -> Dictionary:
 	var attacker := can_attack()
 	if chain:
@@ -1009,6 +1020,10 @@ func rmb_intent_at(world_pos: Vector2, chain := false) -> Dictionary:
 		return RmbIntent.make(RmbIntent.Kind.SHOP, shop, false)
 	if own != null:
 		return RmbIntent.make(RmbIntent.Kind.REPAIR, own, false)
+	if role() == RoleConfig.Role.RUNNER:
+		var deposit := MineralMining.known_at(get_tree(), world_pos)
+		if deposit != null:
+			return RmbIntent.make(RmbIntent.Kind.MINE, deposit, MineralMining.is_unlocked(peer_id))
 	return RmbIntent.move()
 
 
@@ -1033,7 +1048,7 @@ func _physics_process(delta: float) -> void:
 			movement.clear_order()
 			attack.clear_target()
 			_clear_command_queue()
-			_repair_target = null
+			_stop_channels()
 			_seek_active_left = 0.0
 		else:
 			_server_combat_tick(delta)
@@ -1282,6 +1297,7 @@ func _server_combat_tick(delta: float) -> void:
 		if _runner_research != null:
 			_runner_research.server_tick(delta)
 		server_repair_tick(delta)
+		server_mine_tick(delta)
 		return
 	_server_tick_seek(delta)
 	_server_tick_skills(delta)
@@ -1525,7 +1541,7 @@ func _server_dodge(requested: Vector2) -> bool:
 	_dodge_cooldown_left = DodgeRoll.cooldown_for(DodgeRoll.level_of(peer_id))
 	movement.clear_order()
 	_intent = Vector2.ZERO
-	_repair_target = null
+	_stop_channels()
 	_deliver_dodge_started(_dodge_cooldown_left)
 	GameLog.info("SKILL", "%s dodge roll" % (name_label.text if name_label else str(peer_id)))
 	return true
@@ -1583,6 +1599,41 @@ func _handle_dodge_hotkey(key: InputEventKey) -> bool:
 	return true
 
 
+## Host-only. Ends the running repair or digging: every new command does.
+func _stop_channels() -> void:
+	_repair_target = null
+	_mine_target = null
+	mining_progress = 0.0
+
+
+## Host-only, Runner only. Walks to the deposit, then digs load after load while standing still,
+## until the deposit is empty, another command comes or the Runner is hurt.
+func server_mine_tick(delta: float) -> void:
+	if _mine_target == null:
+		return
+	if not MineralMining.can_mine(self, _mine_target) or health.current < _mine_health - 0.01:
+		_stop_channels()
+		movement.clear_order()
+		return
+	_mine_health = health.current
+	if not MineralMining.in_range(self, _mine_target):
+		mining_progress = 0.0
+		_mine_repath_in = maxf(_mine_repath_in - delta, 0.0)
+		if _mine_repath_in <= 0.0:
+			_mine_repath_in = 0.5
+			movement.order_move(global_position, _clamp_map_position(MineralMining.approach_point(self, _mine_target)))
+		return
+	movement.clear_order()
+	_intent = Vector2.ZERO
+	mining_progress += delta / maxf(GameManager.economy_config.mineral_dig_seconds, 0.05)
+	if mining_progress < 1.0:
+		return
+	mining_progress = 0.0
+	var load_taken := _mine_target.take(MineralMining.load_size(peer_id))
+	GameManager.grant_minerals(peer_id, load_taken)
+	FloatingNumber.spawn_replicated(self, self, load_taken, FloatingNumber.Kind.MINERAL)
+
+
 ## Host-only, Runner only. Walks toward the repair target until in reach, then channels
 ## RepairSkill.DEF.value_per_second; ends on its own once the structure is full or invalid.
 func server_repair_tick(delta: float) -> void:
@@ -1618,7 +1669,7 @@ func server_queue_build(building_key: String, anchor_cell: Vector2i, queue := fa
 	if not queue:
 		## A plain placement replaces everything, including a running action.
 		_clear_command_queue()
-		_repair_target = null
+		_stop_channels()
 		attack.clear_target()
 		attack.clear_attack_move()
 	else:
@@ -1679,9 +1730,11 @@ func _server_tick_queue(delta: float) -> void:
 
 
 ## Host. True while an action the player started is still running: an explicit attack on a
-## live target, an attack-move that has not arrived, or a repair that is not done.
+## live target, an attack-move that has not arrived, a repair that is not done or digging.
 func _running_action_blocks_queue() -> bool:
 	if _repair_target != null and is_instance_valid(_repair_target):
+		return true
+	if _mine_target != null:
 		return true
 	if attack.attack_move_active:
 		return true
@@ -1856,7 +1909,7 @@ func _on_died() -> void:
 	if _eliminated:
 		return
 	_eliminated = true
-	_repair_target = null
+	_stop_channels()
 	_clear_command_queue()
 	movement.clear_order()
 	attack.clear_target()
@@ -1984,7 +2037,7 @@ func _request_move(destination: Vector2, clear_attack := true) -> void:
 ## Host. A plain (direct) move: replaces the running action and the whole queue.
 func _server_direct_move(destination: Vector2, clear_attack := true) -> void:
 	_clear_command_queue()
-	_repair_target = null
+	_stop_channels()
 	if clear_attack:
 		attack.clear_target()
 		attack.clear_attack_move()
@@ -2059,7 +2112,7 @@ func _request_attack_move(destination: Vector2) -> void:
 	var clamped := _clamp_map_position(destination)
 	if _is_net_server():
 		_clear_command_queue()
-		_repair_target = null
+		_stop_channels()
 		attack.begin_attack_move(clamped)
 		movement.order_move(global_position, clamped)
 	else:
@@ -2182,7 +2235,7 @@ func _request_attack(target: Unit) -> void:
 		return
 	if _is_net_server():
 		_clear_command_queue()
-		_repair_target = null
+		_stop_channels()
 		attack.set_explicit_target(target)
 		if not attack.in_attack_range(global_position, target):
 			movement.order_move(global_position, target.global_position)
@@ -2203,7 +2256,7 @@ func _server_attack_building(target: Building) -> void:
 	if target == null or not is_instance_valid(target) or not target.is_attackable():
 		return
 	_clear_command_queue()
-	_repair_target = null
+	_stop_channels()
 	attack.set_explicit_target(target)
 	if not attack.in_attack_range(global_position, target):
 		movement.order_move(global_position, _combat_approach_point(target))
@@ -2505,7 +2558,7 @@ func _server_begin_repair(structure: Building) -> void:
 	_clear_command_queue()
 	attack.clear_target()
 	attack.clear_attack_move()
-	_repair_target = null
+	_stop_channels()
 	if structure == null or not is_instance_valid(structure):
 		## Destroyed between click and RPC: stop rather than keep the previous order.
 		movement.clear_order()
@@ -2521,6 +2574,35 @@ func _server_begin_repair(structure: Building) -> void:
 		return
 	_repair_repath_in = 0.5
 	movement.order_move(global_position, _clamp_map_position(RepairSkill.approach_point(self, structure)))
+
+
+func _request_mine(deposit: MineralDeposit) -> void:
+	if not _multiplayer_ready() or deposit == null:
+		return
+	if _is_net_server():
+		_server_begin_mine(deposit)
+	else:
+		_submit_mine_target.rpc_id(1, deposit.get_path())
+
+
+## Host-only. A deposit that ran dry meanwhile still honours the click as a move.
+func _server_begin_mine(deposit: MineralDeposit) -> void:
+	if deposit == null:
+		return
+	_clear_command_queue()
+	attack.clear_target()
+	attack.clear_attack_move()
+	_stop_channels()
+	if not MineralMining.can_mine(self, deposit):
+		movement.order_move(global_position, _clamp_map_position(MineralMining.approach_point(self, deposit)))
+		return
+	_mine_target = deposit
+	_mine_repath_in = 0.0
+	_mine_health = health.current
+
+
+func is_mining() -> bool:
+	return _mine_target != null
 
 
 ## Runner RMB target: the nearest own structure under the cursor that RepairSkill accepts.
@@ -2720,7 +2802,7 @@ func _submit_attack_target(target_peer_id: int) -> void:
 	if not target.is_attackable():
 		return
 	_clear_command_queue()
-	_repair_target = null
+	_stop_channels()
 	attack.set_explicit_target(target)
 	if not attack.in_attack_range(global_position, target):
 		movement.order_move(global_position, target.global_position)
@@ -2751,7 +2833,7 @@ func _submit_attack_move(destination: Vector2) -> void:
 	if stats.final_value(StatBlock.Stat.MELEE_DAMAGE) <= 0.0:
 		return
 	_clear_command_queue()
-	_repair_target = null
+	_stop_channels()
 	var clamped := _clamp_map_position(destination)
 	attack.begin_attack_move(clamped)
 	movement.order_move(global_position, clamped)
@@ -2766,6 +2848,15 @@ func _submit_repair_target(structure_path: NodePath) -> void:
 	if not is_alive() or not _movement_allowed():
 		return
 	_server_begin_repair(get_node_or_null(structure_path) as Building)
+
+
+@rpc("any_peer", "reliable")
+func _submit_mine_target(deposit_path: NodePath) -> void:
+	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
+		return
+	if not is_alive() or not _movement_allowed():
+		return
+	_server_begin_mine(get_node_or_null(deposit_path) as MineralDeposit)
 
 
 @rpc("any_peer", "unreliable_ordered")

@@ -100,6 +100,10 @@ var _detail: Label
 var _cost_row: Control
 var _cost_icon: TextureRect
 var _cost_label: Label
+var _mineral_icon: TextureRect
+var _mineral_label: Label
+var _minerals := 0
+var _minerals_affordable := true
 
 
 func _ready() -> void:
@@ -153,6 +157,15 @@ func set_cost(amount: int, affordable := true) -> void:
 	_refresh_content()
 
 
+## Second currency beside the Crystals; 0 hides it. Only shown while a cost is set.
+func set_minerals(amount: int, affordable := true) -> void:
+	if _minerals == amount and _minerals_affordable == affordable:
+		return
+	_minerals = amount
+	_minerals_affordable = affordable
+	_refresh_content()
+
+
 func clear_cost() -> void:
 	if not _cost_visible:
 		return
@@ -187,6 +200,12 @@ func _refresh_content() -> void:
 	_cost_label.text = str(_cost_value)
 	_cost_label.add_theme_color_override(
 		"font_color", COST_COLOR if _cost_affordable else COST_UNAFFORDABLE_COLOR
+	)
+	_mineral_icon.visible = _minerals > 0
+	_mineral_label.visible = _minerals > 0
+	_mineral_label.text = str(_minerals)
+	_mineral_label.add_theme_color_override(
+		"font_color", COST_COLOR if _minerals_affordable else COST_UNAFFORDABLE_COLOR
 	)
 	(_cost_row as BoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER if icon_on_top \
 			else BoxContainer.ALIGNMENT_BEGIN
@@ -283,3 +302,11 @@ func _ensure_nodes() -> void:
 		_cost_icon = get_node_or_null("%CostIcon") as TextureRect
 	if _cost_label == null:
 		_cost_label = get_node_or_null("%CostLabel") as Label
+	if _mineral_label == null and _cost_row != null:
+		_mineral_icon = _cost_icon.duplicate() as TextureRect
+		_mineral_icon.name = "MineralIcon"
+		_mineral_icon.texture = BuildingIcons.mineral_icon()
+		_cost_row.add_child(_mineral_icon)
+		_mineral_label = _cost_label.duplicate() as Label
+		_mineral_label.name = "MineralLabel"
+		_cost_row.add_child(_mineral_label)

@@ -1,6 +1,31 @@
 [gd_resource type="Resource" script_class="BuildingDef" format=3 uid="uid://ju72feql75x"]
 
 [ext_resource type="Script" uid="uid://dlmlp08nohy53" path="res://src/buildings/building_def.gd" id="1_def"]
+[ext_resource type="Script" path="res://src/buildings/building_requirement.gd" id="3_req"]
+
+[sub_resource type="Resource" id="need_0"]
+script = ExtResource("3_req")
+from_level = 4
+needs = 1
+needs_level = 2
+
+[sub_resource type="Resource" id="need_1"]
+script = ExtResource("3_req")
+from_level = 6
+needs = 2
+needs_level = 4
+
+[sub_resource type="Resource" id="need_2"]
+script = ExtResource("3_req")
+from_level = 8
+needs = 4
+needs_level = 1
+
+[sub_resource type="Resource" id="need_3"]
+script = ExtResource("3_req")
+from_level = 10
+needs = 4
+needs_level = 2
 
 [resource]
 script = ExtResource("1_def")
@@ -10,6 +35,7 @@ display_name = "Heal Tower"
 footprint = Vector2i(2, 2)
 max_level = 12
 cost_per_level = PackedFloat64Array(300, 405, 545, 740, 995, 1350, 1800, 2450, 3300, 4450, 6050, 8150)
+minerals_per_level = PackedFloat64Array(0, 0, 0, 0, 0, 0, 0, 3, 4, 6, 8, 12)
 hp_per_level = PackedFloat64Array(300, 345, 395, 455, 525, 605, 695, 800, 920, 1050, 1200, 1400)
 base_cost = 300.0
 cost_growth = 1.35
@@ -20,3 +46,4 @@ build_time_growth = 1.08
 heal_radius = 220.0
 heal_amount = 6.0
 heal_amount_growth = 1.2
+upgrade_requirements = Array[ExtResource("3_req")]([SubResource("need_0"), SubResource("need_1"), SubResource("need_2"), SubResource("need_3")])

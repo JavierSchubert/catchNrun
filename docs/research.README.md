@@ -23,7 +23,8 @@ Runner clicks a research card
 -> ConstructionManager.request_start_research(center, id)      (RPC to the host)
 -> host: _own_lab(peer, center)   own Research Center, Runner gate (HudMode.is_active_runner)
 -> ResearchLab.start_status(id)  NOT_READY (center being built) / UNKNOWN / MAXED / NEEDS_TIER
-                                 (def.tier > center level) / NEEDS_REQUIREMENT / BUSY / OK
+                                 (def.tier > center level) / NEEDS_REQUIREMENT / NEEDS_TOTAL
+                                 (def.requires_total finished levels) / BUSY / OK
 -> try_spend_crystals(cost_for_level(next))
 -> center.research_id / research_left / research_total   (replicated via building.tscn)
 -> host ticks the countdown; at 0: GameManager.set_research_level(owner, id, next)
@@ -33,7 +34,7 @@ Runner clicks a research card
 - **Countdown**: `seconds_for_level(next)`; every peer sees the progress (replicated `research_left` / `research_total`). The sandbox "Instant build" switch also makes research instant.
 - **Cancel** (owner, panel button) refunds `research_cancel_refund` × the price paid (50 %). The same refund applies when the center is **destroyed or demolished** mid-research.
 - **Finished research belongs to the player** (`GameManager.players[peer]["research"]`, replicated with the roster): it survives the center's destruction. Read it with `GameManager.research_level(peer, id)` / `research_levels(peer)`; `research_changed` fires on the host when a level is set.
-- Catalog and rules: `ResearchCatalog` (`src/research/research_catalog.gd`; 12 research, `in_tab`, `start_status`, `status_text`), one `ResearchDef` per research in `balance/research/<id>.tres` (tab, tier, max level, requirement, per-level cost / seconds / value).
+- Catalog and rules: `ResearchCatalog` (`src/research/research_catalog.gd`; 13 research, `in_tab`, `start_status`, `status_text`), one `ResearchDef` per research in `balance/research/<id>.tres` (tab, tier, max level, requirement, per-level cost / seconds / value).
 - Host checks every request; a client only sends `request_start_research` / `request_cancel_research`.
 
 ## 3. Research panel (U-4)
@@ -55,7 +56,7 @@ Runner clicks a research card
 
 - `tests/research/research_center_test.tscn`: one center per player, start rules (not ready, tier, unknown), start / charge / countdown / finish, one at a time, cancel refund, requirement and max level, destroy and demolish refund, finished research survives, another player cannot start / cancel, building panel (`[R]`, `[E]`), research panel (tabs, locked reason, progress, cancel, Esc, closes when the center is gone), specialization buttons.
 - `tests/construction/tower_spec_test.tscn`: `Building.can_specialize` rules.
-- `tests/balance/balance_data_test.tscn`: the 12 research definitions.
+- `tests/balance/balance_data_test.tscn`: the 13 research definitions.
 - `tools/test/test_wp27_research_ui.py`: wiring.
 
 ## 6. Effects
@@ -86,6 +87,7 @@ Code: `src/research/base_research_effects.gd` (`BaseResearchEffects`) with hooks
 | Wall Shield | 2 | Shield of 20 / 35 / 50 % of the Wall's max HP | `Building._shield_for_level`. Recharge as `BuildingDef.shield_recharge_delay` / `_per_second` (6 s, then 5 % per second). F-9: Walls that already stand get it the moment the research finishes (`Building._on_research_changed` → `refresh_research_shield`; the new shield starts full). Follows every Wall level-up. Other players' Walls are unaffected. |
 | Emergency Heal | 2 | Burst of 20 / 30 / 40 % of max HP | Per Heal Tower: when an own structure in its radius drops below 35 % HP (`threshold`), the most-hurt one gets the burst at once; then the tower waits 15 s (`cooldown`, `Building._emergency_cooldown_left`). |
 | Shield Restore | 3, needs Wall Shield | Pulses refill shields by 50 / 100 % of the heal (2 levels) | `Building._heal_pulse`: after the HP heal, `ShieldComponent.restore(heal × share)`. A Wall with full HP but a dented shield counts as a heal target. Without Wall Shield it does nothing, even if the level was set by hand. |
+| Mineral Mining | 1, needs 2 finished research levels | 2 / 3 / 4 Minerals per load | Unlocks digging at mineral deposits (`MineralMining`, `economy.README.md` §2.3). Tests: `runner_research_test`. |
 | Repair Efficiency | 1 | Repair +25 / 50 / 75 % | `RunnerResearchEffects.repair_multiplier` in `Unit.server_repair_tick` (Runner repair channel). |
 
 ### Character

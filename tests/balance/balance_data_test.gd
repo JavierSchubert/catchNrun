@@ -33,12 +33,13 @@ func _ready() -> void:
 		get_tree().quit(1)
 
 
-## WP-27 (Lastenheft §5.2): 12 research, 4 per tab, every file listed in the catalog, one cost /
+## WP-27 (Lastenheft §5.2): 12 research, 4 per tab, plus Mineral Mining in the Base tab; every file listed in the catalog, one cost /
 ## time / value per level, tiers 1–3, requirements that exist.
 func _test_research() -> void:
-	_check(ResearchCatalog.all().size() == 12, "the Research Center offers 12 research (got %d)" % ResearchCatalog.all().size())
+	_check(ResearchCatalog.all().size() == 13, "the Research Center offers 13 research (got %d)" % ResearchCatalog.all().size())
 	for tab in [ResearchDef.Tab.TOWER, ResearchDef.Tab.BASE, ResearchDef.Tab.CHARACTER]:
-		_check(ResearchCatalog.in_tab(tab).size() == 4, "tab %d has four research" % tab)
+		var wanted := 5 if tab == ResearchDef.Tab.BASE else 4
+		_check(ResearchCatalog.in_tab(tab).size() == wanted, "tab %d has %d research" % [tab, wanted])
 	var listed := {}
 	for def in ResearchCatalog.all():
 		_check(not listed.has(def.id), "research id '%s' is unique" % def.id)
@@ -80,7 +81,26 @@ func _test_buildings() -> void:
 		if def.kind == BuildingDef.Kind.TOWER:
 			_check(def.tower_base_stats != null, "tower carries tower_base_stats")
 		_check_kind_fields(path, def)
+		_check_upgrade_rules(label, def)
 	_check(ids.size() == BuildingDef.Kind.size(), "every BuildingDef.Kind has a balance/buildings/*.tres")
+
+
+## Minerals and required buildings (docs/construction.README.md §3.1): building something new is
+## always possible, every requirement can be met, and nothing needs itself.
+func _check_upgrade_rules(label: String, def: BuildingDef) -> void:
+	_check(def.minerals_per_level.size() <= def.max_level, "%s has no Minerals entry past its last level" % label)
+	_check(def.minerals_for_level(1) == 0.0, "%s costs no Minerals to build" % label)
+	for level in range(2, def.max_level + 1):
+		_check(def.minerals_for_level(level) >= 0.0, "%s level %d: Minerals >= 0" % [label, level])
+	for line in def.upgrade_requirements:
+		if not _check(line != null, "%s has no empty requirement" % label):
+			continue
+		_check(line.from_level >= 2 and line.from_level <= def.max_level, "%s: a requirement starts at an upgrade level" % label)
+		_check(line.needs != def.kind, "%s does not require itself" % label)
+		for path in _tres_files(DATA_ROOT + "/buildings"):
+			var needed := load(path) as BuildingDef
+			if needed.kind == line.needs:
+				_check(line.needs_level <= needed.max_level, "%s: %s reaches Lv %d" % [label, needed.id, line.needs_level])
 
 
 ## "<Kind> only" fields: a building must leave other kinds' fields at the script default

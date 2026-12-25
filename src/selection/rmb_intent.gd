@@ -18,7 +18,7 @@ enum Kind {
 	HEAL, ## Heal Tower(s) selected: an own structure that becomes their heal focus. Green cross.
 	SHOP, ## The Item Shop, opened when the unit is in reach. Coin pouch.
 	RESEARCH, ## Runner: an own built Research Center; opens its research. Test tube.
-	MINE, ## Reserved for mineable resources (not in the game yet). Pickaxe.
+	MINE, ## Runner: a mineral deposit; greyed until Mineral Mining is researched. Pickaxe.
 }
 
 

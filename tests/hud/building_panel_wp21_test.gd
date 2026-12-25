@@ -295,7 +295,7 @@ func _test_layout_fits_panel() -> void:
 	## Manage mode, worst case: a damaged tower below max level (Upgrade with its detail line)
 	## with the inline confirmation open (taller than the Destroy button it replaces).
 	var tower := _owned(TOWER_SCENE, "LayoutTower")
-	tower.apply_damage(50.0)
+	tower.apply_damage(tower.max_health * 0.5)
 	_select(tower)
 	_check(not _panel._build_section.visible, "manage mode hides the build grid")
 	await _settle()
