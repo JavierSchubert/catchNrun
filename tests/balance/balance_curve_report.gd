@@ -8,6 +8,8 @@ extends Node
 ##        Mine after 15–20 min; spending everything on the Mine still takes >= 12 min.
 ##   E-2  (2026-12-02) Wall / Tower / Heal Tower stop at Lv 12, cost x1.35 per level, and
 ##        Lv 12 is reachable: its total cost is at most two minutes of a max-level Mine.
+##   M-1  A Runner who splits his income between Mine and the rest can dig Minerals after 5–10 min,
+##        and the Minerals for one Tower at Lv 12 take at most two minutes of digging.
 ##   A-3  A fresh Hunter under one Lv 1 Tower lives >= 12 s; a fresh Hunter who keeps
 ##        attacking a Lv 1 Wall covered by a Lv 1 Tower dies before he has broken through
 ##        and destroyed the Tower.
@@ -34,6 +36,7 @@ func _ready() -> void:
 	_test_curves_follow_the_spec()
 	_test_mine_takes_15_to_20_minutes()
 	_test_structures_stop_at_12()
+	_test_minerals_arrive_in_midgame()
 	_test_early_tower_vs_hunter()
 	if _failures.is_empty():
 		print("REPORT: balance curve meets every design goal")
@@ -113,6 +116,44 @@ func _test_structures_stop_at_12() -> void:
 			building.id, building.max_level, total, total / top_income
 		])
 		_check(total <= top_income * 120.0, "E-2: %s Lv 12 costs at most two minutes of a max Mine" % building.id)
+
+
+## M-1: half the income goes to the Mine (as in E-1), half is saved for the Research Center and the
+## cheapest research up to Mineral Mining. Walls and Towers come on top, so the real game is later.
+func _test_minerals_arrive_in_midgame() -> void:
+	var mining := ResearchCatalog.get_def(ResearchCatalog.MINERAL_MINING)
+	var center := load("res://balance/buildings/research_center.tres") as BuildingDef
+	var first_levels: Array[float] = []
+	for def in ResearchCatalog.all():
+		if def.tier == 1 and def.id != mining.id:
+			first_levels.append(def.cost_for_level(1))
+	first_levels.sort()
+	var price := center.cost_for_level(1) + mining.cost_for_level(1)
+	for i in mining.requires_total:
+		price += first_levels[i]
+	var level := 1
+	var mine_share := ECONOMY.runner_starting_crystals - MINE_DEF.cost_for_level(1)
+	var saved := 0.0
+	var seconds := 0.0
+	while saved < price:
+		var income := MINE_DEF.mine_output_for_level(level) / MINE_DEF.mine_interval * 0.5
+		seconds += 1.0
+		saved += income
+		mine_share += income
+		if level < MINE_DEF.max_level and mine_share >= MINE_DEF.cost_for_level(level + 1):
+			mine_share -= MINE_DEF.cost_for_level(level + 1)
+			level += 1
+	## The last payment starts Mineral Mining itself; digging waits for it to finish.
+	var minutes := (seconds + mining.seconds_for_level(1)) / 60.0
+	var minerals := 0.0
+	for next in range(2, TOWER_DEF.max_level + 1):
+		minerals += TOWER_DEF.minerals_for_level(next)
+	var digging := ceilf(minerals / mining.value(1)) * ECONOMY.mineral_dig_seconds
+	print("[balance] M-1 Mineral Mining after %.1f min (Mine Lv %d); a Lv %d Tower needs %.0f Minerals = %.0f s of digging" % [
+		minutes, level, TOWER_DEF.max_level, minerals, digging
+	])
+	_check(minutes >= 5.0 and minutes <= 10.0, "M-1: digging starts after 5–10 min (%.1f)" % minutes)
+	_check(digging <= 120.0, "M-1: one Lv 12 Tower takes at most 2 min of digging (%.0f s)" % digging)
 
 
 ## A-3: deterministic duel. The Tower fires the moment the Hunter is in range, then every
