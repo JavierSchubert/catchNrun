@@ -293,7 +293,7 @@ func _handle_focus_click(event: InputEvent) -> void:
 	if towers.is_empty() or manager == null:
 		return
 	## Same decision as the cursor (rmb_intent_at); a greyed target resets like the ground.
-	var intent := rmb_intent_at(_world_mouse_position())
+	var intent := RmbIntent.under_mouse(get_viewport(), _world_mouse_position(), rmb_intent_at)
 	var target: Building = intent["target"] if RmbIntent.performs(intent, RmbIntent.Kind.HEAL) else null
 	var focused := false
 	for tower in towers:
@@ -314,7 +314,7 @@ func _handle_attack_focus_click() -> void:
 	var manager := _construction_manager()
 	if towers.is_empty() or manager == null:
 		return
-	var intent := rmb_intent_at(_world_mouse_position())
+	var intent := RmbIntent.under_mouse(get_viewport(), _world_mouse_position(), rmb_intent_at)
 	var target: Unit = intent["target"] if RmbIntent.performs(intent, RmbIntent.Kind.ATTACK) else null
 	for tower in towers:
 		if target == null:
@@ -647,6 +647,7 @@ func _update_ghost() -> void:
 	var anchor := manager.grid.snap_anchor_cell(world, def.footprint)
 	var valid := manager.can_place_preview(_armed_key, anchor)
 	_ghost.visible = true
+	_ghost.def = def
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
 	## Heal Tower: preview the heal radius while placing it.
 	_ghost.set_effect_radius(def.heal_radius if def.kind == BuildingDef.Kind.HEAL_TOWER else 0.0)
@@ -1033,10 +1034,9 @@ func _ensure_ghost() -> void:
 
 
 func _world_mouse_position() -> Vector2:
-	var cam := get_viewport().get_camera_2d()
-	if cam == null:
+	if get_viewport().get_camera_2d() == null:
 		return Vector2.ZERO
-	return cam.get_global_mouse_position()
+	return WorldView.screen_to_world(get_viewport(), get_viewport().get_mouse_position())
 
 
 func _construction_manager() -> ConstructionManager:

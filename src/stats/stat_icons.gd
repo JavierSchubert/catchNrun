@@ -32,7 +32,7 @@ const ICON_PATHS := {
 	StatBlock.Stat.MAGIC_DAMAGE: "res://assets/sprites/stats/magic.png",
 	StatBlock.Stat.ATTACK_RANGE: "res://assets/sprites/stats/attack_range.png",
 	StatBlock.Stat.LUCK: "res://assets/sprites/stats/luck.png",
-	StatBlock.Stat.STRUCTURE_DAMAGE: "res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_01.png",
+	StatBlock.Stat.STRUCTURE_DAMAGE: "res://assets/pictures/wall_1.webp",
 }
 
 const DISPLAY_NAMES := {

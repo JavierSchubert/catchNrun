@@ -11,7 +11,7 @@ enum Role { HUNTER, RUNNER }
 @export var move_speed := 220.0 ## Used only when base_stats is empty. Pixels per second.
 @export var attack_range := 64.0 ## Distance at which a melee swing can start.
 ## Collision radius in px (WP-38 base door): a Runner (22) fits through a one-cell (64 px) gap
-## in a Wall row, the Hunter (40) does not. Sprite, weapon and head chrome scale with
+## in a Wall row, the Hunter (40) does not. The height of name and health bar follows
 ## body_radius / 16 (the reference size of unit.tscn).
 @export var body_radius := 16.0
 @export var acquisition_range := 900.0 ## Distance for automatic target acquisition.

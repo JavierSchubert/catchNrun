@@ -4,12 +4,14 @@ extends Node2D
 ##
 ## The projectile owns travel and presentation only; it never computes damage. The host
 ## resolves the hit once with CombatDamage and hands the result over as `on_hit`, which the
-## projectile invokes on impact so the HP drop happens when the sprite actually arrives.
+## projectile invokes on impact so the HP drop happens when the shot actually arrives.
 ## Clients spawn the very same scene with an empty callback (cosmetic only).
 ##
 ## Deliberately not replicated by a MultiplayerSpawner: shots are frequent, tiny and lossy
 ## by design, so the host broadcasts one unreliable RPC per shot instead (building.gd).
 
+## The 3D view finds the shots here (ShotModel shows them).
+const GROUP := &"projectiles"
 ## Hard ceiling so a projectile can never leak if its target teleports or stalls.
 const MAX_LIFETIME := 6.0
 ## Travel is resolved per frame, so a step shorter than this still counts as an arrival.
@@ -23,12 +25,11 @@ var _on_hit := Callable()
 var _elapsed := 0.0
 var _consumed := false
 
-@onready var sprite: Sprite2D = $Sprite
-
 
 func _ready() -> void:
 	## Above the map and the units (Unit uses z_index 1).
 	z_index = 6
+	add_to_group(GROUP)
 
 
 ## Call after add_child(): global_position needs the node to be inside the tree.

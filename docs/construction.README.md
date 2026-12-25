@@ -174,7 +174,7 @@ The Runner's research building (`src/buildings/research_center.tscn`, `balance/b
 - Selecting the own center (or `[E] Research`) opens the research dock on the left edge, selecting anything else closes it (WP-41); one research runs at a time (its countdown is replicated on the building: `research_id`, `research_left`, `research_total`).
 - Destroyed or demolished mid-research: the running research is refunded at `research_cancel_refund` (50 %). Finished research belongs to the player and is never lost.
 - Tower specialization (`[1]`–`[4]` on an own Tower, `Building.tower_spec`): chosen once, free, after its research; the selection panel shows it on the Tower.
-- Placeholder art: `BuildingIcons.research_center_icon()` (violet plinth + flask).
+- HUD icon: picture of the 3D model (`ModelPictures`).
 
 ## 6. Structure Health and Destruction
 

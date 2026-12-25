@@ -10,6 +10,9 @@ extends Node2D
 @export var spawn_ring_radius := 220.0
 const ITEM_SHOP_SCENE := preload("res://src/buildings/item_shop/item_shop.tscn")
 
+## Loaded only when it is shown: servers, bots and headless tests never load the 3D models.
+const VIEW_3D_SCRIPT := "res://src/world3d/match_view_3d.gd"
+
 var _spawned: Dictionary = {}
 
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
@@ -18,6 +21,8 @@ var _spawned: Dictionary = {}
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless" and LaunchOptions.bot_role.is_empty():
+		show_3d()
 	_spawn_item_shop()
 	## After the shop: its sanctuary is a no-build zone the dummy placement has to respect.
 	_spawn_training_dummies()
@@ -31,6 +36,10 @@ func _ready() -> void:
 		GameManager.report_scene_ready()
 	else:
 		GameManager.report_scene_ready.rpc_id(1)
+
+
+func show_3d() -> void:
+	add_child((load(VIEW_3D_SCRIPT) as GDScript).new())
 
 
 func _spawn_item_shop() -> void:

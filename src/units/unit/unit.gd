@@ -13,36 +13,23 @@ const MAP_BOUNDS := PlateauMap.WORLD_BOUNDS ## WP-38: one definition, see src/ma
 const MAP_INSET := 20.0
 ## Body radius unit.tscn is drawn for; RoleConfig.body_radius scales the look from it (WP-38).
 const REFERENCE_BODY_RADIUS := 16.0
-## Distance from the unit's origin to the top of its sprite at the reference size; the name
-## and health bar above the head move with a bigger / smaller sprite.
+## Height of the head above the unit's origin at the reference size; the name and health bar
+## above it move with a bigger / smaller body.
 const REFERENCE_HEAD_HEIGHT := 40.0
 const SPRITE_COUNT := 5
-## Sprite opacity while Hunter Phase runs (WP-32).
+## Opacity while Hunter Phase runs (WP-32).
 const PHASE_ALPHA := 0.4
 ## Seconds the Hunter's farm rate (resource bar "+X/s") averages his Crystal income over.
 const FARM_RATE_WINDOW := 5.0
-## Optional cosmetic weapon (HunterWeapon) — only hunter.tscn has it (WP-11).
-const WEAPON_NODE := ^"WeaponPivot"
-## Preloaded (not referenced by class_name) so unit.gd does not depend on the global class cache.
-const HUNTER_WEAPON_SCRIPT := preload("res://src/units/hunter/hunter_weapon.gd")
+## Upper bound for one shown swing; the attack interval caps it too.
+const SWING_MAX_SECONDS := 0.2
 const SKILL_EFFECTS_PATH := "res://src/skills/skill_effects.gd"
 ## Tower status effects (Frost / Wound) on the Hunter (WP-27 F-7). Stats-only helper, no Unit
 ## reference, so preloading it creates no cycle.
 const HUNTER_STATUS_SCRIPT := preload("res://src/units/status/hunter_status.gd")
-const RUNNER_SPRITES := [
-	preload("res://assets/sprites/units/Player_1.png"),
-	preload("res://assets/sprites/units/Player_2.png"),
-	preload("res://assets/sprites/units/Player_3.png"),
-	preload("res://assets/sprites/units/Player_4.png"),
-	preload("res://assets/sprites/units/Player_5.png"),
-]
-const HUNTER_SPRITES := [
-	preload("res://assets/sprites/units/Enemy_1.png"),
-	preload("res://assets/sprites/units/Enemy_2.png"),
-	preload("res://assets/sprites/units/Enemy_3.png"),
-	preload("res://assets/sprites/units/Enemy_4.png"),
-	preload("res://assets/sprites/units/Enemy_5.png"),
-]
+
+## A melee strike starts, on every peer: the 3D model attacks. Never decides damage or timing.
+signal swung(target_global: Vector2, duration: float)
 
 @export var config: RoleConfig
 
@@ -89,7 +76,6 @@ var _since_damage := 0.0
 var _last_health_for_regen := 0.0
 var _bot_repath_in := 0.0
 
-@onready var sprite: Sprite2D = $Sprite
 @onready var name_label: Label = $NameLabel
 @onready var movement: UnitMovement = $Movement
 @onready var health: HealthComponent = $Health
@@ -195,9 +181,6 @@ func _ready() -> void:
 	sync_health = health.current
 	if health_bar != null:
 		health_bar.update_for_health(health.current, stats.final_value(StatBlock.Stat.MAX_HEALTH))
-	var player_data: Dictionary = GameManager.players.get(peer_id, {})
-	sprite.texture = sprite_texture(int(player_data.get("sprite_index", 0)), config.role)
-	sprite.modulate = Color.WHITE
 	_refresh_label()
 	refresh_selection_visual()
 	GameManager.players_changed.connect(_on_players_changed)
@@ -743,16 +726,12 @@ func _loadout_names() -> String:
 	return ", ".join(names)
 
 
-## Every peer: a phased Hunter is drawn see-through, a Frosted / Wounded one tinted (WP-27 F-7).
-## Both live in sprite.self_modulate (RGB = status tint, A = Phase), so the eliminated look on
-## `modulate` stays untouched.
-func _apply_phase_look() -> void:
-	if sprite == null:
-		return
-	var look := status_tint()
-	look.a = PHASE_ALPHA if is_phased() else 1.0
-	if not sprite.self_modulate.is_equal_approx(look):
-		sprite.self_modulate = look
+## Every peer: a phased Hunter is shown see-through, a Frosted / Wounded one tinted (WP-27 F-7).
+## RGB = status tint, A = Phase; the 3D model shows it.
+func appearance() -> Color:
+	var color := status_tint()
+	color.a = PHASE_ALPHA if is_phased() else 1.0
+	return color
 
 
 ## --- Tower status effects on the Hunter (WP-27 F-7, HunterStatus) -----------------------
@@ -786,7 +765,7 @@ func wound_strength() -> float:
 	return status_wound_value if status_wound_left > 0.0 else 0.0
 
 
-## Sprite tint for the running status effects (white = none).
+## Tint for the running status effects (white = none).
 func status_tint() -> Color:
 	return HUNTER_STATUS_SCRIPT.tint(frost_strength() > 0.0, wound_strength() > 0.0)
 
@@ -856,9 +835,14 @@ func xp_fill_ratio() -> float:
 	return XpProgress.fill_ratio(level, xp)
 
 
-static func sprite_texture(sprite_index: int, role_id: int) -> Texture2D:
-	var textures: Array = HUNTER_SPRITES if role_id == RoleConfig.Role.HUNTER else RUNNER_SPRITES
-	return textures[clampi(sprite_index, 0, SPRITE_COUNT - 1)] as Texture2D
+## Picture for the HUD.
+func portrait() -> Texture2D:
+	return ModelPictures.portrait(look(), role())
+
+
+## The look the player chose in the lobby (`sprite_index`), 0 without one.
+func look() -> int:
+	return clampi(int((GameManager.players.get(peer_id, {}) as Dictionary).get("sprite_index", 0)), 0, SPRITE_COUNT - 1)
 
 
 func can_attack() -> bool:
@@ -948,10 +932,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		## Safety net: the shop dock closes on every RMB in its _input (WP-40), before this
 		## runs, so the click still moves. Only a dock that stayed open (RMB on the dock) lands here.
 		return
-	var world_pos := get_global_mouse_position()
+	var world_pos := WorldView.mouse(self)
 	var chain_modifier_held := SelectionManager.is_chain_modifier_held(click)
 	## One decision for the click and the cursor (RmbIntent, CursorManager).
-	var intent := rmb_intent_at(world_pos, chain_modifier_held)
+	var intent := RmbIntent.under_mouse(get_viewport(), world_pos, rmb_intent_at.bind(chain_modifier_held))
 	var target: Node = intent["target"]
 	if chain_modifier_held:
 		if RmbIntent.performs(intent, RmbIntent.Kind.ATTACK):
@@ -1035,7 +1019,6 @@ func _physics_process(delta: float) -> void:
 	_tick_attack_flash(delta)
 	_apply_level_growth()
 	_tick_tower_status(delta)
-	_apply_phase_look()
 	_tick_runner_research(delta)
 	if peer_id == _local_unique_id() and role() == RoleConfig.Role.HUNTER:
 		SeekPresentation.tick(delta)
@@ -1353,7 +1336,7 @@ func _perform_melee(target: Node2D) -> void:
 	if target == null or not target.has_method("is_attackable") or not bool(target.call("is_attackable")):
 		attack.clear_target()
 		return
-	## WP-11: cosmetic sword swing on every peer (no effect on damage timing / authority).
+	## WP-11: cosmetic swing on every peer (no effect on damage timing / authority).
 	_broadcast_swing(target.global_position)
 	if target is Unit:
 		_perform_melee_on_unit(target as Unit)
@@ -1595,7 +1578,7 @@ func _handle_dodge_hotkey(key: InputEventKey) -> bool:
 		return false
 	if DodgeRoll.level_of(peer_id) <= 0 or not _can_issue_commands():
 		return false
-	request_dodge(get_global_mouse_position() - global_position)
+	request_dodge(WorldView.mouse(self) - global_position)
 	get_viewport().set_input_as_handled()
 	return true
 
@@ -1931,8 +1914,8 @@ func _ensure_selection_circle() -> void:
 
 
 ## WP-38: per-role body size. Every unit gets its OWN CircleShape2D (unit.tscn's shape is one
-## shared sub-resource, so resizing it would resize every unit), then sprite, weapon and the
-## name / health bar above the head scale with body_radius / REFERENCE_BODY_RADIUS.
+## shared sub-resource, so resizing it would resize every unit), then the name / health bar
+## above the head move with body_radius / REFERENCE_BODY_RADIUS.
 func _apply_body_size() -> void:
 	var radius := config.body_radius if config != null and config.body_radius > 0.0 else REFERENCE_BODY_RADIUS
 	if collision_shape != null:
@@ -1942,12 +1925,6 @@ func _apply_body_size() -> void:
 	var factor := radius / REFERENCE_BODY_RADIUS
 	if is_equal_approx(factor, 1.0):
 		return
-	if sprite != null:
-		sprite.scale *= factor
-	var pivot := get_node_or_null("WeaponPivot") as Node2D
-	if pivot != null:
-		pivot.scale *= factor
-		pivot.position *= factor
 	var lift := (factor - 1.0) * REFERENCE_HEAD_HEIGHT
 	for chrome in [name_label, health_bar]:
 		var control := chrome as Control
@@ -2147,13 +2124,10 @@ func _rpc_floating_number(target_path: NodePath, value: float, kind: int) -> voi
 
 
 ## WP-11: host plays the swing locally, then broadcasts it unreliably (same pattern as
-## FloatingNumber.spawn_replicated). Units without a WeaponPivot (Runners) do nothing.
+## FloatingNumber.spawn_replicated).
 func _broadcast_swing(target_pos: Vector2) -> void:
-	var weapon := get_node_or_null(WEAPON_NODE)
-	if weapon == null or not weapon.has_method("play_swing"):
-		return
-	var duration := minf(HUNTER_WEAPON_SCRIPT.SWING_MAX_SECONDS, attack.attack_interval)
-	weapon.call("play_swing", target_pos, duration)
+	var duration := minf(SWING_MAX_SECONDS, attack.attack_interval)
+	swung.emit(target_pos, duration)
 	if not is_inside_tree() or multiplayer.multiplayer_peer == null:
 		return
 	if not multiplayer.is_server() or multiplayer.get_peers().is_empty():
@@ -2166,9 +2140,7 @@ func _rpc_play_swing(target_pos: Vector2, duration: float) -> void:
 	## The host already played it locally in _broadcast_swing.
 	if multiplayer.is_server():
 		return
-	var weapon := get_node_or_null(WEAPON_NODE)
-	if weapon != null and weapon.has_method("play_swing"):
-		weapon.call("play_swing", target_pos, duration)
+	swung.emit(target_pos, duration)
 
 
 func _resume_attack_move_if_needed() -> void:
@@ -2607,7 +2579,7 @@ func _clickable_enemy_at(world_pos: Vector2) -> Unit:
 		## Fog of war: a click cannot target an enemy the team does not see.
 		if not VisionPresentation.can_local_see(unit):
 			continue
-		## Match selection feel, with a floor so large sprites stay easy to click.
+		## Match selection feel, with a floor so large bodies stay easy to click.
 		var hit_radius := maxf(unit.selection_hit_radius(), unit.selection_circle_radius() * 1.35)
 		hit_radius = maxf(hit_radius, 56.0)
 		var distance := world_pos.distance_to(unit.global_position)

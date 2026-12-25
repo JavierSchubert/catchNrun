@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Draw the Volcano map's collision / data shapes on top of its art (WP-38 B).
+"""Draw the Volcano map's collision / data shapes on top of its picture (WP-38 B).
 
 Reads assets/maps/volcano_map/volcano_map.tscn with its parts (tools/volcano_map_scene.py, map
-coordinates 0..4608 x 0..3072), composes the art like the game draws it (ground + parts where they
-stand now) and writes build/reports/volcano_map_overlay.png at 0.4 px per map unit:
+coordinates 0..4608 x 0..3072), draws them over the minimap picture of the 3D map
+(assets/pictures/minimap.webp) and writes build/reports/volcano_map_overlay.png at 0.4 px per map unit:
 
   magenta  obstacles (lava, spire, cliff rim / band, ramp rails, map border)
   green    plateau tops (data only)
@@ -22,10 +22,12 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from volcano_map_scene import compose_art, load_map, parse_cells  # noqa: E402
+from volcano_map_scene import load_map, parse_cells  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build/reports/volcano_map_overlay.png"
+PICTURE = ROOT / "assets/pictures/minimap.webp"
+MAP_SIZE = (4608, 3072)
 CELL = 64.0  # ConstructionManager.CELL_SIZE; the build grid starts at the map's top-left corner
 BASE = 0.4  # output px per map unit at --scale 1
 
@@ -36,7 +38,7 @@ def main() -> None:
     args = parser.parse_args()
     k = BASE * args.scale
     data = load_map()
-    art = compose_art(k, data)
+    art = Image.open(PICTURE).convert("RGBA").resize((round(MAP_SIZE[0] * k), round(MAP_SIZE[1] * k)), Image.LANCZOS)
     layer = Image.new("RGBA", art.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
 

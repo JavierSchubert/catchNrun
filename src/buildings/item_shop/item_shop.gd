@@ -3,7 +3,6 @@ extends StaticBody2D
 ## Neutral central shop. Clickable for both roles; not attackable / not Runner-built.
 ## Footprint is 3x3 build cells (ConstructionManager.CELL_SIZE).
 
-const SHOP_TEXTURE := preload("res://assets/sprites/buildings/shop_128/shop_128.png")
 const FOOTPRINT := Vector2i(3, 3)
 const CAST_RANGE := 48.0
 ## WP-39 sanctuary: inside this radius around the shop centre the Hunter regenerates
@@ -21,7 +20,6 @@ var _selection_hovered := false
 var _selection_selected := false
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
-@onready var art: Sprite2D = $Art
 
 
 func _ready() -> void:
@@ -102,7 +100,7 @@ static func sanctuary_zones(tree: SceneTree) -> Array[Rect2]:
 	return zones
 
 
-## Ground ring of the sanctuary (drawn under the shop art and the units).
+## Ground ring of the sanctuary (drawn under the shop and the units).
 func _draw() -> void:
 	draw_circle(Vector2.ZERO, SANCTUARY_RADIUS, SANCTUARY_FILL)
 	draw_arc(Vector2.ZERO, SANCTUARY_RADIUS, 0.0, TAU, 96, SANCTUARY_EDGE, 3.0, true)
@@ -121,11 +119,6 @@ func _apply_visual() -> void:
 		var rect := RectangleShape2D.new()
 		rect.size = pixel_size
 		collision_shape.shape = rect
-	if art != null and SHOP_TEXTURE != null:
-		art.texture = SHOP_TEXTURE
-		var tex_size := SHOP_TEXTURE.get_size()
-		if tex_size.x > 0.0 and tex_size.y > 0.0:
-			art.scale = pixel_size / tex_size
 
 
 func _ensure_selection_circle() -> void:

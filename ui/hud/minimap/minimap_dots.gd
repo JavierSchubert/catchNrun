@@ -285,18 +285,17 @@ func _draw_camera_view(minimap: MatchMinimap) -> void:
 	var viewport := get_viewport()
 	if viewport == null:
 		return
-	var rect := camera_view_rect(minimap, camera.global_position, viewport.get_visible_rect().size, camera.zoom)
-	if rect.size.x < 2.0 or rect.size.y < 2.0:
-		return
-	draw_rect(rect, VIEW_RECT_COLOR, false, 1.0)
+	draw_polyline(camera_frame(minimap, camera.global_position, viewport.get_visible_rect().size, camera.zoom.x),
+		VIEW_RECT_COLOR, 1.0)
 
 
-## Minimap rect of the camera frame: the world view (`view_size` / `zoom`) scaled by
-## VIEW_RECT_SCALE around `camera_center`. Empty for a degenerate zoom.
-static func camera_view_rect(minimap: MatchMinimap, camera_center: Vector2, view_size: Vector2, zoom: Vector2) -> Rect2:
-	if zoom.x <= 0.001 or zoom.y <= 0.001:
-		return Rect2()
-	var half_world := Vector2(view_size.x / zoom.x, view_size.y / zoom.y) * 0.5 * VIEW_RECT_SCALE
-	var top_left := minimap.world_to_minimap(camera_center - half_world)
-	var bottom_right := minimap.world_to_minimap(camera_center + half_world)
-	return Rect2(top_left, bottom_right - top_left).abs()
+## Closed outline on the minimap of the ground the camera sees (wider at the top), scaled by
+## VIEW_RECT_SCALE around the point it looks at. Empty for a degenerate zoom.
+static func camera_frame(minimap: MatchMinimap, camera_center: Vector2, view_size: Vector2, zoom: float) -> PackedVector2Array:
+	var frame := PackedVector2Array()
+	if zoom <= 0.001:
+		return frame
+	for corner in [Vector2.ZERO, Vector2(view_size.x, 0.0), view_size, Vector2(0.0, view_size.y), Vector2.ZERO]:
+		frame.append(minimap.world_to_minimap(
+			camera_center + WorldView.offset(corner, view_size, zoom) * VIEW_RECT_SCALE))
+	return frame

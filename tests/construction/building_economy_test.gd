@@ -157,50 +157,16 @@ func _test_building_icons() -> void:
 		var icon := BuildingIcons.icon_for(key)
 		_check(icon != null, "%s has a building icon" % key)
 		if icon != null:
-			_check(icon.get_width() == BuildingIcons.SIZE, "%s icon has the expected width" % key)
-	_check(
-		BuildingIcons.texture_for_level("tower", 5, 20)
-			== load("res://assets/sprites/buildings/tower_128/tower_blue_01.png"),
-		"tower uses its first art through level 5"
-	)
-	_check(
-		BuildingIcons.texture_for_level("tower", 6, 20)
-			== load("res://assets/sprites/buildings/tower_128/tower_blue_02.png"),
-		"tower switches to its second art at level 6"
-	)
-	_check(
-		BuildingIcons.texture_for_level("tower", 10, 20)
-			== load("res://assets/sprites/buildings/tower_128/tower_blue_02.png"),
-		"tower level 10 uses the second art"
-	)
-	_check(
-		BuildingIcons.texture_for_level("tower", 20, 20)
-			== load("res://assets/sprites/buildings/tower_128/tower_blue_04.png"),
-		"tower uses its fourth art at max level"
-	)
-	_check(
-		BuildingIcons.texture_for_level("crystal_mine", 9, 11)
-			== load("res://assets/sprites/buildings/crystal_mine_128/mine_blue_03.png"),
-		"mine uses its third art from level 9"
-	)
-	var wall := _def("wall")
-	if wall == null:
-		return
-	## Eight art stages spread over max level 12.
-	var wall_stage_levels := [1, 3, 4, 6, 7, 9, 10, 12]
-	for stage_index in wall_stage_levels.size():
-		var stage := stage_index + 1
-		var expected_path := "res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_%02d.png" % stage
-		_check(
-			BuildingIcons.texture_for_level("wall", wall_stage_levels[stage_index], wall.max_level)
-				== load(expected_path),
-			"wall uses crystal art stage %d at level %d" % [stage, wall_stage_levels[stage_index]]
-		)
-	_check(
-		BuildingIcons.texture_for_level("wall", wall.max_level, wall.max_level)
-			== load("res://assets/sprites/buildings/crystal_wall_128/crystal_wall_level_08.png"),
-		"wall uses its eighth art at max level"
-	)
+			_check(icon.get_width() == ModelPictures.SIZE, "%s icon has the expected width" % key)
+	## Looks change in equal steps over all levels, the last one at the top.
+	for count in [3, 4]:
+		var stages: Array[int] = []
+		for level in range(1, 13):
+			stages.append(BuildingIcons.stage(level, 12, count))
+		_check(stages[0] == 0 and stages[-1] == count - 1, "%d looks: first at level 1, last at the top" % count)
+		for i in count:
+			_check(stages.count(i) == 12 / count, "%d looks: look %d lasts as long as the others" % [count, i])
+	_check(BuildingIcons.stage(99, 12, 4) == 3 and BuildingIcons.stage(0, 0, 4) == 0, "levels out of range are clamped")
 
 
 ## Runners and the Hunter start a match with different budgets (balance/rules/economy.tres):

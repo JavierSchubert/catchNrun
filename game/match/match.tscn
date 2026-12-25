@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://d3r1y1odw7x0y" path="res://src/vision/world_fog_overlay.gd" id="13_fog"]
 
 [node name="Match" type="Node2D" unique_id=1631963897]
+visibility_layer = 2
 script = ExtResource("1_match")
 hunter_scene = ExtResource("2_hunter")
 runner_scene = ExtResource("3_runner")
@@ -45,7 +46,7 @@ script = ExtResource("10_vision")
 [node name="EntityVisionPresenter" type="Node" parent="." unique_id=1735820947]
 script = ExtResource("11_presenter")
 
-[node name="LastKnownBuildingLayer" type="Node2D" parent="." unique_id=1735820948]
+[node name="LastKnownBuildingLayer" type="Node" parent="." unique_id=1735820948]
 script = ExtResource("12_ghosts")
 
 [node name="WorldFogOverlay" type="Node2D" parent="." unique_id=1735820949]

@@ -2,7 +2,7 @@
 
 ## 1. Project Overview
 
-CatchNRun is a 2D top-down asymmetric multiplayer game built with Godot.
+CatchNRun is a top-down asymmetric multiplayer game built with Godot: 2D rules, shown in 3D.
 
 The project consists of three primary modules:
 
@@ -208,6 +208,10 @@ Shared XP / level curve helpers (`XpProgress`). Unit state lives on `Unit`; the 
 
 Contains stat definitions, modifiers, constraints, and final-value calculation.
 
+### `src/world3d/`
+
+The 3D view of a match, presentation only (`tasks/3d_conversion.README.md`): `MatchView3D` (map, light, camera; the 2D world lies on the ground as a picture), `WorldView` (the only place that converts screen <-> world, 2D and 3D), `GroundHeight`, `ModelView` (one model with tiers and animations), `EntityModels` (one `UnitModel` / `StructureModel` per unit, structure, shop and last-known structure; they only read the 2D nodes; also Tower shots `ShotModel`, `EnergyBeam` for everything made of light between two places: the shots, the Runner's build beam and the Heal Tower's plasma, green to orange with its level; skill effects `UnitEffects`, damage numbers and the placement preview). Servers, bots and headless runs never load it.
+
 ### `src/vision/`
 
 Contains vision range, team vision, fog-of-war state, explored areas, and last-known entity information.
@@ -285,7 +289,7 @@ HUD
 
 **Runtime remains the source of truth** for gameplay binding (selected entities, health, Crystals, costs, button states, roster rows, tooltip content). Scripts and resources own that behavior.
 
-**Editor-previewable scenes** hold layout, anchors, StyleBoxes, and visual defaults so designers can open a `.tscn`, tweak margins / styles, and see units / HUD without empty sprites:
+**Editor-previewable scenes** hold layout, anchors, StyleBoxes, and visual defaults so designers can open a `.tscn`, tweak margins / styles, and see the HUD without empty pictures:
 
 ```text
 game/match/hud.tscn
@@ -299,8 +303,6 @@ ui/role_selection/role_selection.tscn
 ui/styles/*.tres
 ui/widgets/ui_kit/ui_kit.tscn   # optional gallery (may instance building panel)
 src/hud/hud_mode.gd             # selection → HUD mode rules (shared)
-src/units/hunter/hunter.tscn   # default Enemy sprite
-src/units/runner/runner.tscn   # default Player sprite
 ```
 
 Dynamic lists (player rows, action buttons created at runtime) stay code-built on top of the scene shell.
@@ -378,7 +380,7 @@ UI
 
 ### 6.1. Game Type
 
-CatchNRun is a 2D, top-down, asymmetric, team-based multiplayer game with Runner and Hunter teams.
+CatchNRun is a top-down, asymmetric, team-based multiplayer game with Runner and Hunter teams.
 
 ### 6.2. Session Scenes
 

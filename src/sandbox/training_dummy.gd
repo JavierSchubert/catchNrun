@@ -192,7 +192,7 @@ func _revive() -> void:
 	_set_down_visuals(false)
 
 
-## Only the sprite goes away while a dummy is down. The collision shape stays on purpose:
+## Only the picture goes away while a dummy is down. The collision shape stays on purpose:
 ## is_attackable() already takes the dummy out of target acquisition and refuses damage, and
 ## keeping the body means the footprint stays reserved and nothing can be built into the spot
 ## a dummy is about to return to. It also avoids toggling a collision shape from inside a

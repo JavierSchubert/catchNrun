@@ -19,8 +19,8 @@ const HINT_COLOR := Color(0.6, 0.66, 0.74)
 const TITLE_COLOR := Color(0.95, 0.96, 0.98)
 const SKULL_ICON := "res://assets/sprites/ui/skull.png"
 const LEVEL_ICON := "res://assets/sprites/ui/level_3.png"
-const RUNNER_ICON := "res://assets/sprites/units/Player_1.png"
-const HUNTER_ICON := "res://assets/sprites/units/Enemy_1.png"
+const RUNNER_ICON := "res://assets/pictures/runner_core.webp"
+const HUNTER_ICON := "res://assets/pictures/hunter_guardian.webp"
 
 var _follow := true
 var _subject: Node = null
@@ -294,10 +294,7 @@ func _subject_icon(node: Node) -> Texture2D:
 		var hunter := (node as Unit).role() == RoleConfig.Role.HUNTER
 		return SandboxValueSectionPrototype.small_icon(HUNTER_ICON if hunter else RUNNER_ICON)
 	if node is Building:
-		var sprite := node.find_child("Sprite2D", true, false) as Sprite2D
-		if sprite != null and sprite.texture != null:
-			return sprite.texture
-		return StatIcons.icon(StatBlock.Stat.MAX_HEALTH)
+		return BuildingIcons.icon_for_def((node as Building).def, (node as Building).level)
 	return null
 
 

@@ -128,16 +128,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and _mmb_dragging:
 		var motion := event as InputEventMouseMotion
-		var delta_screen := motion.position - _mmb_last_screen
+		var last_screen := _mmb_last_screen
 		_mmb_last_screen = motion.position
 		## Holding F locks the view on the local unit — no MMB pan while following.
 		if _f_following:
 			get_viewport().set_input_as_handled()
 			return
-		var zoom_x := maxf(absf(zoom.x), 0.001)
-		var zoom_y := maxf(absf(zoom.y), 0.001)
-		## Drag the map with the cursor (camera moves opposite to mouse delta).
-		global_position -= Vector2(delta_screen.x / zoom_x, delta_screen.y / zoom_y)
+		## Drag the map with the cursor: the grabbed ground stays under it.
+		global_position += _offset(last_screen) - _offset(motion.position)
 		_clamp_to_bounds()
 		get_viewport().set_input_as_handled()
 
@@ -207,15 +205,17 @@ func _ease_zoom(delta: float) -> void:
 
 ## Changes the zoom while the world point under the anchor (cursor) stays under it.
 func _set_zoom_anchored(next_zoom: float) -> void:
-	var viewport := get_viewport()
-	var half := viewport.get_visible_rect().size * 0.5 if viewport != null else Vector2.ZERO
-	var offset := _zoom_anchor_screen - half
-	var world_under := global_position + offset / zoom_factor
+	var before := _offset(_zoom_anchor_screen)
 	_easing = true
 	zoom_factor = next_zoom
 	_easing = false
-	global_position = world_under - offset / zoom_factor
+	global_position += before - _offset(_zoom_anchor_screen)
 	_clamp_to_bounds()
+
+
+## Game px from the camera's centre to the ground under a screen position (2D and 3D view).
+func _offset(screen: Vector2) -> Vector2:
+	return WorldView.offset(screen, get_viewport().get_visible_rect().size, zoom_factor)
 
 
 func center_on(world_pos: Vector2) -> void:
@@ -283,19 +283,16 @@ func _clamp_to_bounds() -> void:
 	if viewport == null:
 		return
 
-	var viewport_size := viewport.get_visible_rect().size
-	var zoom_x := absf(zoom.x)
-	var zoom_y := absf(zoom.y)
-	if zoom_x <= 0.001 or zoom_y <= 0.001:
-		return
-
-	var half_view := Vector2(viewport_size.x / zoom_x, viewport_size.y / zoom_y) * 0.5
+	var view := viewport.get_visible_rect().size
 	var pad := padding()
 
 	# Allow the view to cross the map edge, but keep the edge inset by the padding (screen px,
-	# per side). If the view is wider than the map, center it on the map.
-	var min_center := bounds.position + half_view - Vector2(pad.x / zoom_x, pad.y / zoom_y)
-	var max_center := bounds.end - half_view + Vector2(pad.z / zoom_x, pad.w / zoom_y)
+	# per side). If the view is wider than the map, center it on the map. Left and right are
+	# measured at the bottom of the screen: in 3D the least ground is visible there.
+	var top_left := Vector2(_offset(Vector2(pad.x, view.y)).x, _offset(Vector2(view.x * 0.5, pad.y)).y)
+	var bottom_right := Vector2(_offset(Vector2(view.x - pad.z, view.y)).x, _offset(Vector2(view.x * 0.5, view.y - pad.w)).y)
+	var min_center := bounds.position - top_left
+	var max_center := bounds.end - bottom_right
 
 	if min_center.x > max_center.x:
 		global_position.x = bounds.get_center().x

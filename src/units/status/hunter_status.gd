@@ -13,8 +13,7 @@ extends RefCounted
 
 enum Kind { FROST, WOUND }
 
-## Sprite tint per effect (Unit multiplies them into sprite.self_modulate RGB; the alpha stays
-## Phase's, the eliminated look stays on `modulate`). Both at once multiply = a purple mix.
+## Tint per effect (Unit.appearance multiplies them as RGB; the alpha is Phase's). Both at once multiply = a purple mix.
 const FROST_TINT := Color(0.6, 0.8, 1.0)
 const WOUND_TINT := Color(1.0, 0.5, 0.5)
 const MODIFIER_SOURCE := "tower_status"

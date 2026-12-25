@@ -35,6 +35,18 @@ static func performs(intent: Dictionary, kind: Kind) -> bool:
 	return int(intent.get("kind", Kind.MOVE)) == kind and bool(intent.get("enabled", false))
 
 
+## The intent under the mouse, which points at `on_ground`. `decide` (position -> intent) is asked
+## for what the cursor touches; in 3D that is the model first (WorldView.touched) and, if nothing
+## can be done with it, the ground behind it.
+static func under_mouse(viewport: Viewport, on_ground: Vector2, decide: Callable) -> Dictionary:
+	var place := WorldView.touched(viewport, on_ground)
+	var intent: Dictionary = decide.call(place)
+	if place == on_ground or (int(intent["kind"]) != Kind.MOVE and bool(intent["enabled"])):
+		return intent
+	var behind: Dictionary = decide.call(on_ground)
+	return behind if int(behind["kind"]) != Kind.MOVE else intent
+
+
 ## Heal focus intent for own Heal Tower(s) `towers` with `target` under the cursor
 ## (BuildingPanel.heal_focus_structure_at) and `foreign` = another player's structure there.
 ##   own structure some tower can focus -> HEAL       (the click sets the focus)
