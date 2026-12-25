@@ -3,7 +3,7 @@ extends EntityModel
 ## Hunter or Runner in 3D. Everything is derived from what every peer already knows about the
 ## Unit: its movement, health, skills and Unit.swung.
 
-## The five looks of the lobby (sprite_index 0-4) per role.
+## The five skins per role (GameManager.skin_of).
 const HUNTERS: Array[StringName] = [&"hunter_guardian", &"hunter_specter", &"hunter_archon", &"hunter_phaseblade", &"hunter_conduit"]
 const RUNNERS: Array[StringName] = [&"runner_core", &"runner_arc", &"runner_shield", &"runner_orbit", &"runner_spire"]
 const HUNTER_SIZE := 0.85
@@ -19,10 +19,13 @@ const TURN_SPEED := 14.0
 const FALLEN_SECONDS := 2.6
 ## The Runner's build beam: colour of his own glow (cells for the sizes).
 const BEAM_COLOR := Color(0.12, 0.77, 0.94, 0.95)
+const DIG_COLOR := Color(0.72, 0.4, 1.0, 0.95)
 const BEAM_HEIGHT := 0.5
 const BEAM_START := 0.24
 
 var unit: Unit
+## The skin this model shows; EntityModels replaces it when the player picks another one.
+var look := 0
 var effects: UnitEffects
 ## Runner only: runs to the structure he is working on.
 var beam: EnergyBeam
@@ -36,6 +39,8 @@ var _last_timers := []
 var _left_blade := false
 ## Runner: what he is working on in this frame.
 var _work: StructureModel
+## Runner: the deposit he is digging at in this frame.
+var _dig: MineralDeposit
 var _beam_clock := 0.0
 var _fallen := -1.0
 var _was_shown := false
@@ -47,6 +52,7 @@ static func create(p_unit: Unit) -> UnitModel:
 	var look := p_unit.look()
 	var hunter := p_unit.role() == RoleConfig.Role.HUNTER
 	model.unit = p_unit
+	model.look = look
 	model.setup(p_unit, (HUNTERS if hunter else RUNNERS)[look], HUNTER_SIZE if hunter else RUNNER_SIZE)
 	return model
 
@@ -100,7 +106,8 @@ func follow(delta: float, on_screen: bool) -> void:
 		_wanted_yaw = yaw_to(_velocity)
 	_react()
 	if beam != null:
-		_work = _find_work()
+		_dig = _find_dig()
+		_work = _find_work() if _dig == null else null
 	if _busy <= 0.0:
 		_play_base(speed)
 	_yaw = lerp_angle(_yaw, _wanted_yaw, 1.0 - exp(-TURN_SPEED * delta))
@@ -169,7 +176,18 @@ func _play_base(speed: float) -> void:
 	var work := _work if unit.role() == RoleConfig.Role.RUNNER else null
 	if work != null:
 		_wanted_yaw = yaw_to(work.building.global_position - unit.global_position)
-	view.play(&"build" if work != null else &"idle")
+	elif _dig != null:
+		_wanted_yaw = yaw_to(_dig.global_position - unit.global_position)
+	view.play(&"build" if work != null or _dig != null else &"idle")
+
+
+func _find_dig() -> MineralDeposit:
+	if unit.mining_progress <= 0.0:
+		return null
+	for node: MineralDeposit in get_tree().get_nodes_in_group(MineralDeposit.GROUP):
+		if node.visible and MineralMining.in_range(unit, node):
+			return node
+	return null
 
 
 ## The own structure next to this Runner that is going up, being upgraded or being repaired.
@@ -189,10 +207,16 @@ func _find_work() -> StructureModel:
 ## From the edge of his body to the nearest side of the structure, as high as it has been built,
 ## slowly wandering along that side.
 func _follow_beam(delta: float) -> void:
-	if _work == null:
+	if _work == null and _dig == null:
 		beam.hold(delta, false)
 		return
 	_beam_clock += delta
+	if _dig != null:
+		var away := unit.global_position.direction_to(_dig.global_position)
+		var tip := _dig.global_position + away.orthogonal() * sin(_beam_clock * 3.1) * MineralDeposit.RADIUS * 0.4
+		beam.hold(delta, true, ModelView.to_world(unit.global_position + away * ModelView.CELL * BEAM_START, position.y + BEAM_HEIGHT),
+			ModelView.to_world(tip, position.y + 0.45 + 0.2 * sin(_beam_clock * 2.2)), DIG_COLOR)
+		return
 	var building := _work.building
 	var rect := building.world_rect()
 	rect = rect.grow(-0.22 * rect.size.x)

@@ -18,6 +18,18 @@ func starting_crystals_for(role: int) -> float:
 ## The conversion lives in GameManager.award_damage_crystals(), never at the combat call site.
 @export var hunter_crystals_per_damage := 0.2
 
+## Minerals (docs/economy.README.md §2.3): what a Runner digs out of the deposits in the lowland
+## once "mineral_mining" is researched (balance/research/mineral_mining.tres holds the yield).
+@export var runner_starting_minerals := 0.0
+## Seconds of standing still for one load of Minerals.
+@export var mineral_dig_seconds := 4.0
+## Minerals in a fresh deposit.
+@export var mineral_deposit_size := 16.0
+## Deposits on the map at the same time; the other places wait their turn.
+@export var mineral_deposit_count := 4
+## Seconds after a deposit ran dry until another one appears elsewhere.
+@export var mineral_respawn_seconds := 45.0
+
 ## Structure bounty (WP-32 H-22): when the Hunter destroys a structure he gets
 ## hunter_structure_bounty_base + hunter_structure_bounty_share x the Crystals invested in it
 ## (every level, plus a running upgrade). Paid once per structure, in

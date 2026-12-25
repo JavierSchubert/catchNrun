@@ -70,6 +70,14 @@ func _ready() -> void:
 		SoundManager.play_ui()
 		GameManager.restart_sandbox()
 	)
+	var skins := _add_button(characters, "Skins", false, "users")
+	skins.name = "SkinsButton"
+	skins.tooltip_text = "Choose the looks of the Runner and the Hunter."
+	skins.pressed.connect(func() -> void:
+		SoundManager.play_ui()
+		var hunter := GameManager.local_peer_id() == GameManager.SANDBOX_HUNTER_ID
+		SkinScreen.open_over(get_tree().current_scene, RoleConfig.Role.HUNTER if hunter else RoleConfig.Role.RUNNER)
+	)
 	var leave := _add_button(actions, "Exit", false, "exit")
 	leave.tooltip_text = "Back to the start menu."
 	leave.pressed.connect(func() -> void:

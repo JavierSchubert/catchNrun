@@ -8,6 +8,8 @@ const SAVE_PATH := "user://settings.cfg"
 var fullscreen: bool = false
 ## ViewQuality.Setting: how finely the 3D view is drawn.
 var graphics: int = ViewQuality.Setting.AUTO
+## Chosen look per RoleConfig.Role (SkinScreen).
+var skins := PackedInt32Array([0, 0])
 
 
 func _ready() -> void:
@@ -32,6 +34,19 @@ func set_graphics(setting: int) -> void:
 	save_settings()
 
 
+func skin_for(role: int) -> int:
+	return skins[clampi(role, 0, skins.size() - 1)]
+
+
+func set_skin(role: int, index: int) -> void:
+	if role < 0 or role >= skins.size():
+		return
+	skins[role] = index
+	## Tests must not change the choice of whoever runs them.
+	if DisplayServer.get_name() != "headless":
+		save_settings()
+
+
 func persist_audio() -> void:
 	if SoundManager == null:
 		return
@@ -47,6 +62,7 @@ func save_settings() -> void:
 		config.set_value("audio", "sfx_muted", SoundManager.sfx_muted)
 	config.set_value("video", "fullscreen", fullscreen)
 	config.set_value("video", "graphics", graphics)
+	config.set_value("player", "skins", skins)
 	config.save(SAVE_PATH)
 
 
@@ -56,6 +72,8 @@ func load_settings() -> void:
 		return
 	fullscreen = bool(config.get_value("video", "fullscreen", fullscreen))
 	graphics = clampi(int(config.get_value("video", "graphics", graphics)), 0, ViewQuality.SETTING_NAMES.size() - 1)
+	if DisplayServer.get_name() != "headless":
+		skins = GameManager._normalize_skins(config.get_value("player", "skins", skins))
 
 
 func _sync_audio_from_disk() -> void:

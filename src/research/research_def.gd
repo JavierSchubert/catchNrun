@@ -19,6 +19,8 @@ enum Tab { TOWER, BASE, CHARACTER }
 @export var max_level := 3
 ## Another research that must be at least level 1 first ("" = none).
 @export var requires := ""
+## Research levels of any kind the player must have finished first (0 = none).
+@export var requires_total := 0
 ## Stat icon shown on the button (StatIcons).
 @export var icon_stat: StatBlock.Stat = StatBlock.Stat.MELEE_DAMAGE
 

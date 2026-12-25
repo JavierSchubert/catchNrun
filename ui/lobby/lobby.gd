@@ -21,6 +21,11 @@ func _ready() -> void:
 	_host_button.pressed.connect(_on_host_local)
 	_join_button.pressed.connect(_on_join_local)
 	_sandbox_button.pressed.connect(_on_sandbox)
+	for button: Button in [%SkinsButton, %LobbySkinsButton]:
+		button.pressed.connect(func() -> void:
+			SoundManager.play_ui()
+			SkinScreen.open_over(self)
+		)
 	_leave_button.pressed.connect(func() -> void:
 		SoundManager.play_ui()
 		NetworkManager.leave()

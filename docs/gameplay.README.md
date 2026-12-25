@@ -59,7 +59,7 @@ Right side
 ```
 
 Each player chooses a side. The choice is a request. The host resolves the requests when selection closes.
-Players also choose one of five looks for their requested side (`sprite_index` 0–4 = five Runner or five Hunter models, `UnitModel`).
+Players also choose one of five looks for their requested side (`skins`: one of five Runner and one of five Hunter models, `UnitModel`; see `ui_audio.README.md` §5.1).
 If no side is requested, the Runner looks are shown; a player selected as Hunter gets the Hunter look with the same number.
 
 There is exactly one Hunter. Every other player is a Runner.

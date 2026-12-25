@@ -20,6 +20,7 @@ var _rebuild_queued := false
 func _ready() -> void:
 	_add_button(_actions, "Join Runners", func() -> void: GameManager.request_side(RoleConfig.Role.RUNNER))
 	_add_button(_actions, "Join Hunter", func() -> void: GameManager.request_side(RoleConfig.Role.HUNTER))
+	_add_button(_actions, "Skins", _open_skins)
 	if not NetworkManager.is_online():
 		_add_button(_actions, "Add test player", func() -> void: GameManager.add_test_player())
 	_resolve_button = _add_button(_actions, "Resolve vote", func() -> void: GameManager.resolve_roles())
@@ -85,7 +86,7 @@ func _rebuild() -> void:
 			id,
 			str(entry.get("name", "Player")),
 			displayed_role,
-			int(entry.get("sprite_index", 0))
+			GameManager.skin_of(id, displayed_role if displayed_role == RoleConfig.Role.HUNTER else RoleConfig.Role.RUNNER)
 		)
 		if displayed_role == RoleConfig.Role.HUNTER:
 			_hunter_box.add_child(row)
@@ -131,11 +132,8 @@ func _player_row(peer_id: int, player_name: String, displayed_role: int, sprite_
 		sprite_button.texture_pressed = sprite_button.texture_normal
 		sprite_button.disabled = not can_choose_sprite
 		sprite_button.modulate = Color(1.0, 0.8, 0.45) if index == sprite_index else Color.WHITE
-		sprite_button.tooltip_text = "%s %d" % [
-			"Hunter" if sprite_role == RoleConfig.Role.HUNTER else "Runner",
-			index + 1,
-		]
-		sprite_button.pressed.connect(GameManager.set_sprite_for.bind(peer_id, index))
+		sprite_button.tooltip_text = ModelPictures.skin_name(index, sprite_role)
+		sprite_button.pressed.connect(_choose_skin.bind(peer_id, sprite_role, index))
 		sprite_selector.add_child(sprite_button)
 	row.add_child(sprite_selector)
 
@@ -143,6 +141,20 @@ func _player_row(peer_id: int, player_name: String, displayed_role: int, sprite_
 		_add_button(row, "Runners", _set_test_side.bind(peer_id, RoleConfig.Role.RUNNER))
 		_add_button(row, "Hunter", _set_test_side.bind(peer_id, RoleConfig.Role.HUNTER))
 	return row
+
+
+## The local player's choice is also remembered for the next match.
+func _choose_skin(peer_id: int, role: int, index: int) -> void:
+	if peer_id == multiplayer.get_unique_id():
+		GameManager.set_skin(role, index)
+	else:
+		GameManager.set_skin_for(peer_id, role, index)
+
+
+func _open_skins() -> void:
+	var entry: Dictionary = GameManager.players.get(multiplayer.get_unique_id(), {})
+	var hunter := int(entry.get("preferred_role", GameManager.ANY_ROLE)) == RoleConfig.Role.HUNTER
+	SkinScreen.open_over(self, RoleConfig.Role.HUNTER if hunter else RoleConfig.Role.RUNNER)
 
 
 func _set_test_side(peer_id: int, role: int) -> void:

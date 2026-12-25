@@ -4,9 +4,11 @@ extends RefCounted
 
 const SIZE := 128
 const CRYSTAL_ICON_SIZE := 48
+const MINERAL_CURRENCY_PATH := "res://assets/sprites/icons/mineral_currency.png"
 const CRYSTAL_CURRENCY_PATH := "res://assets/sprites/buildings/crystal_assets_128/crystal_currency_128.png"
 
 static var _crystal_cache: Texture2D
+static var _mineral_cache: Texture2D
 static var _fallback_cache: Texture2D
 static var _fallback_crystal_cache: Texture2D
 
@@ -68,6 +70,14 @@ static func crystal_icon() -> Texture2D:
 		image.resize(CRYSTAL_ICON_SIZE, CRYSTAL_ICON_SIZE, Image.INTERPOLATE_LANCZOS)
 	_crystal_cache = ImageTexture.create_from_image(image)
 	return _crystal_cache
+
+
+static func mineral_icon() -> Texture2D:
+	if _mineral_cache == null:
+		var image := (load(MINERAL_CURRENCY_PATH) as Texture2D).get_image()
+		image.resize(CRYSTAL_ICON_SIZE, CRYSTAL_ICON_SIZE, Image.INTERPOLATE_LANCZOS)
+		_mineral_cache = ImageTexture.create_from_image(image)
+	return _mineral_cache
 
 
 static func _fallback_crystal_icon() -> Texture2D:

@@ -10,6 +10,7 @@ extends Node
 ##       every gate fully built → the Hunter reaches no plateau (cliffs, bands, rails hold too)
 ##       gates built but the door cell left free (gate_door) → Runners reach every plateau,
 ##                                the Hunter none (the base can be left, not entered)
+##       only the Wall line across the ramp tops  → nobody passes; its middle left free → Runners only
 ##   godot --headless --path . res://tests/maps/volcano_map_test.tscn
 
 const MAP_SCENE := preload("res://assets/maps/volcano_map/volcano_map.tscn")
@@ -53,6 +54,14 @@ func _ready() -> void:
 	await _clear_walls()
 	await _build_gates(true)
 	_test_reachability("gates with their door left free", [], true, false)
+	await _clear_walls()
+
+	_test_ramp_slots_placeable()
+	await _build_ramp_tops(false)
+	_test_reachability("ramp tops walled", [], false, false)
+	await _clear_walls()
+	await _build_ramp_tops(true)
+	_test_reachability("ramp tops with their middle left free", [], true, false)
 	await _clear_walls()
 
 	if _failures.is_empty():
@@ -224,6 +233,37 @@ func _clear_walls() -> void:
 	for wall in _walls:
 		wall.free()
 	_walls.clear()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## The Wall places across the top of each ramp (docs/construction.README.md §2.1).
+func _test_ramp_slots_placeable() -> void:
+	var validator := PlacementValidator.new(_grid)
+	var space := get_viewport().world_2d.direct_space_state
+	for ramp in range(1, _map.ramp_count() + 1):
+		var places := _map.ramp_top_slots(ramp, _grid.cell_size)
+		_eq(places.size(), 3, "ramp %d has three places across its top" % ramp)
+		for i in places.size():
+			var key := _grid.add_slot(ramp, i, places[i].origin, places[i].get_rotation())
+			_check(validator.can_place(key, Vector2i.ONE, space), "ramp %d: a Wall fits on place %d" % [ramp, i])
+			_check(not _grid.contains_footprint(key, Vector2i(2, 2)), "only one-cell structures fit on a ramp place")
+			_eq(_grid.nearest_slot(places[i].origin, 10.0, Vector2i.ZERO), key, "the place is found at its middle")
+		_eq(_grid.nearest_slot(places[1].origin + Vector2(900, 0), 60.0, Vector2i.ZERO), Vector2i.ZERO,
+			"far from the ramp the raster is used")
+
+
+func _build_ramp_tops(leave_middle_free: bool) -> void:
+	for ramp in range(1, _map.ramp_count() + 1):
+		var places := _map.ramp_top_slots(ramp, _grid.cell_size)
+		for i in places.size():
+			if leave_middle_free and i == 1:
+				continue
+			var wall := WALL_SCENE.instantiate() as Building
+			wall.grid = _grid
+			wall.anchor_cell = Vector2i(BuildGrid.SLOT_KEY_X - ramp, i)
+			add_child(wall)
+			_walls.append(wall)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 

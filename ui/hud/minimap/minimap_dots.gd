@@ -29,6 +29,7 @@ const GHOST_ALPHA := 0.6
 ## Neutral structures (the central Item Shop) are yellow for every viewer, shown from the
 ## moment any part of them was seen; they never change, so no ghost / last-known state.
 const NEUTRAL_COLOR := Color(1.0, 0.84, 0.2, 0.95)
+const MINERAL_SIZE := 4.5
 ## Hunter Seek reveal ring (WP-43); the Runners inside it show up through VisionSystem.
 const SEEK_RING_COLOR := Color(0.35, 0.7, 1.0, 0.9)
 
@@ -61,6 +62,7 @@ func _draw() -> void:
 	var local_id := GameManager.local_peer_id()
 	_draw_fog(minimap, vision)
 	_draw_neutral_structures(minimap, tree, vision)
+	_draw_minerals(minimap, tree)
 	_draw_structures(minimap, tree, vision, local_id)
 	_draw_last_known_structures(minimap, vision)
 	_draw_units(minimap, tree, vision, local_id)
@@ -175,6 +177,22 @@ func _draw_structures(
 func _draw_neutral_structures(minimap: MatchMinimap, tree: SceneTree, vision: VisionSystem) -> void:
 	for rect in neutral_marker_rects(tree, vision):
 		_draw_structure_rect(minimap, rect, NEUTRAL_COLOR)
+
+
+## Violet diamonds where the local team saw Minerals last.
+func _draw_minerals(minimap: MatchMinimap, tree: SceneTree) -> void:
+	for node in tree.get_nodes_in_group(MineralDeposit.GROUP):
+		var deposit := node as MineralDeposit
+		if not deposit.is_known():
+			continue
+		var at := minimap.world_to_minimap(deposit.global_position)
+		var corners := PackedVector2Array([
+			at + Vector2(0.0, -MINERAL_SIZE), at + Vector2(MINERAL_SIZE, 0.0),
+			at + Vector2(0.0, MINERAL_SIZE), at + Vector2(-MINERAL_SIZE, 0.0),
+		])
+		draw_colored_polygon(corners, MineralDeposit.COLOR)
+		corners.append(corners[0])
+		draw_polyline(corners, STRUCTURE_OUTLINE_COLOR, 1.0)
 
 
 ## World rects of the neutral structures the local team knows about: every Item Shop whose

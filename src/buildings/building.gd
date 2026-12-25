@@ -201,8 +201,16 @@ func provides_vision() -> bool:
 		and not is_queued_for_deletion()
 
 
-## Axis-aligned world rectangle covered by the footprint (same cell size as the hitbox).
+## How far the structure is turned: 0 on the raster, along the ramp mouth on a ramp slot.
+func facing_angle() -> float:
+	return grid.footprint_angle(anchor_cell) if grid != null else 0.0
+
+
+## Axis-aligned world rectangle covered by the footprint (same cell size as the hitbox; the box
+## around it on a turned ramp slot).
 func world_rect() -> Rect2:
+	if grid != null and grid.is_slot(anchor_cell):
+		return grid.footprint_world_rect(anchor_cell, footprint)
 	var size_cells := BuildGrid.positive_footprint(footprint)
 	var cell := grid.cell_size if grid != null else 32.0
 	var pixel_size := Vector2(size_cells) * cell
@@ -289,6 +297,10 @@ func can_upgrade() -> bool:
 
 func next_upgrade_cost() -> float:
 	return def.cost_for_level(level + 1) if def != null else 0.0
+
+
+func next_upgrade_minerals() -> float:
+	return def.minerals_for_level(level + 1) if def != null else 0.0
 
 
 func begin_upgrade() -> void:
@@ -1021,6 +1033,7 @@ func _apply_footprint_visual() -> void:
 	rect.size = pixel_size
 	collision_shape.shape = rect
 	collision_shape.position = Vector2.ZERO
+	collision_shape.rotation = facing_angle()
 
 	if visual == null:
 		visual = get_node_or_null("Visual") as Polygon2D
@@ -1041,6 +1054,7 @@ func _apply_footprint_visual() -> void:
 	## (2026-12-02 feedback).
 	visual.color = fill_color if def == null else FOOTPRINT_PLATE_COLOR
 	visual.visible = true
+	visual.rotation = facing_angle()
 	_apply_footprint_edge(half, def != null)
 
 
@@ -1061,3 +1075,4 @@ func _apply_footprint_edge(half: Vector2, shown: bool) -> void:
 		Vector2(inset.x, inset.y), Vector2(-inset.x, inset.y),
 	])
 	edge.visible = shown
+	edge.rotation = facing_angle()

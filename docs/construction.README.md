@@ -59,6 +59,14 @@ Build grid (2 columns) while `UNIT_BUILD`: `[W] Wall` · `[T] Tower` / `[C] Mine
   - Without the plate, two neighbouring Towers show a gap of up to ~58 px that looks walkable but is solid.
   - Colliders stay on the grid (predictable placement, ramp gates rely on it).
 
+### 2.2. Wall places across the ramp top
+
+The raster cannot close a slanted ramp: a gap stays at the side or the middle. So each ramp has three extra Wall places side by side across its top edge, turned with the ramp, the middle one exactly in the middle of the ramp.
+
+- `VolcanoMap.ramp_top_slots(ramp, cell_size)` takes them from the ramp and plateau polygons (a moved plateau takes them along). `ConstructionManager.add_ramp_slots` puts them into `BuildGrid.slots`; a slot has a key that looks like a cell far outside the map, so orders, RPCs and spawn data carry it as a plain anchor cell.
+- Only for Walls (1 × 1). With the Wall selected the places show near the cursor and the ghost snaps to them (`snap_anchor`, `SLOT_SNAP`). The validator checks the turned footprint, so a slot overlapping an existing raster Wall is blocked.
+- All three Walls close the ramp for everyone. The middle one left free is a door that only Runners fit through (`tests/maps/volcano_map_test`).
+
 ## 3. Crystal Mine
 
 Crystal Mines are Runner economy structures.
@@ -230,6 +238,19 @@ Wall Upgrade         [W] -> Structure / health configuration (HP x1.2; shield on
 Tower Upgrade        [T] -> Structure / combat configuration (damage x1.2 per level)
 Heal Tower Upgrade   [H] -> Structure / heal configuration (heal x1.2 per level, one target)
 ```
+
+### 7.1. Requirements and Minerals
+
+Higher levels can ask for other **own, finished** buildings and for Minerals (`economy.README.md` §2.3). Both are data in `balance/buildings/*.tres`: `upgrade_requirements` (a list of `BuildingRequirement`: `from_level`, `needs`, `needs_level`) and `minerals_per_level`.
+
+| Structure | Needs from level | Minerals per level |
+| --- | --- | --- |
+| Wall | 5: Mine 3 · 8: Research Center 1 · 10: Research Center 2 | Lv 8–12: 1 / 2 / 3 / 4 / 6 |
+| Tower | 4: Wall 3 · 6: Mine 4 · 8: Research Center 1 · 10: Research Center 2 | Lv 8–12: 3 / 4 / 6 / 8 / 12 |
+| Heal Tower | 4: Tower 2 · 6: Mine 4 · 8: Research Center 1 · 10: Research Center 2 | Lv 8–12: 3 / 4 / 6 / 8 / 12 |
+| Research Center | 2: Mine 5 · 3: Mine 7 | Lv 2 / 3: 10 / 25 |
+
+The Crystal Mine needs nothing. `ConstructionManager.unmet_requirements` is the one rule for the host (`_server_upgrade`) and the building panel ("Needs …" on the Upgrade button). Requirements are checked only when an upgrade starts: a level already reached stays when the needed building falls.
 
 Every kind upgrades with a plain Upgrade button whose key is its build key (WP-33 R-6); `ConstructionManager.request_upgrade(name)` takes no pick.
 

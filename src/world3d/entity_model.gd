@@ -29,8 +29,12 @@ var _chrome_bottom := -INF
 
 
 func setup(p_entity: Node2D, model_name: StringName, size := 1.0) -> void:
+	adopt(p_entity, ModelView.create(model_name), size)
+
+
+func adopt(p_entity: Node2D, p_view: ModelView, size: float) -> void:
 	entity = p_entity
-	view = ModelView.create(model_name)
+	view = p_view
 	view.scale = Vector3.ONE * size
 	add_child(view)
 	top = view.box().end.y * size
@@ -46,6 +50,13 @@ func setup(p_entity: Node2D, model_name: StringName, size := 1.0) -> void:
 func follow(delta: float, on_screen: bool) -> void:
 	_busy = maxf(_busy - delta, 0.0)
 	view.set_animated(visible and on_screen)
+
+
+## Before another model takes over the same 2D node: its name and bars go back to their place.
+func release_chrome() -> void:
+	for control: Control in _chrome:
+		control.position = _chrome[control]
+	_chrome.clear()
 
 
 func play_once(animation: StringName, speed := 1.0) -> void:

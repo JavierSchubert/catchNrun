@@ -208,6 +208,10 @@ The Hunter can **right-click structures** to attack them explicitly (`Unit._requ
 
 Melee vs buildings is **footprint-aware** (`StructureMelee` in `src/combat/structure_melee.gd`): reach and in-range add the structure's selection hit radius, and chase / server attack walk to an **approach point** just outside the footprint (same idea as Runner repair) instead of the solid center. `AttackController.in_attack_range` uses that helper for `Building` targets. Building click picking uses a minimum hit radius of 56 px. Structures flash a red attack ring via `Building.flash_attack_target_circle`. The Hunter bot also considers buildings in `_nearest_hunter_target`.
 
+#### Mine Command
+
+A Runner with the Mineral Mining research right-clicks a mineral deposit: they walk there and dig load after load (`economy.README.md` §2.3). Any other command or damage stops it. Without the research the click is a plain move and the deposit's hover text names what is missing.
+
 #### Repair Command
 
 A Runner right-clicking one of their **own** structures that is damaged and past its first construction starts the `repair` skill. A green click ring flashes on the structure.

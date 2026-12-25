@@ -77,3 +77,22 @@ theme_override_colors/font_color = Color(0.3, 0.85, 0.95, 1)
 theme_override_font_sizes/font_size = 13
 text = "+0.0/s"
 vertical_alignment = 1
+
+[node name="MineralIcon" type="TextureRect" parent="Margin/HBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MineralLabel" type="Label" parent="Margin/HBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 20
+text = "0"
+vertical_alignment = 1

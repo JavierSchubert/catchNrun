@@ -17,6 +17,7 @@ const REFRESH_SECONDS := 0.25
 ## and hatched, free cells get a clear green.
 const FREE_COLOR := Color(0.35, 1.0, 0.5)
 const BLOCKED_COLOR := Color(1.0, 0.25, 0.2)
+const SLOT_COLOR := Color(0.31, 0.85, 0.95)
 const BLOCKED_SHADE := Color(0.0, 0.0, 0.0)
 const FREE_ALPHA := 0.3
 const BLOCKED_SHADE_ALPHA := 0.35
@@ -27,6 +28,8 @@ var _focus := Vector2i.ZERO
 var _cells: Dictionary = {} ## Vector2i -> bool (buildable)
 var _since_refresh := 0.0
 var _checker: Callable
+## Also shows the ramp slots (only Walls fit there).
+var _with_slots := false
 
 
 func _ready() -> void:
@@ -34,11 +37,12 @@ func _ready() -> void:
 
 
 ## Centres the raster on `focus` (a build cell). `checker` (cell -> bool) decides green / red.
-func show_around(p_grid: BuildGrid, focus: Vector2i, checker: Callable) -> void:
+func show_around(p_grid: BuildGrid, focus: Vector2i, checker: Callable, with_slots := false) -> void:
 	grid = p_grid
 	_checker = checker
 	visible = true
-	if focus != _focus or _cells.is_empty():
+	if focus != _focus or _cells.is_empty() or _with_slots != with_slots:
+		_with_slots = with_slots
 		_focus = focus
 		_rebuild()
 
@@ -73,13 +77,21 @@ func _rebuild() -> void:
 			if Vector2(dx, dy).length() > RADIUS + 0.5:
 				continue
 			_cells[cell] = bool(_checker.call(cell))
+	if _with_slots:
+		var centre := grid.cell_to_world_center(_focus)
+		for slot: Vector2i in grid.slots:
+			if (grid.slots[slot] as Transform2D).origin.distance_to(centre) <= RADIUS * grid.cell_size:
+				_cells[slot] = bool(_checker.call(slot))
 	queue_redraw()
 
 
 func _draw() -> void:
 	if grid == null:
 		return
-	for cell in _cells:
+	for cell: Vector2i in _cells:
+		if grid.is_slot(cell):
+			_draw_slot(cell, _cells[cell])
+			continue
 		var fade := 1.0 - clampf(Vector2(cell - _focus).length() / (RADIUS + 0.5), 0.0, 1.0)
 		var strength := 0.35 + 0.65 * fade
 		var rect := Rect2(grid.cell_to_world_top_left(cell) - global_position, Vector2.ONE * grid.cell_size).grow(-1.5)
@@ -90,6 +102,14 @@ func _draw() -> void:
 			draw_rect(rect, Color(BLOCKED_SHADE, BLOCKED_SHADE_ALPHA * strength), true)
 			_hatch(rect, Color(BLOCKED_COLOR, 0.55 * strength))
 			draw_rect(rect, Color(BLOCKED_COLOR, LINE_ALPHA * fade), false, 1.5)
+
+
+## Ramp slots stand out from the raster under them: a full-strength turned square.
+func _draw_slot(slot: Vector2i, free: bool) -> void:
+	var corners := Transform2D(0.0, -global_position) * grid.footprint_corners(slot, Vector2i.ONE)
+	draw_colored_polygon(corners, Color(SLOT_COLOR if free else BLOCKED_SHADE, FREE_ALPHA + 0.1))
+	corners.append(corners[0])
+	draw_polyline(corners, SLOT_COLOR if free else BLOCKED_COLOR, 3.0)
 
 
 ## Diagonal lines across a blocked cell (readable on the red ground).

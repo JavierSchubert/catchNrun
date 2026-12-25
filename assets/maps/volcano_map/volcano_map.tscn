@@ -823,5 +823,28 @@ position = Vector2(2304, 1162.25)
 [node name="ShopSpot" type="Marker2D" parent="."]
 position = Vector2(2304, 1756)
 
-[node name="Loot" type="Marker2D" parent="."]
-position = Vector2(2259, 1656)
+[node name="Deposits" type="Node2D" parent="."]
+
+[node name="Deposit1" type="Marker2D" parent="Deposits"]
+position = Vector2(4384, 608)
+
+[node name="Deposit2" type="Marker2D" parent="Deposits"]
+position = Vector2(160, 2848)
+
+[node name="Deposit3" type="Marker2D" parent="Deposits"]
+position = Vector2(1440, 160)
+
+[node name="Deposit4" type="Marker2D" parent="Deposits"]
+position = Vector2(2848, 2848)
+
+[node name="Deposit5" type="Marker2D" parent="Deposits"]
+position = Vector2(2784, 1184)
+
+[node name="Deposit6" type="Marker2D" parent="Deposits"]
+position = Vector2(4384, 2272)
+
+[node name="Deposit7" type="Marker2D" parent="Deposits"]
+position = Vector2(160, 1184)
+
+[node name="Deposit8" type="Marker2D" parent="Deposits"]
+position = Vector2(1504, 2080)

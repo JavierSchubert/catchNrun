@@ -16,11 +16,13 @@ extends Node2D
 ##                 stairs). Gate metadata (gate_cells / gate_axis / gate_door) on PlateauN.
 ##   Obstacles/*   map border + the generated cliff rim / band / ramp rails (world space, rebuilt
 ##                 by tools/volcano_map_terrain.py after moving a plateau).
-##   Spawns/Player1…4, Spawns/Hunter, ShopSpot, Loot   Marker2D positions.
+##   Spawns/Player1…4, Spawns/Hunter, ShopSpot, Deposits/*   Marker2D positions.
 ## Every StaticBody2D in the map is on the `obstacle` layer (2): units (mask obstacle | building)
 ## and PlacementValidator (BUILD_BLOCKERS) both respect them, so nothing walks or builds there.
 
 const GROUP := "volcano_map"
+## How far the ramp-top Walls stand inside the edge between ramp and plateau (px).
+const RAMP_SLOT_INWARD := 16.0
 
 
 func _ready() -> void:
@@ -111,6 +113,39 @@ func gate_door(ramp_index: int) -> Vector2i:
 func gate_axis(ramp_index: int) -> String:
 	var ramp := _plateau_part(ramp_index)
 	return str(ramp.get_meta("gate_axis", "")) if ramp != null else ""
+
+
+## The places of the mineral deposits (Deposits/Deposit1 …), all in the lowland.
+func deposit_positions() -> Array[Vector2]:
+	var places: Array[Vector2] = []
+	for marker in _markers("Deposits", "Deposit"):
+		places.append(marker.global_position)
+	return places
+
+
+## Wall places across the top of ramp `ramp_index` (1-based), left to right as centre + turn:
+## three side by side, the middle one in the middle of the ramp. All three seal the ramp; the
+## middle one left free is a door only Runners fit through. Taken from the ramp and plateau
+## polygons, so they follow a moved plateau.
+func ramp_top_slots(ramp_index: int, cell_size: float) -> Array[Transform2D]:
+	var slots: Array[Transform2D] = []
+	var ramps := ramp_polygons()
+	var tops := plateau_polygons()
+	if ramp_index < 1 or ramp_index > mini(ramps.size(), tops.size()):
+		return slots
+	var corners := GroundHeight.from_top_edge(ramps[ramp_index - 1], tops[ramp_index - 1])
+	if corners[0].x > corners[1].x:
+		corners = PackedVector2Array([corners[1], corners[0], corners[3], corners[2]])
+	var middle := (corners[0] + corners[1]) * 0.5
+	var along := (corners[1] - corners[0]).normalized()
+	var inward := along.orthogonal()
+	if inward.dot((corners[2] + corners[3]) * 0.5 - middle) > 0.0:
+		inward = -inward
+	## A mouth a little narrower than three Walls lets them overlap by a hair.
+	var step := minf(cell_size, (corners[0].distance_to(corners[1]) - cell_size) * 0.5)
+	for i in range(-1, 2):
+		slots.append(Transform2D(along.angle(), middle + inward * RAMP_SLOT_INWARD + along * step * float(i)))
+	return slots
 
 
 ## A point on the plateau top of `plateau_index` (1-based), away from the rim (tests, bots).

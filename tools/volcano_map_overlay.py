@@ -9,7 +9,7 @@ coordinates 0..4608 x 0..3072), draws them over the minimap picture of the 3D ma
   green    plateau tops (data only)
   yellow   ramps (data only)
   cyan     gate cells (64 px build cells of each ramp's Wall line)
-  white    Spawns / ShopSpot / Loot markers
+  white    Spawns / ShopSpot / Deposits markers
 
   python tools/volcano_map_overlay.py [--scale 2]
 """

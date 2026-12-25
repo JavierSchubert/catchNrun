@@ -277,6 +277,7 @@ static func _snapshot(building: Building, id: String) -> VisionKnowledge.LastKno
 	entry.position = rect.get_center()
 	entry.footprint = BuildGrid.positive_footprint(building.footprint)
 	entry.pixel_size = rect.size
+	entry.angle = building.facing_angle()
 	entry.level = building.level
 	entry.under_construction = building.state == Building.State.UNDER_CONSTRUCTION
 	entry.last_seen_msec = Time.get_ticks_msec()

@@ -37,6 +37,7 @@ class LastKnownBuilding extends RefCounted:
 	var position := Vector2.ZERO ## Footprint center, world space.
 	var footprint := Vector2i(1, 1)
 	var pixel_size := Vector2.ZERO
+	var angle := 0.0 ## Turn on a ramp slot (Building.facing_angle).
 	var level := 1
 	var under_construction := false
 	var last_seen_msec := 0

@@ -58,8 +58,8 @@ var debug_instant_build := false
 var config: MatchConfig
 var economy_config: EconomyConfig
 var phase := Phase.LOBBY
-## peer id -> {name, preferred_role, role, sprite_index, alive, crystals, research}. Role is
-## assigned when the match starts; research is {research id -> level} (WP-27).
+## peer id -> {name, preferred_role, role, skins, alive, crystals, minerals, research}. Role is
+## assigned when the match starts; skins is one look per RoleConfig.Role; research is {research id -> level} (WP-27).
 var players: Dictionary = {}
 var time_left := 0.0
 ## Seconds since preparation / match start (ticks locally on every peer).
@@ -375,7 +375,7 @@ func _on_hosting_started() -> void:
 
 func _on_joined_server() -> void:
 	GameLog.info("MATCH", "joined, registering as %s" % local_player_name)
-	_register.rpc_id(1, local_player_name, ANY_ROLE)
+	_register.rpc_id(1, local_player_name, ANY_ROLE, SettingsManager.skins)
 
 
 func _preferred_role() -> int:
@@ -399,7 +399,7 @@ func set_preferred_role(role: int) -> void:
 
 
 @rpc("any_peer", "reliable")
-func _register(player_name: String, _requested_role: int) -> void:
+func _register(player_name: String, _requested_role: int, skins := PackedInt32Array()) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -417,6 +417,7 @@ func _register(player_name: String, _requested_role: int) -> void:
 	elif clean == "Player":
 		clean = "Player %d" % id
 	players[id] = _new_player(clean, ANY_ROLE)
+	players[id].skins = _normalize_skins(skins)
 	if session_host_id == 0:
 		_set_session_host(id)
 	if _test_bot_processes.has(clean):
@@ -667,30 +668,55 @@ func _apply_side(peer_id: int, role: int) -> void:
 	_maybe_auto_resolve()
 
 
-func set_sprite_for(peer_id: int, sprite_index: int) -> void:
-	if phase != Phase.ROLE_SELECTION or sprite_index < 0 or sprite_index >= SPRITE_COUNT:
+## The look `peer_id` wears in `role`, 0 without a choice.
+func skin_of(peer_id: int, role: int) -> int:
+	var entry: Dictionary = players.get(peer_id, {})
+	return _normalize_skins(entry.get("skins", null))[clampi(role, 0, 1)]
+
+
+## The local player's choice: remembered on this computer and, before the match starts (in the
+## sandbox at any time), put into the roster.
+func set_skin(role: int, index: int) -> void:
+	if index < 0 or index >= SPRITE_COUNT:
+		return
+	SettingsManager.set_skin(role, index)
+	if sandbox_mode:
+		## Both characters belong to the local player.
+		for id: int in players:
+			_apply_skin(id, role, index)
+		return
+	set_skin_for(multiplayer.get_unique_id(), role, index)
+
+
+func set_skin_for(peer_id: int, role: int, index: int) -> void:
+	if not _skins_open() or index < 0 or index >= SPRITE_COUNT:
 		return
 	var test_player := not NetworkManager.is_online() and peer_id >= TEST_PLAYER_ID
 	if peer_id != multiplayer.get_unique_id() and not test_player:
 		return
 	if not test_player and not multiplayer.is_server():
-		_request_sprite.rpc_id(1, sprite_index)
+		_request_skin.rpc_id(1, role, index)
 		return
-	_apply_sprite(peer_id, sprite_index)
+	_apply_skin(peer_id, role, index)
+
+
+func _skins_open() -> bool:
+	return phase == Phase.LOBBY or phase == Phase.ROLE_SELECTION
 
 
 @rpc("any_peer", "reliable")
-func _request_sprite(sprite_index: int) -> void:
-	if not multiplayer.is_server() or phase != Phase.ROLE_SELECTION:
-		return
-	_apply_sprite(GameManager.sender_id(multiplayer), sprite_index)
+func _request_skin(role: int, index: int) -> void:
+	if multiplayer.is_server() and _skins_open():
+		_apply_skin(GameManager.sender_id(multiplayer), role, index)
 
 
-func _apply_sprite(peer_id: int, sprite_index: int) -> void:
-	if not players.has(peer_id) or sprite_index < 0 or sprite_index >= SPRITE_COUNT:
+func _apply_skin(peer_id: int, role: int, index: int) -> void:
+	if not players.has(peer_id) or role < 0 or role > 1 or index < 0 or index >= SPRITE_COUNT:
 		return
 	var entry: Dictionary = players[peer_id]
-	entry.sprite_index = sprite_index
+	var skins := _normalize_skins(entry.get("skins", null))
+	skins[role] = index
+	entry["skins"] = skins
 	players[peer_id] = entry
 	if NetworkManager.is_online():
 		_sync_players.rpc(players)
@@ -825,6 +851,7 @@ func _apply_preparation(raw_players: Dictionary, duration: float) -> void:
 	for key in players.keys():
 		var entry: Dictionary = players[key]
 		entry["crystals"] = _starting_crystals(int(entry.get("role", RoleConfig.Role.RUNNER)))
+		entry["minerals"] = _starting_minerals(int(entry.get("role", RoleConfig.Role.RUNNER)))
 		players[key] = entry
 	resolved_hunter_id = _find_assigned_hunter(players)
 	time_left = duration
@@ -964,9 +991,10 @@ func _new_player(player_name: String, preferred_role: int) -> Dictionary:
 		"name": player_name,
 		"preferred_role": preferred_role,
 		"role": RoleConfig.Role.RUNNER,
-		"sprite_index": 0,
+		"skins": SettingsManager.skins.duplicate(),
 		"alive": true,
 		"crystals": _starting_crystals(RoleConfig.Role.RUNNER),
+		"minerals": _starting_minerals(RoleConfig.Role.RUNNER),
 		"skills": HunterSkills.default_loadout(),
 		"research": {},
 	}
@@ -981,13 +1009,23 @@ func _normalize_players(raw_players: Dictionary) -> Dictionary:
 			"name": str(entry.get("name", "Player %d" % id)),
 			"preferred_role": int(entry.get("preferred_role", ANY_ROLE)),
 			"role": int(entry.get("role", RoleConfig.Role.RUNNER)),
-			"sprite_index": clampi(int(entry.get("sprite_index", 0)), 0, SPRITE_COUNT - 1),
+			"skins": _normalize_skins(entry.get("skins", null)),
 			"alive": bool(entry.get("alive", true)),
 			"crystals": float(entry.get("crystals", _starting_crystals(int(entry.get("role", RoleConfig.Role.RUNNER))))),
+			"minerals": float(entry.get("minerals", 0.0)),
 			"skills": HunterSkills.sanitize_loadout(entry.get("skills", null)),
 			"research": _normalize_research(entry.get("research", {})),
 		}
 	return normalized
+
+
+## One valid look per role, whatever arrived.
+static func _normalize_skins(raw: Variant) -> PackedInt32Array:
+	var skins := PackedInt32Array([0, 0])
+	if raw is PackedInt32Array or raw is Array:
+		for role in mini(raw.size(), skins.size()):
+			skins[role] = clampi(int(raw[role]), 0, SPRITE_COUNT - 1)
+	return skins
 
 
 ## Research levels arrive as a Dictionary over RPC; keep only string ids and int levels.
@@ -1001,9 +1039,13 @@ static func _normalize_research(raw: Variant) -> Dictionary:
 	return result
 
 
-## Crystals a player of ole (RoleConfig.Role) starts a match with (balance/rules/economy.tres).
+## Crystals a player of `role` (RoleConfig.Role) starts a match with (balance/rules/economy.tres).
 func _starting_crystals(role: int) -> float:
 	return economy_config.starting_crystals_for(role) if economy_config != null else 0.0
+
+
+func _starting_minerals(role: int) -> float:
+	return economy_config.runner_starting_minerals if economy_config != null and role != RoleConfig.Role.HUNTER else 0.0
 
 
 ## --- Economy (docs/economy.README.md) -------------------------------------------------
@@ -1016,15 +1058,26 @@ func crystals_for(peer_id: int) -> float:
 
 ## Host-only. Returns false (and spends nothing) when the player cannot afford `amount`.
 func try_spend_crystals(peer_id: int, amount: float) -> bool:
-	if not multiplayer.is_server() or amount < 0.0 or not players.has(peer_id):
+	return try_spend(peer_id, amount, 0.0)
+
+
+func minerals_for(peer_id: int) -> float:
+	if not players.has(peer_id):
+		return 0.0
+	return float(players[peer_id].get("minerals", 0.0))
+
+
+## Host-only. Pays both currencies in one step, or nothing at all when either falls short.
+func try_spend(peer_id: int, crystals: float, minerals: float) -> bool:
+	if not multiplayer.is_server() or crystals < 0.0 or minerals < 0.0 or not players.has(peer_id):
 		return false
-	if amount == 0.0:
+	if crystals == 0.0 and minerals == 0.0:
 		return true
-	var entry: Dictionary = players[peer_id]
-	var current := float(entry.get("crystals", 0.0))
-	if current < amount:
+	if crystals_for(peer_id) < crystals or minerals_for(peer_id) < minerals:
 		return false
-	entry["crystals"] = current - amount
+	var entry: Dictionary = players[peer_id]
+	entry["crystals"] = crystals_for(peer_id) - crystals
+	entry["minerals"] = minerals_for(peer_id) - minerals
 	players[peer_id] = entry
 	## Spending is replicated immediately so the build UI never shows stale affordability.
 	_flush_players()
@@ -1036,6 +1089,15 @@ func grant_crystals(peer_id: int, amount: float) -> void:
 		return
 	var entry: Dictionary = players[peer_id]
 	entry["crystals"] = float(entry.get("crystals", 0.0)) + amount
+	players[peer_id] = entry
+	_mark_players_dirty()
+
+
+func grant_minerals(peer_id: int, amount: float) -> void:
+	if not multiplayer.is_server() or amount <= 0.0 or not players.has(peer_id):
+		return
+	var entry: Dictionary = players[peer_id]
+	entry["minerals"] = minerals_for(peer_id) + amount
 	players[peer_id] = entry
 	_mark_players_dirty()
 
@@ -1292,6 +1354,7 @@ func prepare_sandbox(scenario_id := "") -> void:
 	var runner := _new_player(local_player_name, RoleConfig.Role.RUNNER)
 	runner.role = RoleConfig.Role.RUNNER
 	runner.crystals = runner_crystals
+	runner.minerals = SandboxScenarios.minerals_for(scenario, _starting_minerals(RoleConfig.Role.RUNNER))
 	players[SANDBOX_RUNNER_ID] = runner
 	var hunter := _new_player("Sandbox Hunter", RoleConfig.Role.HUNTER)
 	hunter.role = RoleConfig.Role.HUNTER

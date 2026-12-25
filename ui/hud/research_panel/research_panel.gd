@@ -225,7 +225,7 @@ func _make_card(def: ResearchDef, lab: ResearchLab, levels: Dictionary, crystals
 	var detail: String = parts[1]
 	if running:
 		detail = "Researching — %s s" % StatIcons.short_number(ceilf(_center.research_left))
-	card.set_entry(StatIcons.icon_large(def.icon_stat), def.display_name, headline, detail)
+	card.set_entry(BuildingIcons.mineral_icon() if def.id == ResearchCatalog.MINERAL_MINING else StatIcons.icon_large(def.icon_stat), def.display_name, headline, detail)
 	if maxed or running:
 		card.clear_cost()
 	else:
@@ -318,6 +318,8 @@ static func effect_parts(def: ResearchDef, level: int) -> PackedStringArray:
 			return PackedStringArray(["+%s" % StatIcons.short_number(value), "HP"])
 		ResearchCatalog.FIRST_AID:
 			return PackedStringArray(["%s/s" % StatIcons.short_number(value), "regen"])
+		ResearchCatalog.MINERAL_MINING:
+			return PackedStringArray([StatIcons.short_number(value), "Minerals / load"])
 		ResearchCatalog.LIGHT_FEET:
 			return PackedStringArray(["+" + pct, "speed"])
 		ResearchCatalog.DODGE_ROLL:

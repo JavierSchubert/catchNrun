@@ -1198,7 +1198,9 @@ Risk: if repair + Heal Tower heal at least as much as the Hunter deals and no To
 
 ---
 
-## WP-29 — Resonance crystals + deposits on the map (P1) — open
+## WP-29 — Resonance crystals + deposits on the map (P1) — partly done
+
+**Done (as "Minerals"):** second currency, deposits, digging, minimap, HUD counter, and Minerals + required buildings for high structure levels (`economy.README.md` §2.3, `construction.README.md` §7.1). **Not done:** research still costs Crystals. The checklist below is the original plan.
 
 **Owning docs:** `economy.README.md`, `vision.README.md`, `minimap.README.md`, `gameplay.README.md`. **Lands as:** CP-47. **Depends on:** WP-27.
 

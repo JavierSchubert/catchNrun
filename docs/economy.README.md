@@ -100,6 +100,15 @@ Runner Crystals can be spent on:
 
 This creates a trade-off between economy and immediate defense.
 
+### 2.3. Minerals
+
+Second currency of the Runners (`GameManager.players[peer]["minerals"]`), needed for the high structure levels (`construction.README.md` §7.1). Runners have to leave the base for it.
+
+- **Unlock:** the research Mineral Mining (Base tab), itself locked until 2 research levels are finished. Its level sets the load: 2 / 3 / 4 Minerals.
+- **Deposits:** violet crystal outcrops in the lowland (`MineralField`, `src/economy/minerals/`). The map marks 8 places (`Deposits/Deposit*`), 4 of them hold 16 Minerals at a time. A dry one comes back at another free place after 45 s. They show in the world and on the minimap once seen.
+- **Digging:** right-click a deposit. The Runner walks there and digs one load every 4 s, until the deposit is dry. Any other command or any damage stops it. Rules: `MineralMining`; host tick: `Unit.server_mine_tick`.
+- The Minerals go to the Runner who dug them. `GameManager.try_spend(peer, crystals, minerals)` takes both prices or nothing.
+
 ## 3. Hunter Crystal Economy
 
 ### 3.1. Damage-Based Income
@@ -225,10 +234,13 @@ Where each value lives:
 
 ```text
 balance/rules/economy.tres runner_starting_crystals, hunter_starting_crystals,
+                        runner_starting_minerals, mineral_dig_seconds, mineral_deposit_size,
+                        mineral_deposit_count, mineral_respawn_seconds (defaults in economy_config.gd),
                         hunter_crystals_per_damage,
                         hunter_structure_bounty_share, bounty_deny_window
 balance/buildings/<name>.tres cost_per_level / hp_per_level (+ base_cost, cost_growth,
                         base_hp, hp_growth fallback), max_level,
+                        minerals_per_level, upgrade_requirements,
                         base_build_seconds, build_time_growth, max_build_seconds,
                         mine_output_per_level, mine_interval (mine),
                         shield_recharge_* (wall, once researched),

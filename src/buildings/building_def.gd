@@ -50,7 +50,13 @@ enum TowerSpec { FOCUS, FROST, WOUND, WARDEN }
 @export var hp_per_level: PackedFloat64Array
 ## Seconds the build / upgrade into each level takes.
 @export var build_seconds_per_level: PackedFloat64Array
+## Minerals (docs/economy.README.md §2.3) each level costs on top of the Crystals; 0 or a missing
+## entry = Crystals only. Low levels must stay free of them: Minerals need research first.
+@export var minerals_per_level: PackedFloat64Array
 @export_group("")
+
+## Other buildings the player must own before this one can be raised to a level.
+@export var upgrade_requirements: Array[BuildingRequirement] = []
 
 @export_group("All buildings: formula fallback")
 ## cost(level) = base_cost * cost_growth^(level - 1). Paid both to build level 1 and to
@@ -146,6 +152,24 @@ func cost_for_level(level: int) -> float:
 	if clamped <= cost_per_level.size():
 		return cost_per_level[clamped - 1]
 	return base_cost * pow(cost_growth, clamped - 1)
+
+
+func minerals_for_level(level: int) -> float:
+	return minerals_per_level[level - 1] if level >= 1 and level <= minerals_per_level.size() else 0.0
+
+
+## What must stand before an upgrade into `level`: for each building the strictest line.
+func requirements_for_level(level: int) -> Array[BuildingRequirement]:
+	var strictest := {}
+	for line in upgrade_requirements:
+		if line == null or level < line.from_level:
+			continue
+		var known := strictest.get(line.needs) as BuildingRequirement
+		if known == null or line.needs_level > known.needs_level:
+			strictest[line.needs] = line
+	var result: Array[BuildingRequirement] = []
+	result.assign(strictest.values())
+	return result
 
 
 func hp_for_level(level: int) -> float:

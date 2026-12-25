@@ -644,14 +644,15 @@ func _update_ghost() -> void:
 		return
 	_ensure_ghost()
 	var world := _world_mouse_position()
-	var anchor := manager.grid.snap_anchor_cell(world, def.footprint)
+	var anchor := manager.snap_anchor(_armed_key, world)
 	var valid := manager.can_place_preview(_armed_key, anchor)
 	_ghost.visible = true
 	_ghost.def = def
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
 	## Heal Tower: preview the heal radius while placing it.
 	_ghost.set_effect_radius(def.heal_radius if def.kind == BuildingDef.Kind.HEAL_TOWER else 0.0)
-	_grid_overlay.show_around(manager.grid, manager.grid.world_to_cell(world), manager.cell_buildable)
+	_grid_overlay.show_around(manager.grid, manager.grid.world_to_cell(world), manager.cell_buildable,
+			def.kind == BuildingDef.Kind.WALL)
 
 
 func _try_place() -> void:
@@ -662,7 +663,7 @@ func _try_place() -> void:
 	var def := ConstructionManager.def_for(_armed_key)
 	if manager == null or def == null:
 		return
-	var anchor := manager.grid.snap_anchor_cell(_world_mouse_position(), def.footprint)
+	var anchor := manager.snap_anchor(_armed_key, _world_mouse_position())
 	if not manager.can_place_preview(_armed_key, anchor):
 		return
 	## The Runner walks to the site and builds there (BuildOrder). Shift/Ctrl+LMB queues the
@@ -901,21 +902,40 @@ func _refresh_upgrade_area(building: Building) -> void:
 	if at_max_level:
 		return
 	var cost := building.next_upgrade_cost()
-	var affordable := GameManager.crystals_for(_local_peer_id()) >= cost
+	var minerals := building.next_upgrade_minerals()
+	var peer_id := _local_peer_id()
+	var enough_crystals := GameManager.crystals_for(peer_id) >= cost
+	var enough_minerals := GameManager.minerals_for(peer_id) >= minerals
+	var affordable := enough_crystals and enough_minerals
+	var manager := _construction_manager()
+	var missing: Array[BuildingRequirement] = []
+	if manager != null:
+		missing = manager.unmet_requirements(peer_id, def, building.level + 1)
 	var upgrading := building.state == Building.State.UPGRADING
 	_upgrade_button.visible = true
 	_upgrade_button.hotkey = _upgrade_hotkey_label(def.kind)
 	_upgrade_button.icon_texture = _upgrade_icon_for(def.kind)
-	_upgrade_button.set_cost(int(cost), affordable)
+	_upgrade_button.set_cost(int(cost), enough_crystals)
+	_upgrade_button.set_minerals(int(minerals), enough_minerals)
 	if upgrading:
 		_upgrade_button.action_name = "Upgrading…"
 		_upgrade_button.detail_text = "to Lv %d" % (building.level + 1)
 	else:
 		_upgrade_button.action_name = "Upgrade all" if _managed_buildings().size() > 1 else "Upgrade"
 		_upgrade_button.detail_text = _upgrade_delta_text(building)
+		if not missing.is_empty():
+			_upgrade_button.detail_text = "Needs " + missing[0].label()
 	var hotkeys := _upgrade_hotkey_label(def.kind)
 	_upgrade_button.tooltip_text = "%s [%s]" % [_upgrade_tooltip_for(def.kind), hotkeys]
-	_upgrade_button.disabled = not building.can_upgrade() or not affordable
+	for line in missing:
+		_upgrade_button.tooltip_text += "\nLevel %d needs: %s" % [building.level + 1, line.label()]
+	if not enough_crystals:
+		_upgrade_button.tooltip_text += "\nNot enough Crystals"
+	if not enough_minerals:
+		_upgrade_button.tooltip_text += "\nNot enough Minerals: " + (
+			"dig at a deposit in the lowland" if MineralMining.is_unlocked(peer_id)
+			else "research Mineral Mining in the Research Center first")
+	_upgrade_button.disabled = not building.can_upgrade() or not affordable or not missing.is_empty()
 
 
 func _hotkey_label_for(key: String) -> String:

@@ -117,6 +117,16 @@ Files: `ui/lobby/lobby.tscn` + `lobby.gd`
 
 Role selection follows the same pattern: `ui/role_selection/role_selection.tscn` shell + side-panel StyleBoxes; dynamic player rows and action buttons remain code-filled.
 
+### 5.1. Skins
+
+`SkinScreen` (`ui/skins/skin_screen.gd`): a Runner and a Hunter tab, five cards each and the chosen model turning in 3D. The **Skins** button is in the start menu, in the lobby, in the role selection and in the sandbox controls (god-mode panel, Game tab); in the sandbox the characters change at once.
+
+The choice is one look per role, saved in `user://settings.cfg` (`SettingsManager.skins`) and used for every new match. `GameManager.set_skin` puts it into the roster (`players[peer]["skins"]`) up to the start of the match; read it with `skin_of(peer, role)`.
+
+### 5.2. Icons
+
+Stat, skill, currency and settings icons are drawn by `art/icons/make_icons.py` in the look of the 3D models (gold plating, dark steel, cut crystals). Change or add one there, run the script, then the Godot import. Portraits and structure icons are pictures of the models themselves (`ModelPictures`).
+
 ---
 
 ## 6. Sandbox chrome (debug)

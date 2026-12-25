@@ -53,6 +53,18 @@ static func create(model_name: StringName) -> ModelView:
 	return view
 
 
+## A view of a mesh made in code (no file, no animations).
+static func from_mesh(mesh: Mesh, material: Material) -> ModelView:
+	var view := ModelView.new()
+	var shape := MeshInstance3D.new()
+	shape.name = "tier1"
+	shape.mesh = mesh
+	shape.material_override = material
+	view.add_child(shape)
+	view._tiers.append(shape)
+	return view
+
+
 ## Loads a model before it is needed, so that the first one does not stop the game.
 static func prepare(model_name: StringName) -> void:
 	_scene(model_name)
