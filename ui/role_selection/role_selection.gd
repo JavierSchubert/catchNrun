@@ -1,26 +1,25 @@
 extends Control
-## Role vote. Runners are on the left and the Hunter is on the right.
-## Shell layout + StyleBoxes live in role_selection.tscn / ui/styles/*.tres.
-## Dynamic player rows and action buttons are still filled from code.
+## Role selection: the left half of the screen is the Runners, the right half the Hunter (RoleSide).
+## A click on a half puts the local player there. Below are only the host's controls.
 
 @export var button_style: StyleBoxFlat
 @export var button_hover_style: StyleBoxFlat
 
 @onready var _result: Label = %Result
-@onready var _runner_box: VBoxContainer = %RunnerBox
-@onready var _hunter_box: VBoxContainer = %HunterBox
-@onready var _waiting_box: VBoxContainer = %WaitingBox
+@onready var _sides: HBoxContainer = %Sides
+@onready var _waiting: Label = %Waiting
 @onready var _actions: HBoxContainer = %Actions
 
+var _runner_side: RoleSide
+var _hunter_side: RoleSide
 var _start_button: Button
 var _resolve_button: Button
 var _rebuild_queued := false
 
 
 func _ready() -> void:
-	_add_button(_actions, "Join Runners", func() -> void: GameManager.request_side(RoleConfig.Role.RUNNER))
-	_add_button(_actions, "Join Hunter", func() -> void: GameManager.request_side(RoleConfig.Role.HUNTER))
-	_add_button(_actions, "Skins", _open_skins)
+	_runner_side = _add_side(RoleConfig.Role.RUNNER)
+	_hunter_side = _add_side(RoleConfig.Role.HUNTER)
 	if not NetworkManager.is_online():
 		_add_button(_actions, "Add test player", func() -> void: GameManager.add_test_player())
 	_resolve_button = _add_button(_actions, "Resolve vote", func() -> void: GameManager.resolve_roles())
@@ -33,6 +32,25 @@ func _ready() -> void:
 	GameManager.phase_changed.connect(func(_phase: GameManager.Phase) -> void: _queue_rebuild())
 	_vote_for_automated_peer()
 	_queue_rebuild()
+
+
+func _add_side(role: RoleConfig.Role) -> RoleSide:
+	var side := RoleSide.new()
+	side.setup(role)
+	_sides.add_child(side)
+	side.pressed.connect(func() -> void:
+		SoundManager.play_ui()
+		GameManager.request_side(role)
+	)
+	side.skins_wanted.connect(func() -> void:
+		SoundManager.play_ui()
+		SkinScreen.open_over(self, role)
+	)
+	side.swap_wanted.connect(func(peer_id: int) -> void:
+		SoundManager.play_ui()
+		GameManager.request_side_for(peer_id, RoleConfig.Role.HUNTER if role == RoleConfig.Role.RUNNER else RoleConfig.Role.RUNNER)
+	)
+	return side
 
 
 func _queue_rebuild() -> void:
@@ -72,95 +90,40 @@ func _rebuild() -> void:
 	_rebuild_queued = false
 	if not is_inside_tree():
 		return
-	_clear(_runner_box)
-	_clear(_hunter_box)
-	_clear(_waiting_box)
+	var own_id := multiplayer.get_unique_id()
+	var own_role := GameManager.ANY_ROLE
+	var waiting := PackedStringArray()
+	_runner_side.clear_players()
+	_hunter_side.clear_players()
 	for key in GameManager.players.keys():
 		var id := int(key)
 		var entry: Dictionary = GameManager.players[id]
-		var preference := int(entry.get("preferred_role", GameManager.ANY_ROLE))
-		var displayed_role := preference
+		var shown_role := int(entry.get("preferred_role", GameManager.ANY_ROLE))
 		if GameManager.resolved_hunter_id >= 0:
-			displayed_role = int(entry.get("role", RoleConfig.Role.RUNNER))
-		var row := _player_row(
-			id,
-			str(entry.get("name", "Player")),
-			displayed_role,
-			GameManager.skin_of(id, displayed_role if displayed_role == RoleConfig.Role.HUNTER else RoleConfig.Role.RUNNER)
-		)
-		if displayed_role == RoleConfig.Role.HUNTER:
-			_hunter_box.add_child(row)
-		elif displayed_role == RoleConfig.Role.RUNNER:
-			_runner_box.add_child(row)
-		else:
-			_waiting_box.add_child(row)
+			shown_role = int(entry.get("role", RoleConfig.Role.RUNNER))
+		if id == own_id:
+			own_role = shown_role
+		var player_name := str(entry.get("name", "Player")) + (" (you)" if id == own_id else "")
+		if shown_role == GameManager.ANY_ROLE:
+			waiting.append(player_name)
+			continue
+		var side := _hunter_side if shown_role == RoleConfig.Role.HUNTER else _runner_side
+		var movable := not NetworkManager.is_online() and id >= GameManager.TEST_PLAYER_ID
+		side.add_player(id, player_name, GameManager.skin_of(id, shown_role), movable)
+	for side: RoleSide in [_runner_side, _hunter_side]:
+		side.show_state(GameManager.skin_of(own_id, side.role), own_role == side.role,
+			own_role != GameManager.ANY_ROLE and own_role != side.role)
+	_waiting.text = "Still choosing: %s" % ", ".join(waiting) if not waiting.is_empty() else "Everybody has chosen a side."
 	if GameManager.resolved_hunter_id >= 0 and GameManager.players.has(GameManager.resolved_hunter_id):
 		var hunter: Dictionary = GameManager.players[GameManager.resolved_hunter_id]
-		_result.text = "Hunter: %s; everyone else is a Runner." % str(hunter.get("name", "Player"))
+		_result.text = "%s is the Hunter, everyone else is a Runner." % str(hunter.get("name", "Player"))
 	else:
-		_result.text = "Resolve the vote to assign one Hunter; everyone else will be a Runner."
+		_result.text = "There is one Hunter. If several want to be it, the draw decides."
 	var can_control := not NetworkManager.is_online() or GameManager.is_host()
 	_resolve_button.visible = can_control
-	if _start_button != null:
-		_start_button.visible = can_control
-		_start_button.disabled = not can_control
+	_start_button.visible = can_control
 
 
-func _player_row(peer_id: int, player_name: String, displayed_role: int, sprite_index: int) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	var label := Label.new()
-	var suffix := " (you)" if peer_id == multiplayer.get_unique_id() else ""
-	label.text = player_name + suffix
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(label)
-
-	var sprite_role := RoleConfig.Role.HUNTER if displayed_role == RoleConfig.Role.HUNTER else RoleConfig.Role.RUNNER
-	var can_choose_sprite := peer_id == multiplayer.get_unique_id() \
-		or (not NetworkManager.is_online() and peer_id >= GameManager.TEST_PLAYER_ID)
-	var sprite_selector := HBoxContainer.new()
-	sprite_selector.name = "SpriteSelector_%d" % peer_id
-	sprite_selector.add_theme_constant_override("separation", 2)
-	for index in GameManager.SPRITE_COUNT:
-		var sprite_button := TextureButton.new()
-		sprite_button.name = "SpriteOption%d" % (index + 1)
-		sprite_button.custom_minimum_size = Vector2(56, 56)
-		sprite_button.ignore_texture_size = true
-		## The pictures are much larger than the button.
-		sprite_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		sprite_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-		sprite_button.texture_normal = ModelPictures.portrait(index, sprite_role)
-		sprite_button.texture_pressed = sprite_button.texture_normal
-		sprite_button.disabled = not can_choose_sprite
-		sprite_button.modulate = Color(1.0, 0.8, 0.45) if index == sprite_index else Color.WHITE
-		sprite_button.tooltip_text = ModelPictures.skin_name(index, sprite_role)
-		sprite_button.pressed.connect(_choose_skin.bind(peer_id, sprite_role, index))
-		sprite_selector.add_child(sprite_button)
-	row.add_child(sprite_selector)
-
-	if not NetworkManager.is_online() and peer_id >= GameManager.TEST_PLAYER_ID:
-		_add_button(row, "Runners", _set_test_side.bind(peer_id, RoleConfig.Role.RUNNER))
-		_add_button(row, "Hunter", _set_test_side.bind(peer_id, RoleConfig.Role.HUNTER))
-	return row
-
-
-## The local player's choice is also remembered for the next match.
-func _choose_skin(peer_id: int, role: int, index: int) -> void:
-	if peer_id == multiplayer.get_unique_id():
-		GameManager.set_skin(role, index)
-	else:
-		GameManager.set_skin_for(peer_id, role, index)
-
-
-func _open_skins() -> void:
-	var entry: Dictionary = GameManager.players.get(multiplayer.get_unique_id(), {})
-	var hunter := int(entry.get("preferred_role", GameManager.ANY_ROLE)) == RoleConfig.Role.HUNTER
-	SkinScreen.open_over(self, RoleConfig.Role.HUNTER if hunter else RoleConfig.Role.RUNNER)
-
-
-func _set_test_side(peer_id: int, role: int) -> void:
-	GameManager.request_side_for(peer_id, role)
-
-
-func _clear(node: Node) -> void:
-	for child in node.get_children():
-		child.free()
+## Names of the players who have not chosen yet (tests).
+func waiting_text() -> String:
+	return _waiting.text

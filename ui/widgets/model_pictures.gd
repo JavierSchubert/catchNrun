@@ -5,15 +5,25 @@ extends RefCounted
 
 const FOLDER := "res://assets/pictures/"
 const SIZE := 256
-## In the order of the skins, like UnitModel.
+## In the order of the looks (SkinProgress): five light ones, then five dark ones.
 const RUNNERS: Array[Texture2D] = [
 	preload("res://assets/pictures/runner_core.webp"),
 	preload("res://assets/pictures/runner_arc.webp"),
 	preload("res://assets/pictures/runner_shield.webp"),
 	preload("res://assets/pictures/runner_orbit.webp"),
 	preload("res://assets/pictures/runner_spire.webp"),
+	preload("res://assets/pictures/runner_core_dark.webp"),
+	preload("res://assets/pictures/runner_arc_dark.webp"),
+	preload("res://assets/pictures/runner_shield_dark.webp"),
+	preload("res://assets/pictures/runner_orbit_dark.webp"),
+	preload("res://assets/pictures/runner_spire_dark.webp"),
 ]
 const HUNTERS: Array[Texture2D] = [
+	preload("res://assets/pictures/hunter_guardian_light.webp"),
+	preload("res://assets/pictures/hunter_specter_light.webp"),
+	preload("res://assets/pictures/hunter_archon_light.webp"),
+	preload("res://assets/pictures/hunter_phaseblade_light.webp"),
+	preload("res://assets/pictures/hunter_conduit_light.webp"),
 	preload("res://assets/pictures/hunter_guardian.webp"),
 	preload("res://assets/pictures/hunter_specter.webp"),
 	preload("res://assets/pictures/hunter_archon.webp"),
@@ -61,7 +71,7 @@ const HUNTER_NAMES: Array[String] = ["Guardian", "Specter", "Archon", "Phaseblad
 
 static func skin_name(index: int, role: int) -> String:
 	var names := HUNTER_NAMES if role == RoleConfig.Role.HUNTER else RUNNER_NAMES
-	return names[clampi(index, 0, names.size() - 1)]
+	return ("Dark " if SkinProgress.is_dark(index) else "") + names[SkinProgress.model_of(index)]
 
 
 static func portrait(sprite_index: int, role: int) -> Texture2D:

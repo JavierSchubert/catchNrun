@@ -11,6 +11,7 @@ extends Node
 ##       gates built but the door cell left free (gate_door) → Runners reach every plateau,
 ##                                the Hunter none (the base can be left, not entered)
 ##       only the Wall line across the ramp tops  → nobody passes; its middle left free → Runners only
+##   - NavigationMap finds a way exactly when the flood fill gets there
 ##   godot --headless --path . res://tests/maps/volcano_map_test.tscn
 
 const MAP_SCENE := preload("res://assets/maps/volcano_map/volcano_map.tscn")
@@ -38,8 +39,9 @@ func _ready() -> void:
 		Rect2i(0, 0, int(Unit.MAP_BOUNDS.size.x / ConstructionManager.CELL_SIZE),
 			int(Unit.MAP_BOUNDS.size.y / ConstructionManager.CELL_SIZE))
 	)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	NavigationMap.for_body(_map)
+	for i in NavigationMap.SETTLE_FRAMES + 2:
+		await get_tree().physics_frame
 
 	_test_layers_and_bounds()
 	_test_generated_terrain_matches_plateaus()
@@ -284,12 +286,25 @@ func _test_reachability(label: String, _unused: Array, runner_expected: Variant,
 			var target := _map.plateau_point(plateau)
 			_check(_map.plateau_at(target) == plateau, "plateau %d test point lies on it" % plateau)
 			var got := reached.has(_key(target))
+			_test_ways(label, radius, plateau, got)
 			if expected == null:
 				print("[map] %s: %s %s plateau %d" % [label, who, "reaches" if got else "does not reach", plateau])
 				continue
 			_check(got == bool(expected), "%s: %s %s plateau %d" % [
 				label, who, "reaches" if expected else "does not reach", plateau
 			])
+
+
+## The way finder agrees with the flood fill: it ends on the plateau exactly when it can be reached,
+## and the body fits along every leg.
+func _test_ways(label: String, radius: float, plateau: int, reachable: bool) -> void:
+	var from := _map.shop_position()
+	var target := _map.plateau_point(plateau)
+	var way := NavigationPaths.to_point(from, target, _map, radius)
+	_check(not way.is_empty() and (way[-1].distance_to(target) < 1.0) == reachable,
+		"%s: a body of %d px %s plateau %d (ends at %s)" % [label, radius, "finds the way to" if reachable else "stops below", plateau, way[-1]])
+	for i in way.size():
+		_check(_free(way[i], radius - NavigationMap.SQUEEZE), "%s: waypoint %d to plateau %d is free" % [label, i, plateau])
 
 
 func _flood(start: Vector2, radius: float) -> Dictionary:

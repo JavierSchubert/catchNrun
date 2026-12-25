@@ -96,6 +96,7 @@ func _on_viewport_size_changed() -> void:
 
 func _on_match_finished(winner_team: String) -> void:
 	_winner = winner_team
+	VictoryScreen.open_over(self, GameManager.last_result)
 
 
 func _on_phase_changed(phase: GameManager.Phase) -> void:

@@ -23,6 +23,8 @@ var _spawned: Dictionary = {}
 func _ready() -> void:
 	if DisplayServer.get_name() != "headless" and LaunchOptions.bot_role.is_empty():
 		show_3d()
+	if multiplayer.is_server():
+		NavigationMap.for_body(self)
 	_spawn_item_shop()
 	## After the shop: its sanctuary is a no-build zone the dummy placement has to respect.
 	_spawn_training_dummies()

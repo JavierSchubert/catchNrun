@@ -512,11 +512,17 @@ This distinction should be reflected by Godot groups, components, or other entit
 
 ## 4. Movement and Target Acquisition
 
-Movement uses straight-line paths to reach world positions or attack targets. On the Volcano map (WP-38) cliffs and lava are solid, so a straight click from the lowland onto a plateau slides along the cliff band; walk up the ramp instead. Terrain-aware detours are WP-26.
+Units walk in a straight line when it is free and otherwise around cliffs, lava, structures and mineral deposits.
 
 ### 4.1. Pathfinding
 
-`UnitMovement.order_move` sends the source and destination to `NavigationPaths.to_point`; the result is currently one straight-line waypoint at the destination. Walls block unit bodies, but do not trigger path recalculation or detours.
+`UnitMovement.order_move` asks `NavigationPaths.to_point`, which asks the map's `NavigationMap` (host only, `src/navigation/navigation_map.gd`):
+
+1. **Straight first.** If the body fits along the straight line (cast with the real collision shapes), that is the way.
+2. **Else around it.** `AStarGrid2D` on points 16 px apart where this body size can stand, then every corner that can be skipped is left out. So a Runner uses a door the Hunter does not fit through.
+3. **Target out of reach** (inside a cliff or a structure, behind closed Walls): the way leads to the nearest point that can be reached, and the order ends there.
+
+The terrain is measured once at the start of the match. Structures and deposits are compared with the grid at every search, so building and destroying needs no notification. A unit that is stopped, for example by a Wall that went up in its way, looks for a new way after 0.25 s and gives up after four tries. A chasing unit looks again when its target has moved 40 px.
 
 When moving toward a fixed position:
 
