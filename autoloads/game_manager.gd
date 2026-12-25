@@ -25,7 +25,8 @@ enum Phase { LOBBY, ROLE_SELECTION, RUNNER_PREPARATION, HUNTER_ACTIVE, ENDED }
 
 const ANY_ROLE := -1
 const TEST_PLAYER_ID := 1000
-const SPRITE_COUNT := 5
+## Looks per role, light and dark (SkinProgress).
+const SPRITE_COUNT := SkinProgress.LOOKS
 ## Crystal income (mine ticks, Hunter damage) only replicates this often. Spends and
 ## roster/phase changes bypass the throttle and flush straight away.
 const PLAYERS_SYNC_INTERVAL := 0.25
@@ -71,6 +72,10 @@ var local_preferred_role := ANY_ROLE
 var runner_spawn_count := 0
 var hunter_spawned := false
 var hunter_spawned_during_preparation := false
+## The last finished match for the local player (VictoryScreen): {winner, won, role, look, unlocked}.
+var last_result := {}
+## Online, on the result screen: seconds until everybody returns to the lobby.
+var result_left := 0.0
 var phases_seen: Array[String] = []
 var players_at_hunter_phase: Array = []
 
@@ -116,6 +121,10 @@ func _process(delta: float) -> void:
 	_tick_players_sync(delta)
 	if phase == Phase.RUNNER_PREPARATION or phase == Phase.HUNTER_ACTIVE:
 		match_elapsed += delta
+	if phase == Phase.ENDED and NetworkManager.is_online() and result_left > 0.0:
+		result_left = maxf(result_left - delta, 0.0)
+		if result_left <= 0.0 and multiplayer.is_server():
+			reset_match()
 	if phase != Phase.RUNNER_PREPARATION:
 		return
 	time_left = maxf(time_left - delta, 0.0)
@@ -252,9 +261,31 @@ func _check_match_end() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _finish_match(winner_team: String) -> void:
+	last_result = _result_for(local_peer_id(), winner_team)
+	result_left = config.result_screen_seconds
 	_set_phase(Phase.ENDED)
 	GameLog.info("MATCH", "match finished — %s team wins" % winner_team)
 	match_finished.emit(winner_team)
+
+
+## Counts the win for the local player's skins. A match without an opponent counts for nothing.
+func _result_for(peer_id: int, winner_team: String) -> Dictionary:
+	var entry: Dictionary = players.get(peer_id, {})
+	var role := int(entry.get("role", RoleConfig.Role.RUNNER))
+	var look := skin_of(peer_id, role)
+	var won := not entry.is_empty() and winner_team == ("hunter" if role == RoleConfig.Role.HUNTER else "runner")
+	var opponents := players.values().any(func(other: Dictionary) -> bool: return int(other.role) != role)
+	var counts := won and opponents and not sandbox_mode
+	return {
+		"winner": winner_team,
+		"playing": not entry.is_empty(),
+		"won": won,
+		"role": role,
+		"look": look,
+		"counted": counts,
+		"goal": SettingsManager.progress.next_goal(role, look),
+		"unlocked": SettingsManager.add_win(role, look) if counts else SkinProgress.NONE,
+	}
 
 
 func sender_id(mp: MultiplayerAPI) -> int:
@@ -675,11 +706,15 @@ func skin_of(peer_id: int, role: int) -> int:
 
 
 ## The local player's choice: remembered on this computer and, before the match starts (in the
-## sandbox at any time), put into the roster.
+## sandbox at any time), put into the roster. A locked skin can only be tried on in the sandbox.
 func set_skin(role: int, index: int) -> void:
 	if index < 0 or index >= SPRITE_COUNT:
 		return
-	SettingsManager.set_skin(role, index)
+	var unlocked := SettingsManager.progress.is_unlocked(role, index)
+	if not unlocked and not sandbox_mode:
+		return
+	if unlocked:
+		SettingsManager.set_skin(role, index)
 	if sandbox_mode:
 		## Both characters belong to the local player.
 		for id: int in players:

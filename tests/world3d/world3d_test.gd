@@ -43,7 +43,7 @@ func _names() -> Array:
 func _test_catalog() -> void:
 	for prefix in ["hunter", "runner"]:
 		var count := _names().filter(func(n: String) -> bool: return n.begins_with(prefix)).size()
-		_check(count == Unit.SPRITE_COUNT, "%s: one model per selectable look" % prefix)
+		_check(count == SkinProgress.MODELS, "%s: one model per level" % prefix)
 	for name in ["wall", "tower", "crystal_mine", "heal_tower", "research_center", "item_shop", "caldera_map"]:
 		_check(_names().has(name), "catalog has " + name)
 
@@ -51,8 +51,10 @@ func _test_catalog() -> void:
 ## The HUD shows pictures of the very model that stands in the match.
 func _test_pictures(map: VolcanoMap) -> void:
 	for i in Unit.SPRITE_COUNT:
-		_check(_file(ModelPictures.portrait(i, RoleConfig.Role.HUNTER)) == UnitModel.HUNTERS[i], "Hunter portrait %d" % i)
-		_check(_file(ModelPictures.portrait(i, RoleConfig.Role.RUNNER)) == UnitModel.RUNNERS[i], "Runner portrait %d" % i)
+		## The file without a suffix shows the colours of <name>_color.webp.
+		var dark := SkinProgress.is_dark(i)
+		_check(_file(ModelPictures.portrait(i, RoleConfig.Role.HUNTER)) == UnitModel.model_name(i, RoleConfig.Role.HUNTER) + ("" if dark else "_light"), "Hunter portrait %d" % i)
+		_check(_file(ModelPictures.portrait(i, RoleConfig.Role.RUNNER)) == UnitModel.model_name(i, RoleConfig.Role.RUNNER) + ("_dark" if dark else ""), "Runner portrait %d" % i)
 	for kind: BuildingDef.Kind in StructureModel.MODELS:
 		var def := ConstructionManager.def_for(BuildingIcons.key_for_kind(kind))
 		for level in range(1, def.max_level + 1):
@@ -406,7 +408,9 @@ func _test_structure_models(game: Node, models: EntityModels, runner: Unit, hunt
 	_check(ghost.building == null and ghost.view != null, "a remembered structure is a model without a structure")
 	ghost.free()
 
-	tower.queue_free()
+	## The mouse asks before the view has noticed: this crashed the game.
+	tower.free()
+	_check(_picked(models, model) == null, "a destroyed structure cannot be clicked")
 	await _frames(3)
 	_check(is_instance_valid(model) and model.view.current_animation() == &"destroy", "a removed structure sinks first")
 	await get_tree().create_timer(model.view.length_of(&"destroy") + 0.3).timeout

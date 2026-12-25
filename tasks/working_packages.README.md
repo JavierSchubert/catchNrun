@@ -927,7 +927,9 @@ Concrete findings for the existing **WP-11** checklist above:
 
 ---
 
-## WP-26 — Lightweight detour pathfinding around structures (P1) — open
+## WP-26 — Lightweight detour pathfinding around structures (P1) — landed 2026-12-25
+
+**As built** (`controls.README.md` §4.1; the plan below is kept for its reasons): `NavigationMap` instead of `Detour`. Straight first, then `AStarGrid2D` with 16 px points per body size, terrain included. Differences from the plan: an unreachable target leads to the nearest reachable point instead of a straight line into the wall; the grid is kept and compared with the structures at each search; no kill switch; a stuck unit searches again by itself. Not done: reproducing the WP-19 freeze (step A) and the browser run; the native host with three clients moves, fights and finishes a match. Longest search on the full map about 6 ms, closed-off targets about 2 ms, terrain about 40 ms per body size at the start.
 
 **Owning docs:** `controls.README.md` §1.2 (movement), `building.README.md` (grid / footprints), `project_architecture.README.md` (`src/navigation/`)
 **Replaces:** WP-19 (reverted, see CP-25). **Lands as:** CP-44.
@@ -1861,8 +1863,8 @@ Milestone F — Feedback batch 2026-11-28 (see section above)
 Milestone G — Map and movement (decided 2026-12-02)
   WP-38 Volcano map as the default arena: map in game/maps, obstacle layer, gates,
         Runner 14 / Hunter 28 body radius (base door)                            → CP-54 (landed)
-  WP-26 ◀ lightweight detour pathfinding (straight first, A* only when blocked)
-        + static terrain mask for cliffs / lava                                  → CP-44 (open, next)
+  WP-26 lightweight pathfinding (straight first, A* only when blocked)  → CP-44 (landed)
+        + static terrain mask for cliffs / lava                                  → CP-44 (landed)
   WP-39 Hunter recovery: regen ×2 + sanctuary at the shop (×10 regen out of combat,
         no building in the zone, like a LoL base)                                → CP-55 (open)
   WP-40 Close the Item Shop with a right click (panel + world)                  → CP-56 (landed)

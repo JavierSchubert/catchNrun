@@ -6,3 +6,5 @@
 script = ExtResource("1_config")
 runner_head_start_duration = 60.0
 min_players = 2
+wins_per_skin = 2
+result_screen_seconds = 30.0

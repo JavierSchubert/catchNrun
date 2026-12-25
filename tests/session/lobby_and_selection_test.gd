@@ -27,7 +27,9 @@ func _run() -> void:
 	_test_sandbox_panels_minimize()
 	_test_sandbox_roster()
 	_test_sprite_sync_data()
+	_test_skin_progress()
 	await _test_skin_screen()
+	await _test_victory_screen()
 	_test_health_bar()
 	_test_match_presentation()
 	await _test_lobby()
@@ -350,26 +352,91 @@ func _test_sprite_sync_data() -> void:
 	_check(normalized[2].skins == PackedInt32Array([0, 0]), "a missing skin choice gets the default")
 
 
-## The skin screen in the sandbox: one choice per role, worn at once and kept for the next match.
+## Light skins one after another, then the dark one of the light skin that wins.
+func _test_skin_progress() -> void:
+	var runner := RoleConfig.Role.RUNNER
+	var hunter := RoleConfig.Role.HUNTER
+	var progress := SkinProgress.new(2)
+	_check(progress.is_unlocked(runner, 0) and progress.is_unlocked(hunter, 0), "both level 1 light skins are free")
+	_check(not progress.is_unlocked(runner, 1) and not progress.is_unlocked(runner, SkinProgress.look_of(0, true)), "everything else is locked")
+	_check(progress.add_win(runner, 0) == SkinProgress.NONE, "one win is not enough")
+	_check(progress.add_win(runner, 0) == 1, "the second win unlocks level 2")
+	_check(not progress.is_unlocked(hunter, 1), "Runner wins do not count for the Hunter")
+	while not progress.dark_open(runner):
+		progress.add_win(runner, 0)
+	_check(progress.wins_for(runner, SkinProgress.look_of(0, true)) == 0, "wins for light skins do not count for dark ones")
+	progress.add_win(runner, 2)
+	_check(progress.add_win(runner, 2) == SkinProgress.look_of(2, true), "winning with a light skin unlocks its dark version")
+	_check(not progress.is_unlocked(runner, SkinProgress.look_of(1, true)), "and only this one")
+	_check(progress.next_goal(runner, SkinProgress.look_of(2, true)) == SkinProgress.NONE, "wins with a dark skin count for nothing")
+	var loaded := SkinProgress.new(2)
+	loaded.from_data(progress.to_data())
+	_check(loaded.is_unlocked(runner, SkinProgress.look_of(2, true)) and loaded.dark_open(runner), "saved wins are read back")
+	loaded.from_data({"light": "x", "dark": PackedInt32Array([1])})
+	_check(loaded.dark_open(runner), "damaged data is ignored")
+
+
+## The skin screen: one choice per role, locked skins only on trial in the sandbox.
 func _test_skin_screen() -> void:
 	var kept := SettingsManager.skins.duplicate()
-	GameManager.prepare_sandbox()
-	var screen := SkinScreen.open_over(self, RoleConfig.Role.RUNNER)
+	var kept_progress := SettingsManager.progress
+	SettingsManager.progress = SkinProgress.new(1)
+	SettingsManager.skins = PackedInt32Array([0, 0])
+	var runner := RoleConfig.Role.RUNNER
+	var hunter := RoleConfig.Role.HUNTER
+	while not SettingsManager.progress.dark_open(runner):
+		SettingsManager.progress.add_win(runner, 0)
+	GameManager.prepare_selection_test()
+	var screen := SkinScreen.open_over(self, runner)
 	await get_tree().process_frame
 	screen.card(3).pressed.emit()
-	_check(GameManager.skin_of(GameManager.SANDBOX_RUNNER_ID, RoleConfig.Role.RUNNER) == 3, "a card dresses the Runner")
-	screen.show_role(RoleConfig.Role.HUNTER)
+	_check(GameManager.skin_of(1, runner) == 3, "a card dresses the Runner")
+	screen.show_version(true)
 	screen.card(1).pressed.emit()
-	_check(GameManager.skin_of(GameManager.SANDBOX_HUNTER_ID, RoleConfig.Role.HUNTER) == 1, "the Hunter tab dresses the Hunter")
-	_check(GameManager.skin_of(GameManager.SANDBOX_RUNNER_ID, RoleConfig.Role.RUNNER) == 3, "each role keeps its own skin")
-	GameManager.set_skin(RoleConfig.Role.HUNTER, GameManager.SPRITE_COUNT)
-	_check(SettingsManager.skin_for(RoleConfig.Role.HUNTER) == 1, "an unknown skin is ignored")
+	_check(GameManager.skin_of(1, runner) == 3 and SettingsManager.skin_for(runner) == 3, "a locked dark skin cannot be worn")
+	SettingsManager.progress.add_win(runner, 1)
+	screen.card(1).pressed.emit()
+	_check(GameManager.skin_of(1, runner) == SkinProgress.look_of(1, true), "an unlocked dark skin can")
+	screen.show_role(hunter)
+	screen.card(1).pressed.emit()
+	_check(GameManager.skin_of(1, hunter) == 0, "a locked Hunter skin cannot be worn")
+	GameManager.set_skin(hunter, GameManager.SPRITE_COUNT)
+	_check(SettingsManager.skin_for(hunter) == 0, "an unknown skin is ignored")
+	GameManager.prepare_sandbox()
+	screen.card(1).pressed.emit()
+	_check(GameManager.skin_of(GameManager.SANDBOX_HUNTER_ID, hunter) == 1, "the sandbox lets a locked skin be tried on")
+	_check(SettingsManager.skin_for(hunter) == 0, "but it is not kept")
+	_check(GameManager.skin_of(GameManager.SANDBOX_RUNNER_ID, runner) == SkinProgress.look_of(1, true), "each role keeps its own skin")
 	screen.close()
 	GameManager._reset_to_lobby_local()
-	GameManager.prepare_sandbox()
-	_check(GameManager.skin_of(GameManager.SANDBOX_HUNTER_ID, RoleConfig.Role.HUNTER) == 1, "the next match starts with the chosen skins")
-	GameManager._reset_to_lobby_local()
 	SettingsManager.skins = kept
+	SettingsManager.progress = kept_progress
+	await get_tree().process_frame
+
+
+## The end of a match: the win counts, the screen names the winners and leads to the lobby.
+func _test_victory_screen() -> void:
+	var kept_progress := SettingsManager.progress
+	SettingsManager.progress = SkinProgress.new(1)
+	GameManager.prepare_selection_test()
+	GameManager.players[1].role = RoleConfig.Role.RUNNER
+	GameManager._finish_match("runner")
+	_check(bool(GameManager.last_result.won) and not bool(GameManager.last_result.counted), "a win without an opponent does not count")
+	GameManager.players[2] = _entry("Hunter A", RoleConfig.Role.HUNTER)
+	GameManager.players[2].role = RoleConfig.Role.HUNTER
+	GameManager._finish_match("hunter")
+	_check(not bool(GameManager.last_result.won) and not SettingsManager.progress.is_unlocked(RoleConfig.Role.RUNNER, 1), "a defeat does not count")
+	GameManager._finish_match("runner")
+	_check(int(GameManager.last_result.unlocked) == 1, "a win unlocks the next skin")
+	var screen := VictoryScreen.open_over(self, GameManager.last_result)
+	await get_tree().process_frame
+	_check((screen.find_child("Title", true, false) as Label).text.contains("RUNNERS"), "the screen names the winning side")
+	_check((screen.find_child("SkinProgress", true, false) as Label).text.contains("unlocked"), "and the new skin")
+	_check(screen.find_child("ReturnToLobby", true, false) is Button, "there is a way back to the lobby")
+	screen.get_parent().queue_free()
+	GameManager._reset_to_lobby_local()
+	_check(GameManager.phase == GameManager.Phase.LOBBY, "the match is over")
+	SettingsManager.progress = kept_progress
 	await get_tree().process_frame
 
 
@@ -604,50 +671,31 @@ func _test_role_selection() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	var columns := _selection_columns(selection)
-	_check(columns.size() == 3, "role selection has three columns")
-	if columns.size() == 3:
-		_check(_heading(columns[0]) == "Runners", "the left column is Runners")
-		_check(_heading(columns[1]) == "Waiting", "the middle column is for players who have not chosen")
-		_check(_heading(columns[2]) == "Hunter", "the right column is the Hunter")
-		_check(_column_names(columns[0]).has("Bo"), "a Runner request is on the left")
-		_check(_column_names(columns[2]).has("Hunter A"), "a Hunter request is on the right")
-		_check(_column_names(columns[2]).has("Hunter B"), "every Hunter request is on the right")
-		_check(_column_names(columns[1]).has("Ada (you)"), "a player who has not chosen waits in the middle")
+	var runners := selection.find_child("RunnerSide", true, false) as RoleSide
+	var hunters := selection.find_child("HunterSide", true, false) as RoleSide
+	_check(runners != null and hunters != null, "role selection has a Runner and a Hunter side")
+	if runners == null or hunters == null:
+		selection.queue_free()
+		return
+	_check(runners.get_index() < hunters.get_index(), "the Runners are on the left, the Hunter on the right")
+	_check(runners.player_names().has("Bo"), "a Runner request is on the left")
+	_check(hunters.player_names().has("Hunter A") and hunters.player_names().has("Hunter B"), "every Hunter request is on the right")
+	_check(str(selection.call("waiting_text")).contains("Ada (you)"), "a player who has not chosen is named as waiting")
 
 	var actions := _button_texts(selection)
-	_check(actions.has("Join Runners") and actions.has("Join Hunter"), "a player can join either side")
+	_check(not actions.has("Join Runners") and not actions.has("Join Hunter"), "the sides themselves are the buttons")
 	_check(actions.has("Resolve vote") and actions.has("Start game"), "the host can resolve the vote and start")
 
-	var sprite_selector := selection.find_child("SpriteSelector_1", true, false) as HBoxContainer
-	_check(sprite_selector != null, "the local player can choose a sprite")
-	if sprite_selector != null:
-		var sprite_option := sprite_selector.get_node_or_null("SpriteOption3") as TextureButton
-		_check(sprite_option != null and not sprite_option.disabled, "the local sprite options are enabled")
-		if sprite_option != null:
-			sprite_option.pressed.emit()
-			await get_tree().process_frame
-			await get_tree().process_frame
-			_check(GameManager.skin_of(1, RoleConfig.Role.RUNNER) == 2, "choosing a sprite updates the local roster entry")
-
-	GameManager.request_side(RoleConfig.Role.HUNTER)
+	hunters.pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	sprite_selector = selection.find_child("SpriteSelector_1", true, false) as HBoxContainer
-	if sprite_selector != null:
-		var hunter_option := sprite_selector.get_node_or_null("SpriteOption3") as TextureButton
-		_check(
-			hunter_option != null and hunter_option.texture_normal == ModelPictures.portrait(2, RoleConfig.Role.HUNTER),
-			"the Hunter sprite selector shows the Hunter models"
-		)
-	GameManager.request_side(RoleConfig.Role.RUNNER)
+	_check(hunters.player_names().has("Ada (you)"), "a click on the right side makes the player a Hunter")
+	runners.pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
-
-	columns = _selection_columns(selection)
-	if columns.size() == 3:
-		_check(_column_names(columns[0]).has("Ada (you)"), "joining Runners moves the local player left")
-		_check(not _column_names(columns[1]).has("Ada (you)"), "joining Runners leaves the waiting column")
+	_check(runners.player_names().has("Ada (you)"), "a click on the left side makes the player a Runner")
+	_check(not hunters.player_names().has("Ada (you)"), "and takes the player off the other side")
+	_check(not str(selection.call("waiting_text")).contains("Ada"), "nobody waits any more")
 
 	GameManager.resolve_roles()
 	var resolved_hunter := GameManager.resolved_hunter_id
@@ -685,20 +733,8 @@ func _test_role_selection() -> void:
 	)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	columns = _selection_columns(selection)
-	if columns.size() == 3:
-		var hunter_name := str(GameManager.players[resolved_hunter].name)
-		_check(_column_names(columns[2]).has(hunter_name), "the resolved Hunter appears in the Hunter team")
-		for key in GameManager.players.keys():
-			if int(key) != resolved_hunter:
-				## The selection screen labels the local player "<name> (you)".
-				var label := str(GameManager.players[key].name)
-				if int(key) == multiplayer.get_unique_id():
-					label += " (you)"
-				_check(
-					_column_names(columns[0]).has(label),
-					"all other players appear in the Runner team"
-				)
+	_check(hunters.player_names() == PackedStringArray([str(GameManager.players[resolved_hunter].name)]), "only the resolved Hunter is on the Hunter side")
+	_check(runners.player_names().size() == GameManager.players.size() - 1, "all other players are on the Runner side")
 	selection.queue_free()
 
 
@@ -753,31 +789,6 @@ func _contains_role_word(texts: PackedStringArray) -> bool:
 		if text.contains("Hunter") or text.contains("Runner"):
 			return true
 	return false
-
-
-func _selection_columns(root: Node) -> Array[Node]:
-	var columns: Array[Node] = []
-	for node in _walk(root):
-		if node is HBoxContainer and node.get_child_count() == 3 and node.get_child(0) is PanelContainer:
-			for child in node.get_children():
-				columns.append(child)
-			return columns
-	return columns
-
-
-func _heading(panel: Node) -> String:
-	var label := panel.get_child(0).get_child(0) as Label
-	return label.text if label != null else ""
-
-
-func _column_names(panel: Node) -> PackedStringArray:
-	var names := PackedStringArray()
-	var list := panel.get_child(0).get_child(1)
-	for row in list.get_children():
-		var label := row.get_child(0) as Label
-		if label != null:
-			names.append(label.text)
-	return names
 
 
 func _walk(node: Node) -> Array[Node]:

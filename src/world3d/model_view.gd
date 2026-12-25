@@ -65,6 +65,12 @@ static func from_mesh(mesh: Mesh, material: Material) -> ModelView:
 	return view
 
 
+## Units: puts on the "light" or the "dark" skin.
+func wear(color_set: StringName) -> void:
+	for mesh in _tiers:
+		mesh.material_override = _material(model, color_set)
+
+
 ## Loads a model before it is needed, so that the first one does not stop the game.
 static func prepare(model_name: StringName) -> void:
 	_scene(model_name)
@@ -183,8 +189,11 @@ static func _scene(model_name: StringName) -> PackedScene:
 	return _scenes[model_name]
 
 
-static func _material(model_name: StringName) -> ShaderMaterial:
-	if not _materials.has(model_name):
+## The images hold the colours of one skin; the other one is an extra colour image
+## (<name>_color_light / _dark, art/game/skins.py).
+static func _material(model_name: StringName, color_set := &"") -> ShaderMaterial:
+	var key := "%s/%s" % [model_name, color_set]
+	if not _materials.has(key):
 		var base := _folder(model_name) + "textures/" + model_name
 		var material := ShaderMaterial.new()
 		var is_unit := _folder(model_name).ends_with("units/")
@@ -194,12 +203,12 @@ static func _material(model_name: StringName) -> ShaderMaterial:
 				_outline = ShaderMaterial.new()
 				_outline.shader = OUTLINE_SHADER
 			material.next_pass = _outline
-		material.set_shader_parameter("color_image", load(base + "_color.webp"))
+		var colors := "%s_color_%s.webp" % [base, color_set]
+		material.set_shader_parameter("color_image", load(colors if ResourceLoader.exists(colors) else base + "_color.webp"))
 		material.set_shader_parameter("normal_image", load(base + "_normal.webp"))
 		material.set_shader_parameter("surface_image", load(base + "_surface.webp"))
-		_materials[model_name] = material
-	return _materials[model_name]
-
+		_materials[key] = material
+	return _materials[key]
 
 
 ## Sets a shader parameter on every surface of the map.

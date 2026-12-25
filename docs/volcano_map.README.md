@@ -119,6 +119,6 @@ Mouse wheel zooms between **0.5×** (far out: a whole plateau with its surroundi
 
 ## 8. Open
 
-- **Pathfinding** (WP-26 + terrain addition): movement is still a straight line. A click from the lowland onto a plateau slides along the cliff band, and the Hunter bot does not find ramps yet.
+- **Pathfinding** (WP-26): `NavigationMap` leads every unit over the ramps and through doors its body fits through; `volcano_map_test` compares it with the flood fill for open, walled and half-open ramps.
 - **No high-ground vision:** plateaus do not change vision ranges.
 - **Hunter sanctuary** around the shop (WP-39).
