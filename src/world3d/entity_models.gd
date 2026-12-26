@@ -16,6 +16,7 @@ var _shots := {}
 var _flashes: Array[ShotModel] = []
 var _preview: StructureModel
 var _preview_kind := -1
+var _preview_level := 0
 var _ghost_layer: LastKnownBuildingLayer
 var _vision: VisionSystem
 var _fog: WorldFogOverlay
@@ -80,6 +81,9 @@ func refresh(delta: float) -> void:
 		model.structures = structures
 		if model is StructureModel:
 			model.shade(_light_at(model as StructureModel), (model as StructureModel)._tint, delta if _frames > 1 else 1.0)
+		elif model is DroneModel:
+			## Its own team always sees it, an enemy only where he has sight.
+			model.shade(1.0, Color.WHITE, delta if _frames > 1 else 1.0)
 		elif model is MineralModel:
 			model.shade(_ground_light(model.entity.global_position), Color.WHITE, delta if _frames > 1 else 1.0)
 		model.follow(delta, camera == null or area.has_point(model.entity.global_position))
@@ -134,6 +138,9 @@ func _add_new() -> void:
 	for node: Node2D in get_tree().get_nodes_in_group(MineralDeposit.GROUP):
 		if not _models.has(node.get_instance_id()):
 			_add(node, MineralModel.create(node))
+	for node: Node2D in get_tree().get_nodes_in_group(CollectorDrone.GROUP):
+		if not _models.has(node.get_instance_id()):
+			_add(node, DroneModel.create(node))
 	for node in get_tree().get_nodes_in_group("item_shop"):
 		if node is ItemShop and not _models.has(node.get_instance_id()):
 			_add(node, StructureModel.create_shop(node))
@@ -216,11 +223,12 @@ func _follow_preview() -> void:
 		_preview.visible = shown
 	if not shown:
 		return
-	if _preview == null or _preview_kind != ghost.def.kind:
+	if _preview == null or _preview_kind != ghost.def.kind or _preview_level != ghost.level:
 		if _preview != null:
 			_preview.queue_free()
-		_preview = StructureModel.create_preview(ghost.def.kind)
+		_preview = StructureModel.create_preview(ghost.def.kind, ghost.level)
 		_preview_kind = ghost.def.kind
+		_preview_level = ghost.level
 		add_child(_preview)
 	_preview.place_at(ghost.global_position)
 	_preview.turn(ghost.grid.footprint_angle(ghost.anchor_cell))

@@ -1846,6 +1846,13 @@ func has_queued_build(building_key: String) -> bool:
 	return false
 
 
+## How many orders of `base_key` (any Extractor tier counts as "crystal_extractor") are queued.
+func queued_builds(base_key: String) -> int:
+	var keys: Array = _command_queue.filter(func(e: Dictionary) -> bool: return str(e.type) == "build") \
+			if _is_net_server() else build_orders_view
+	return keys.filter(func(e: Dictionary) -> bool: return ConstructionManager.base_key(str(e.key)) == base_key).size()
+
+
 ## Host. Any plain (non-queued) command the player gives — move, attack, repair, a new
 ## placement — and death / phase end replace the whole queue. Queued build sites were not
 ## paid for yet, so nothing is lost.

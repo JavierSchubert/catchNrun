@@ -16,6 +16,8 @@ enum Tab { TOWER, BASE, CHARACTER }
 @export var description := ""
 ## Research Center level needed to start this research (1 … 3).
 @export_range(1, 3) var tier := 1
+## Research Center level each research level needs (entry [0] = level 1). Empty = `tier` for all.
+@export var tier_per_level: PackedInt32Array
 @export var max_level := 3
 ## Another research that must be at least level 1 first ("" = none).
 @export var requires := ""
@@ -51,6 +53,11 @@ func cost_for_level(level: int) -> float:
 
 func seconds_for_level(level: int) -> float:
 	return _at(seconds_per_level, level)
+
+
+## Research Center level needed to research `level`.
+func tier_for_level(level: int) -> int:
+	return tier_per_level[clampi(level, 1, tier_per_level.size()) - 1] if not tier_per_level.is_empty() else tier
 
 
 ## Main effect at research `level`; 0.0 at level 0 (not researched).

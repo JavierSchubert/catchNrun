@@ -25,6 +25,7 @@ func _ready() -> void:
 	await _test_dodge_roll()
 	await _test_dodge_slot()
 	await _test_mineral_mining()
+	await _test_collector()
 	if _failures.is_empty():
 		print("PASS: runner research")
 		get_tree().quit(0)
@@ -51,6 +52,67 @@ func _test_repair_efficiency() -> void:
 		var expected := per_second * (1.0 + (bonus[lvl - 1] if lvl > 0 else 0.0))
 		_near(wall.health.current - before, expected, "repair level %d heals %s per second" % [lvl, expected])
 	_free([wall, runner])
+
+
+## Collector drone (docs/economy.README.md §2.4): out, dig, home with the load; a Hunter who gets
+## close takes it out of the air and the Hub needs time for a new one.
+func _test_collector() -> void:
+	_reset()
+	for old in get_tree().get_nodes_in_group(MineralDeposit.GROUP):
+		old.take(INF)
+	var hub := preload("res://src/buildings/collector_hub.tscn").instantiate() as Building
+	hub.owner_peer_id = OWNER
+	hub.position = Vector2(4000.0, 4000.0)
+	add_child(hub)
+	## Only the test ticks it.
+	hub.process_mode = Node.PROCESS_MODE_DISABLED
+	var def := hub.def
+	var drone := hub.drone()
+	hub.server_tick(def.build_seconds_for_level(1))
+	hub.server_tick(1.0)
+	_check(not drone.is_flying(), "no deposit: the drone waits on its pad")
+	var deposits: Array[MineralDeposit] = []
+	for distance in [900.0, 300.0]:
+		var deposit := MineralDeposit.new()
+		deposit.position = hub.position + Vector2(distance, 0.0)
+		add_child(deposit)
+		deposit.remaining = def.collector_load * 1.5
+		deposits.append(deposit)
+	var before := GameManager.minerals_for(OWNER)
+	var near := deposits[1]
+	var trip := 2.0 * 300.0 / def.collector_speed + def.collector_dig_seconds + 1.0
+	_ticks(hub, trip * 0.5)
+	_check(drone.deposit() == near, "it flies to the nearest deposit")
+	_near(GameManager.minerals_for(OWNER), before, "nothing arrives before it is home")
+	_ticks(hub, trip * 0.5)
+	_near(GameManager.minerals_for(OWNER) - before, def.collector_load, "it brings one load home")
+	_near(near.remaining, def.collector_load * 0.5, "the deposit shrinks by it")
+	_ticks(hub, trip)
+	_near(GameManager.minerals_for(OWNER) - before, def.collector_load * 1.5, "the rest of a deposit is a smaller load")
+	_ticks(hub, 2.0)
+	_check(drone.deposit() == deposits[0], "then it flies to the next one")
+	before = GameManager.minerals_for(OWNER)
+	var hunter := await _hunter("CatchHunter", drone.global_position)
+	GameManager.players[HUNTER_PEER] = {"name": "Hunter", "role": RoleConfig.Role.HUNTER, "crystals": 0.0}
+	var crystals := GameManager.crystals_for(HUNTER_PEER)
+	drone.cargo = 1.0
+	hub.server_tick(0.1)
+	_check(drone.state == CollectorDrone.State.LOST, "a Hunter next to it knocks it out")
+	_near(GameManager.crystals_for(HUNTER_PEER) - crystals, def.collector_bounty, "and is paid for it")
+	hunter.global_position += Vector2(0.0, 2000.0)
+	hub.server_tick(def.collector_rebuild_seconds * 0.5)
+	_check(drone.state == CollectorDrone.State.LOST, "a new one takes its time")
+	hub.server_tick(def.collector_rebuild_seconds * 0.5)
+	_ticks(hub, 0.5)
+	_check(drone.is_flying() and drone.cargo == 0.0, "then it flies again, without the lost load")
+	_near(GameManager.minerals_for(OWNER), before, "which never arrives")
+	GameManager.players.erase(HUNTER_PEER)
+	_free([hub, deposits[0], near, hunter.get_parent()])
+
+
+func _ticks(building: Building, seconds: float) -> void:
+	for i in ceili(seconds * 20.0):
+		building.server_tick(0.05)
 
 
 ## Minerals (docs/economy.README.md §2.3): locked without the research, walk there, one load per

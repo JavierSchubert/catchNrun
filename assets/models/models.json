@@ -5,6 +5,45 @@
   },
   "animations": {}
  },
+ "collector_drone": {
+  "triangles": {
+   "1": 1800,
+   "2": 30
+  },
+  "animations": {
+   "idle": true,
+   "working": true
+  }
+ },
+ "collector_hub": {
+  "triangles": {
+   "1": 4887
+  },
+  "animations": {
+   "idle": true,
+   "income": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ },
+ "crystal_extractor": {
+  "triangles": {
+   "1": 3197,
+   "2": 32,
+   "3": 184,
+   "4": 576,
+   "5": 219,
+   "6": 30
+  },
+  "animations": {
+   "idle": true,
+   "income": false,
+   "build": false,
+   "hit": false,
+   "destroy": false
+  }
+ },
  "crystal_mine": {
   "triangles": {
    "1": 5499,

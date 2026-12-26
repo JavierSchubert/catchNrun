@@ -26,7 +26,7 @@ const MODELS = path.join(HERE, "../models"), OUT = path.join(HERE, "../../assets
 const VERSION = { runner: "v2", other: "v3" };
 const TEXTURES = "../blender/textures_v3"; // tileable images of the map, same iteration as the map
 // triangles of the first level; the additions of later levels keep the same share
-const BUDGET = { hunter: 10000, runner: 6500, wall: 1600, item_shop: 7000, building: 5500, caldera_map: 66000, winter_map: 110000, oasis_map: 110000 };
+const BUDGET = { hunter: 10000, runner: 6500, wall: 1600, crystal_extractor: 3200, collector_drone: 1800, item_shop: 7000, building: 5500, caldera_map: 66000, winter_map: 110000, oasis_map: 110000 };
 // image edge in px: at the closest zoom a Hunter is about 200 px tall
 const IMAGE = 512;
 // The colours the game ships, so the two sides are easy to tell apart. Both are there for every model.
@@ -44,7 +44,7 @@ const MAP_IMAGES = { ground: 1024, ground_n: 512, slate: 1024, slate_n: 512, roc
 
 const ATTRIBUTES = [["POSITION", "VEC3", 3], ["NORMAL", "VEC3", 3], ["TEXCOORD_0", "VEC2", 2], ["COLOR_0", "VEC4", 4], ["JOINTS_0", "VEC4", 4], ["WEIGHTS_0", "VEC4", 4]];
 
-const kind = (name) => (name.startsWith("hunter") ? "hunter" : name.startsWith("runner") ? "runner" : ["wall", "item_shop"].includes(name) ? name : "building");
+const kind = (name) => (name.startsWith("hunter") ? "hunter" : name.startsWith("runner") ? "runner" : ["wall", "item_shop", "crystal_extractor", "collector_drone"].includes(name) ? name : "building");
 const source = (name) => path.join(MODELS, VERSION[kind(name)] ?? VERSION.other);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 await MeshoptSimplifier.ready;
@@ -79,7 +79,7 @@ function simplify(mesh, target, keepLayout = false) {
     attributes.set(mesh.TEXCOORD_0.subarray(i * 2, i * 2 + 2), i * n + 3);
     if (tint) for (let k = 0; k < 3; k++) attributes[i * n + 5 + k] = mesh.COLOR_0[i * 4 + k] / 255;
   }
-  [mesh.index] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(mesh.index), mesh.POSITION, 3, attributes, n, [0.35, 0.35, 0.35, uv, uv, tint, tint, tint], null, target * 3, 1, ["Permissive", "Prune"]);
+  [mesh.index] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(mesh.index), mesh.POSITION, 3, attributes, n, [0.35, 0.35, 0.35, uv, uv, tint, tint, tint], null, Math.min(target * 3, mesh.index.length), 1, ["Permissive", "Prune"]);
   // without the triangles that lost their area
   const place = (i) => Array.from(mesh.POSITION.subarray(i * 3, i * 3 + 3), (v) => v.toFixed(5)).join();
   const index = [];

@@ -296,18 +296,24 @@ func _bind_building_stat_values(building: Building) -> void:
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
 			_set_stat_row(2, StatBlock.Stat.DEFENSE, _wall_shield_text(building), "Shield")
 			_set_stat_row(4, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level")
-		BuildingDef.Kind.CRYSTAL_MINE:
+		BuildingDef.Kind.CRYSTAL_MINE, BuildingDef.Kind.CRYSTAL_EXTRACTOR:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
-			var output := building.def.mine_output_for_level(building.level)
+			var output := building.def.income_for_level(building.level)
 			var rate := "%s / %ss" % [
 				StatIcons.short_number(output),
-				StatIcons.short_number(building.def.mine_interval),
+				StatIcons.short_number(building.def.income_interval()),
 			]
 			_stat_icons[2].texture = BuildingIcons.crystal_icon()
 			_stat_icons[2].tooltip_text = "Crystal output"
 			_stat_values[2].text = rate
-			_set_stat_row(4, StatBlock.Stat.DEFENSE, "Lv %d / %d" % [building.level, building.def.max_level], "Level")
+			_set_stat_row(4, StatBlock.Stat.DEFENSE, "%s %d / %d" % ["Tier" if building.def.is_tiered() else "Lv", building.level, building.def.max_level], "Level")
+		BuildingDef.Kind.COLLECTOR_HUB:
+			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
+			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
+			_stat_icons[2].texture = BuildingIcons.mineral_icon()
+			_stat_icons[2].tooltip_text = "What the drone is doing"
+			_stat_values[2].text = building.drone().status_text()
 		BuildingDef.Kind.HEAL_TOWER:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")

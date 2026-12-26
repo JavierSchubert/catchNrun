@@ -8,4 +8,4 @@ id = "shop_armor"
 display_name = "Armor"
 stat = 2
 value = 10.0
-level_costs = PackedFloat64Array(100, 500, 1000)
+level_costs = PackedFloat64Array(1000, 5000, 25000)

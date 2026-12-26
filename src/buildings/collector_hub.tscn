@@ -1,0 +1,27 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://src/buildings/building.tscn" id="1_building"]
+[ext_resource type="Resource" path="res://balance/buildings/collector_hub.tres" id="2_def"]
+[ext_resource type="Script" path="res://src/economy/minerals/collector_drone.gd" id="3_drone"]
+
+[sub_resource type="SceneReplicationConfig" id="drone_sync"]
+properties/0/path = NodePath(".:sync_position")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:cargo")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath(".:state")
+properties/2/spawn = true
+properties/2/replication_mode = 1
+
+[node name="CollectorHub" instance=ExtResource("1_building")]
+def = ExtResource("2_def")
+fill_color = Color(0.5, 0.35, 0.85, 0.95)
+
+[node name="Drone" type="Node2D" parent="."]
+script = ExtResource("3_drone")
+
+[node name="DroneSync" type="MultiplayerSynchronizer" parent="Drone"]
+replication_interval = 0.05
+replication_config = SubResource("drone_sync")

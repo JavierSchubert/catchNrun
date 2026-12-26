@@ -1260,17 +1260,17 @@ Bunkering gives a solid base, but no strong late game.
 
 ---
 
-## WP-30 — Collector NPCs (P2) — open
+## WP-30 — Collectors (P2) — done 2026-12-26
 
-**Owning docs:** `gameplay.README.md`, `economy.README.md`. **Lands as:** CP-48. **Depends on:** WP-29, and WP-26 (pathfinding) so collectors do not get stuck at Walls.
+**Owning docs:** `economy.README.md` §2.4, `research.README.md` §6. Built as a flying drone with its own Hub instead of walking NPCs, so it needs no pathfinding and cannot get stuck.
 
-- [ ] Collectors are bought at the Research Center and walk between a deposit and the Research Center, host-controlled
-- [ ] **Own mining stays better:** collectors are slow, carry little and cost a lot, so sending only helpers out does not replace leaving the base
-- [ ] The Hunter can kill collectors and gets Crystals / XP for it; the load drops
-- [ ] Per-player collector limit
-- [ ] Collector research (paid with resonance crystals, same system as WP-29 C): speed, carry capacity, health, a higher limit
-- [ ] Visible to the Hunter only through vision, like Runners
-- [ ] Tests: round trip, death drops the load, limit, Hunter reward, a collector stuck behind a Wall falls back to the straight line (WP-26 invariant)
+- [x] Researched in the Research Center (Mineral Collectors, tier 3), host-controlled round trip between Hub and deposits
+- [x] **Own mining stays better:** the drone is slow, carries 4 Minerals and costs a lot
+- [x] The Hunter can knock the drone out and gets Crystals for it; the load is lost (it does not drop)
+- [x] Per-player limit = research level (1 / 2 / 3)
+- [x] Visible to the Hunter only through vision
+- [x] Tests: round trip, last smaller load, knock-out, rebuild time, limit
+- [ ] Not done: research for speed / capacity / health
 
 ---
 

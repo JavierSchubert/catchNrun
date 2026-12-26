@@ -184,6 +184,14 @@ The Runner's research building (`src/buildings/research_center.tscn`, `balance/b
 - Tower specialization (`[1]`–`[4]` on an own Tower, `Building.tower_spec`): chosen once, free, after its research; the selection panel shows it on the Tower.
 - HUD icon: picture of the 3D model (`ModelPictures`).
 
+### 5.3. Crystal Extractor and Collector Hub
+
+Late structures that have to be researched first; numbers and rules: `economy.README.md` §2.2 and §2.4.
+
+- **Crystal Extractor** (`E`, 1 × 1, up to 4): the slots `+32 … +640` beside the button, or `1`–`6`, pick the tier that is placed. Its light goes from blue over violet to magenta with the tier (`StructureModel.energy_color`), and every tier adds parts.
+- **Collector Hub** (`V`, 2 × 2, as many as researched): the panel shows what its drone is doing. The drone is a child of the Hub with its own synchronizer; `DroneModel` shows it.
+- Neither is upgraded.
+
 ## 6. Structure Health and Destruction
 
 All destructible structures expose health to the combat system.

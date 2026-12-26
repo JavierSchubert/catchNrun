@@ -169,7 +169,9 @@ def test_build_grid_two_by_two_with_heal_slot() -> None:
         if b["attrs"].get("parent") == "Margin/VBox/Content/BuildSection/Buttons"
     ]
     ## WP-27: the Research Center slot `[R] Research` follows the heal slot (third row).
-    assert children == ["WallButton", "TowerButton", "MineButton", "HealTowerButton", "ResearchCenterButton"], children
+    ## Below it the researched ones: Collector Hub, Crystal Extractor and the Extractor's tiers.
+    assert children == ["WallButton", "TowerButton", "MineButton", "HealTowerButton", "ResearchCenterButton",
+        "CollectorButton", "ExtractorButton", "TierGrid"], children
     ## WP-33 R-6: the UpgradeArea holds only the hint and the one Upgrade button.
     upgrade_children = [
         b["attrs"]["name"]

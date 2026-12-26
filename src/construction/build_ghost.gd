@@ -8,6 +8,8 @@ const GROUP := &"build_ghost"
 var grid: BuildGrid
 ## What is being placed (the 3D view shows its model).
 var def: BuildingDef
+## Level it will have (the tier of a Crystal Extractor).
+var level := 1
 var footprint := Vector2i(1, 1)
 var anchor_cell := Vector2i.ZERO
 var valid := true

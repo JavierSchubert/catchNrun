@@ -63,8 +63,7 @@ func _take_model(key: String, tier: int, file: String) -> void:
 	var view := ModelView.create(key)
 	_studio.add_child(view)
 	view.set_tier(tier)
-	if key == "heal_tower":
-		view.set_shader_value(&"energy", StructureModel.plasma_color(tier, ModelView.tier_count(key)))
+	view.set_shader_value(&"energy", StructureModel.energy_color(key, tier, ModelView.tier_count(key)))
 	view.hold(&"idle", 0.0)
 	_studio.size = Vector2i(SIZE, SIZE) * OVERSAMPLE
 	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE

@@ -9,12 +9,19 @@ const TOWER_SCENE := preload("res://src/buildings/tower.tscn")
 const MINE_SCENE := preload("res://src/buildings/crystal_mine.tscn")
 const HEAL_TOWER_SCENE := preload("res://src/buildings/heal_tower.tscn")
 const RESEARCH_CENTER_SCENE := preload("res://src/buildings/research_center.tscn")
+const EXTRACTOR_SCENE := preload("res://src/buildings/crystal_extractor.tscn")
+const COLLECTOR_HUB_SCENE := preload("res://src/buildings/collector_hub.tscn")
 
 const WALL_DEF: BuildingDef = preload("res://balance/buildings/wall.tres")
 const TOWER_DEF: BuildingDef = preload("res://balance/buildings/tower.tres")
 const MINE_DEF: BuildingDef = preload("res://balance/buildings/crystal_mine.tres")
 const HEAL_TOWER_DEF: BuildingDef = preload("res://balance/buildings/heal_tower.tres")
 const RESEARCH_CENTER_DEF: BuildingDef = preload("res://balance/buildings/research_center.tres")
+const EXTRACTOR_DEF: BuildingDef = preload("res://balance/buildings/crystal_extractor.tres")
+const COLLECTOR_HUB_DEF: BuildingDef = preload("res://balance/buildings/collector_hub.tres")
+
+const EXTRACTOR := "crystal_extractor"
+const COLLECTOR_HUB := "collector_hub"
 
 ## 64 px since the 2026-12-02 rescale (was 48): a ramp gate takes 2–3 Walls.
 const CELL_SIZE := 64.0
@@ -68,8 +75,34 @@ func _fits_slot(def: BuildingDef, anchor_cell: Vector2i) -> bool:
 	return def.kind == BuildingDef.Kind.WALL or not grid.is_slot(anchor_cell)
 
 
+## Building key of an Extractor tier: "crystal_extractor_3". The tier travels inside the key, so
+## build orders and requests need nothing extra.
+static func extractor_key(tier: int) -> String:
+	return "%s_%d" % [EXTRACTOR, tier]
+
+
+## The key without its tier: "crystal_extractor_3" -> "crystal_extractor"; "" for a tier that does
+## not exist (keys come from clients).
+static func base_key(building_key: String) -> String:
+	if not building_key.begins_with(EXTRACTOR + "_"):
+		return building_key
+	var tier := building_key.trim_prefix(EXTRACTOR + "_")
+	return EXTRACTOR if tier.is_valid_int() and int(tier) >= 1 and int(tier) <= EXTRACTOR_DEF.max_level else ""
+
+
+## Level a structure is placed at: the tier in the key, else 1.
+static func level_for(building_key: String) -> int:
+	return int(building_key.trim_prefix(EXTRACTOR + "_")) if building_key.begins_with(EXTRACTOR + "_") else 1
+
+
+## Crystals placing it costs.
+static func placement_cost(building_key: String) -> float:
+	var def := def_for(building_key)
+	return def.cost_for_level(level_for(building_key)) if def != null else 0.0
+
+
 static func scene_for(building_key: String) -> PackedScene:
-	match building_key:
+	match base_key(building_key):
 		"wall":
 			return WALL_SCENE
 		"tower":
@@ -80,11 +113,15 @@ static func scene_for(building_key: String) -> PackedScene:
 			return HEAL_TOWER_SCENE
 		"research_center":
 			return RESEARCH_CENTER_SCENE
+		EXTRACTOR:
+			return EXTRACTOR_SCENE
+		COLLECTOR_HUB:
+			return COLLECTOR_HUB_SCENE
 	return null
 
 
 static func def_for(building_key: String) -> BuildingDef:
-	match building_key:
+	match base_key(building_key):
 		"wall":
 			return WALL_DEF
 		"tower":
@@ -95,6 +132,10 @@ static func def_for(building_key: String) -> BuildingDef:
 			return HEAL_TOWER_DEF
 		"research_center":
 			return RESEARCH_CENTER_DEF
+		EXTRACTOR:
+			return EXTRACTOR_DEF
+		COLLECTOR_HUB:
+			return COLLECTOR_HUB_DEF
 	return null
 
 
@@ -113,7 +154,7 @@ func can_place_preview(building_key: String, anchor_cell: Vector2i) -> bool:
 	if def == null or not _fits_slot(def, anchor_cell):
 		return false
 	var peer_id := _local_peer_id()
-	if is_capped(peer_id, building_key, true):
+	if is_capped(peer_id, building_key, true) or not is_researched(peer_id, building_key):
 		return false
 	var space := get_viewport().world_2d.direct_space_state
 	return validator.can_place(anchor_cell, def.footprint, space, _builder_exclude(peer_id))
@@ -193,13 +234,56 @@ func unmet_requirements(peer_id: int, def: BuildingDef, level: int) -> Array[Bui
 	return missing
 
 
-## One-per-player structures: the Crystal Mine and the Research Center. `include_queued` also
-## counts a site the builder has queued but not placed yet.
+## Extractor tiers and Collector Hubs have to be researched first; everything else is free to build.
+static func is_researched(peer_id: int, building_key: String) -> bool:
+	match base_key(building_key):
+		EXTRACTOR:
+			return GameManager.research_level(peer_id, ResearchCatalog.CRYSTAL_EXTRACTORS) >= level_for(building_key)
+		COLLECTOR_HUB:
+			return GameManager.research_level(peer_id, ResearchCatalog.MINERAL_COLLECTORS) > 0
+	return true
+
+
+## How many structures of this kind a player may own at once; -1 = any number.
+static func limit_for(peer_id: int, building_key: String) -> int:
+	match base_key(building_key):
+		"crystal_mine", "research_center":
+			return 1
+		EXTRACTOR:
+			## Not EXTRACTOR_DEF.extractor_limit: GDScript would freeze that at compile time and the
+			## sandbox could not tune it.
+			return def_for(EXTRACTOR).extractor_limit
+		COLLECTOR_HUB:
+			var research := ResearchCatalog.get_def(ResearchCatalog.MINERAL_COLLECTORS)
+			return int(research.value(GameManager.research_level(peer_id, research.id)))
+	return -1
+
+
+func count_owned(peer_id: int, kind: BuildingDef.Kind) -> int:
+	var count := 0
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building != null and building.def != null and building.owner_peer_id == peer_id \
+				and building.def.kind == kind and not building.is_queued_for_deletion():
+			count += 1
+	return count
+
+
+## Structures with a limit per player: the Crystal Mine and the Research Center (one), Extractors
+## and Collector Hubs (limit_for). `include_queued` also counts sites the builder has queued but not
+## placed yet.
 func is_capped(peer_id: int, building_key: String, include_queued: bool) -> bool:
 	if building_key == "crystal_mine":
 		return owns_crystal_mine(peer_id) or (include_queued and _has_queued(peer_id, "crystal_mine"))
 	if building_key == "research_center":
 		return owns_research_center(peer_id) or (include_queued and _has_queued(peer_id, "research_center"))
+	var limit := limit_for(peer_id, building_key)
+	if limit >= 0:
+		var count := count_owned(peer_id, def_for(building_key).kind)
+		var unit := builder_unit(peer_id) if include_queued else null
+		if unit != null:
+			count += unit.queued_builds(base_key(building_key))
+		return count >= limit
 	return false
 
 
@@ -236,7 +320,9 @@ func _server_request_build(peer_id: int, building_key: String, anchor_cell: Vect
 	if is_capped(peer_id, building_key, true):
 		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a %s" % [peer_id, def.display_name])
 		return
-	if GameManager.crystals_for(peer_id) < def.cost_for_level(1):
+	if not is_researched(peer_id, building_key):
+		return
+	if GameManager.crystals_for(peer_id) < placement_cost(building_key):
 		return
 	var space := get_viewport().world_2d.direct_space_state
 	if not validator.can_place(anchor_cell, def.footprint, space, _builder_exclude(peer_id)):
@@ -252,13 +338,15 @@ func place_now(peer_id: int, building_key: String, anchor_cell: Vector2i) -> Pla
 	var def := def_for(building_key)
 	if def == null or not _fits_slot(def, anchor_cell) or not grid.contains_footprint(anchor_cell, def.footprint):
 		return PlaceResult.REJECTED
+	if not is_researched(peer_id, building_key):
+		return PlaceResult.REJECTED
 	if is_capped(peer_id, building_key, false):
 		GameLog.info("CONSTRUCTION", "peer %d blocked — already owns a %s" % [peer_id, def.display_name])
 		return PlaceResult.REJECTED
 	var space := get_viewport().world_2d.direct_space_state
 	if not validator.can_place(anchor_cell, def.footprint, space):
 		return PlaceResult.BLOCKED
-	if not GameManager.try_spend_crystals(peer_id, def.cost_for_level(1)):
+	if not GameManager.try_spend_crystals(peer_id, placement_cost(building_key)):
 		GameLog.info("CONSTRUCTION", "peer %d cannot afford %s any more" % [peer_id, building_key])
 		return PlaceResult.REJECTED
 	var building_id := _next_building_id
@@ -295,6 +383,7 @@ func _spawn_building(data: Dictionary) -> Node:
 	building.name = "B%d" % int(data.id)
 	building.anchor_cell = data.anchor_cell
 	building.owner_peer_id = int(data.owner_peer_id)
+	building.start_level = level_for(str(data.key))
 	building.grid = grid
 	return building
 

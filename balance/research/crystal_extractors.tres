@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ResearchDef" format=3]
+
+[ext_resource type="Script" path="res://src/research/research_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = "crystal_extractors"
+display_name = "Crystal Extractors"
+tab = 1
+description = "Unlocks extra crystal pumps, one tier per level. Each is bought and placed once; no upgrades."
+tier = 2
+tier_per_level = PackedInt32Array(2, 2, 2, 3, 3, 3)
+max_level = 6
+icon_stat = 11
+cost_per_level = PackedFloat64Array(2500, 5000, 10000, 20000, 40000, 60000)
+seconds_per_level = PackedFloat64Array(30, 40, 50, 60, 75, 90)
+value_per_level = PackedFloat64Array(1, 2, 3, 4, 5, 6)
+metadata/effect = "value = highest Extractor tier that may be placed (balance/buildings/crystal_extractor.tres)"

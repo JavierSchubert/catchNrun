@@ -318,6 +318,9 @@ While the local Runner has their unit selected (`UNIT_BUILD`) — build grid (2 
 | `C` | `[C] Mine` | Arm / toggle Crystal Mine placement |
 | `H` | `[H] Heal Tower` | Arm / toggle Heal Tower placement (WP-24) |
 | `R` | `[R] Research` | Arm / toggle **Research Center** placement (WP-27; one per player, like the Crystal Mine) |
+| `V` | `[V] Collector` | Arm / toggle **Collector Hub** placement (needs the research Mineral Collectors) |
+| `E` | `[E] Extractor` | Arm / toggle **Crystal Extractor** placement (needs the research Crystal Extractors) |
+| `1`–`6` | `+32` … `+640` | Pick the Extractor tier and arm it (researched tiers only) |
 
 While an owned structure is selected (`BUILDING_MANAGE`):
 

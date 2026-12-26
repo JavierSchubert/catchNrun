@@ -7,6 +7,7 @@ extends Node
 const REQUIRED := {
 	"hunter": [&"idle", &"walk", &"sprint", &"attack_a", &"attack_b", &"heavy", &"cast", &"hit", &"death", &"spawn"],
 	"runner": [&"idle", &"move", &"dodge", &"build", &"hit", &"death", &"spawn"],
+	"collector": [&"idle"],
 	"building": [&"idle", &"build", &"hit", &"destroy"],
 }
 
@@ -44,7 +45,7 @@ func _test_catalog() -> void:
 	for prefix in ["hunter", "runner"]:
 		var count := _names().filter(func(n: String) -> bool: return n.begins_with(prefix)).size()
 		_check(count == Unit.SPRITE_COUNT, "%s: one model per selectable look" % prefix)
-	for name in ["wall", "tower", "crystal_mine", "heal_tower", "research_center", "item_shop"]:
+	for name in ["wall", "tower", "crystal_mine", "heal_tower", "research_center", "crystal_extractor", "collector_hub", "collector_drone", "item_shop"]:
 		_check(_names().has(name), "catalog has " + name)
 	for map in MapCatalog.ids():
 		_check(_names().has(String(MapCatalog.entry(map).model)), "catalog has the map %s" % map)
@@ -59,7 +60,8 @@ func _test_pictures() -> void:
 		var def := ConstructionManager.def_for(BuildingIcons.key_for_kind(kind))
 		for level in range(1, def.max_level + 1):
 			var model: StringName = StructureModel.MODELS[kind]
-			_check(_file(BuildingIcons.icon_for_def(def, level)) == "%s_%d" % [model, StructureModel.tier_for(model, level, def.max_level)],
+			var picture := "%s_%d" % [model, StructureModel.tier_for(model, level, def.max_level)] if ModelView.tier_count(model) > 1 else String(model)
+			_check(_file(BuildingIcons.icon_for_def(def, level)) == picture,
 				"%s level %d shows its parts" % [model, level])
 
 

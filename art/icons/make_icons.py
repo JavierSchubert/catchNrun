@@ -263,6 +263,53 @@ def gear():
     return Icon().plate(teeth, GOLD, 0.74, (64, 64)).layer().plate(ring(64, 64, 26, 8, math.pi / 8), STEEL, 0.8).gem(ring(64, 64, 18, 6), CYAN, (59, 57))
 
 
+def hammer(icon, palette=STEEL, turn=45, dx=0, dy=0, size=1.0):
+    """War hammer, head at the top right."""
+    put = lambda pts: moved(turned(pts, turn), dx, dy, size)
+    icon.plate(put([(58, 44), (70, 44), (70, 122), (58, 122)]), STEEL, 0.4)
+    icon.plate(put(ring(64, 122, 9, 6, math.pi / 6)), GOLD, 0.5)
+    icon.layer()
+    icon.plate(put([(30, 10), (98, 10), (98, 50), (30, 50)]), palette, 0.66)
+    for x in (18, 86):
+        icon.plate(put([(x, 4), (x + 24, 4), (x + 24, 56), (x, 56)]), GOLD, 0.6)
+    return icon.gem(put(ring(64, 30, 9, 6)), CYAN)
+
+
+def stones(icon):
+    """Broken masonry at the bottom left."""
+    icon.plate([(6, 62), (36, 58), (44, 76), (30, 88), (6, 86)], STEEL, 0.62)
+    icon.plate([(4, 92), (28, 92), (40, 84), (56, 98), (52, 122), (4, 122)], STEEL, 0.66)
+    return icon.plate([(60, 102), (82, 96), (94, 108), (90, 122), (58, 122)], STEEL, 0.62)
+
+
+def siege_hammer():
+    return hammer(stones(Icon("#ffb13d")).layer(), BLADE, 45, 8, -8, 0.92)
+
+
+def breaker():
+    i = stones(Icon("#ff8a3d"))
+    crack = [(38, 38), (54, 44), (62, 26), (70, 48), (94, 40), (80, 60), (102, 74), (76, 76), (80, 100), (60, 82), (42, 96), (46, 74), (24, 66), (46, 58)]
+    i.layer().gem(crack, GOLD, (62, 64))
+    return sword(i.layer(), 45, 8, -8, 0.86, RED)
+
+
+def plunder():
+    i = Icon("#25bbe6")
+    i.gem([(38, 8), (52, 24), (48, 60), (30, 60), (24, 28)], CYAN, (34, 30)).gem([(92, 12), (104, 30), (96, 60), (78, 60), (76, 28)], CYAN, (88, 32))
+    i.layer().gem([(64, 0), (80, 20), (78, 62), (50, 62), (48, 20)], CYAN, (58, 26))
+    i.layer().plate([(30, 52), (98, 52), (116, 84), (110, 112), (92, 124), (36, 124), (18, 112), (12, 84)], ("#4a2616", "#94582f", "#e0a468"), 0.7, (60, 90))
+    i.layer().plate([(24, 46), (104, 46), (100, 64), (28, 64)], GOLD, 0.6)
+    return i.layer().plate(ring(64, 94, 17, 8, math.pi / 8), GOLD, 0.66).gem(ring(64, 94, 10, 6), RED)
+
+
+def phase():
+    i = Icon("#a45cff")
+    ghost = [(64, 14), (84, 24), (92, 48), (104, 78), (108, 116), (92, 104), (80, 120), (64, 106), (48, 120), (36, 104), (20, 116), (24, 78), (36, 48), (44, 24)]
+    i.plate(moved(ghost, 14, 0, 0.9), ("#1d0b48", "#4a2590", "#7a4cc8"), 0.7).layer()
+    i.gem(moved(ghost, -8, 0, 1.0), VIOLET, (50, 44))
+    return i.layer().gem([(34, 46), (50, 54), (48, 62), (36, 58)], BLADE).gem([(78, 46), (62, 54), (64, 62), (76, 58)], BLADE)
+
+
 def slash(i):
     return i.layer().plate(turned([(57, 0), (71, 0), (71, 128), (57, 128)], 45), RED, 0.4)
 
@@ -297,6 +344,10 @@ ICONS = {
     "assets/sprites/stats/loot_range.png": loot_range,
     "assets/sprites/icons/skill_seek.png": seek,
     "assets/sprites/icons/skill_repair.png": repair,
+    "assets/sprites/icons/skill_breaker.png": breaker,
+    "assets/sprites/icons/skill_plunder.png": plunder,
+    "assets/sprites/icons/skill_phase.png": phase,
+    "assets/sprites/stats/structure_damage.png": siege_hammer,
     "assets/sprites/icons/mineral_currency.png": mineral,
     "assets/sprites/icons/settings.png": gear,
     "assets/sprites/icons/music.png": music,
@@ -323,7 +374,7 @@ def main():
         (ROOT / path).parent.mkdir(parents=True, exist_ok=True)
         sheet.crop((x, y, x + PX, y + PX)).save(ROOT / path, optimize=True)
     if "--sheet" in sys.argv:
-        view = Image.new("RGB", (len(ICONS) * 110 // 2 + 60, 380), "#23262e")
+        view = Image.new("RGB", (11 * 108 + 12, -(-len(ICONS) // 11) * 190), "#23262e")
         for n, path in enumerate(ICONS):
             icon = Image.open(ROOT / path)
             x, y = n % 11 * 108 + 6, n // 11 * 190 + 6

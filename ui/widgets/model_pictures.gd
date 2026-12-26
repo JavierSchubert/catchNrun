@@ -51,7 +51,19 @@ const STRUCTURES := {
 		preload("res://assets/pictures/research_center_2.webp"),
 		preload("res://assets/pictures/research_center_3.webp"),
 	],
+	"crystal_extractor": [
+		preload("res://assets/pictures/crystal_extractor_1.webp"),
+		preload("res://assets/pictures/crystal_extractor_2.webp"),
+		preload("res://assets/pictures/crystal_extractor_3.webp"),
+		preload("res://assets/pictures/crystal_extractor_4.webp"),
+		preload("res://assets/pictures/crystal_extractor_5.webp"),
+		preload("res://assets/pictures/crystal_extractor_6.webp"),
+	],
+	"collector_hub": [
+		preload("res://assets/pictures/collector_hub.webp"),
+	],
 }
+const DRONE := preload("res://assets/pictures/collector_drone_2.webp")
 const SHOP := preload("res://assets/pictures/item_shop.webp")
 
 

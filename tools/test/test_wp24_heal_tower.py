@@ -59,7 +59,8 @@ def _check_scene_format(rel: str) -> None:
 def test_kind_is_append_only() -> None:
     src = _read("src/buildings/building_def.gd")
     enum = re.search(r"enum Kind \{([^}]*)\}", src).group(1)
-    assert [k.strip() for k in enum.split(",")] == ["WALL", "TOWER", "CRYSTAL_MINE", "HEAL_TOWER", "RESEARCH_CENTER"]
+    assert [k.strip() for k in enum.split(",")] == ["WALL", "TOWER", "CRYSTAL_MINE", "HEAL_TOWER", "RESEARCH_CENTER",
+        "CRYSTAL_EXTRACTOR", "COLLECTOR_HUB"]
     ## The stored ints of the existing defs must not move.
     assert "kind" not in _tres_values("balance/buildings/wall.tres")  # default 0 = WALL
     assert _tres_values("balance/buildings/tower.tres")["kind"] == "1"

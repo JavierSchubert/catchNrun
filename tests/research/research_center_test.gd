@@ -40,6 +40,8 @@ func _ready() -> void:
 	_test_building_panel_research_button()
 	_test_research_panel()
 	_test_spec_buttons()
+	await _test_extractors()
+	await _test_collector_rules()
 	if _failures.is_empty():
 		print("PASS: research center")
 		get_tree().quit(0)
@@ -62,6 +64,94 @@ func _test_one_center_per_player() -> void:
 		"research_center is a buildable key")
 	_free(center)
 	_check(not _construction.is_capped(OWNER, "research_center", false), "after it is gone a new one may be built")
+
+
+## Crystal Extractors (docs/economy.README.md §2.2): every tier has to be researched, costs its own
+## price once, is never upgraded, pays its own rate, and only so many may stand at a time.
+func _test_extractors() -> void:
+	var research := ResearchCatalog.get_def(ResearchCatalog.CRYSTAL_EXTRACTORS)
+	var def := ConstructionManager.def_for(ConstructionManager.EXTRACTOR)
+	for key in ["crystal_extractor_0", "crystal_extractor_%d" % (def.max_level + 1), "crystal_extractor_x"]:
+		_check(ConstructionManager.def_for(key) == null, "%s is not a building" % key)
+	_set_crystals(def.cost_for_level(def.max_level) * def.extractor_limit * 2.0)
+	GameManager.set_research_level(OWNER, research.id, 0)
+	_eq(_place(ConstructionManager.extractor_key(1), 0), ConstructionManager.PlaceResult.REJECTED, "no Extractor without the research")
+	GameManager.set_research_level(OWNER, research.id, 2)
+	_eq(_place(ConstructionManager.extractor_key(3), 0), ConstructionManager.PlaceResult.REJECTED, "tier 3 needs research level 3")
+	var before := GameManager.crystals_for(OWNER)
+	_eq(_place(ConstructionManager.extractor_key(2), 0), ConstructionManager.PlaceResult.PLACED, "tier 2 can be placed")
+	_near(before - GameManager.crystals_for(OWNER), def.cost_for_level(2), "placing it costs the price of tier 2")
+	var extractor := _placed(BuildingDef.Kind.CRYSTAL_EXTRACTOR)
+	_eq(extractor.level, 2, "it stands as tier 2")
+	_near(extractor.max_health, def.hp_for_level(2), "with the health of tier 2")
+	before = GameManager.crystals_for(OWNER)
+	extractor.server_tick(def.extractor_interval)
+	_near(GameManager.crystals_for(OWNER), before, "it pays nothing while it is being built")
+	extractor.server_tick(def.build_seconds_for_level(2))
+	_check(extractor.state == Building.State.IDLE and extractor.level == 2, "it is finished as tier 2")
+	before = GameManager.crystals_for(OWNER)
+	extractor.server_tick(def.extractor_interval)
+	_near(GameManager.crystals_for(OWNER) - before, def.income_for_level(2), "a tick pays the output of tier 2")
+	_check(not extractor.can_upgrade(), "an Extractor is never upgraded")
+	_near(extractor.invested_crystals(), def.cost_for_level(2) * def.extractor_bounty_weight, "the bounty counts its own price only")
+	for i in range(1, def.extractor_limit):
+		_eq(_place(ConstructionManager.extractor_key(1), i), ConstructionManager.PlaceResult.PLACED, "Extractor %d" % (i + 1))
+		await get_tree().physics_frame
+	_eq(_place(ConstructionManager.extractor_key(1), def.extractor_limit), ConstructionManager.PlaceResult.REJECTED, "the limit counts every tier")
+	## Higher tiers ask for a higher Research Center.
+	for level in range(1, research.max_level + 1):
+		var levels := {research.id: level - 1}
+		var center_level := research.tier_for_level(level)
+		_eq(ResearchCatalog.start_status(research.id, levels, center_level, false), ResearchCatalog.Status.OK, "level %d with center Lv %d" % [level, center_level])
+		_eq(ResearchCatalog.start_status(research.id, levels, center_level - 1, false), ResearchCatalog.Status.NEEDS_TIER, "level %d not below it" % level)
+	_test_extractor_buttons()
+	_clear_placed()
+
+
+## The [E] slot builds the picked tier, keys 1–6 pick it.
+func _test_extractor_buttons() -> void:
+	_eq(_panel.placed_key(ConstructionManager.EXTRACTOR), ConstructionManager.extractor_key(2), "the best researched tier is picked first")
+	_panel._on_tier_pressed(1)
+	_eq(_panel.placed_key(ConstructionManager.EXTRACTOR), ConstructionManager.extractor_key(1), "the player picks another one")
+	_panel._on_tier_pressed(6)
+	_eq(_panel.extractor_tier(), 2, "never more than researched")
+	_eq(_panel.placed_key("wall"), "wall", "other structures have no tiers")
+	_panel._picked_tier = 0
+	_panel._disarm()
+
+
+## Collector Hub: allowed count = research level.
+func _test_collector_rules() -> void:
+	var def := ConstructionManager.def_for(ConstructionManager.COLLECTOR_HUB)
+	_set_crystals(def.cost_for_level(1) * 4.0)
+	GameManager.set_research_level(OWNER, ResearchCatalog.MINERAL_COLLECTORS, 0)
+	_eq(_place(ConstructionManager.COLLECTOR_HUB, 0), ConstructionManager.PlaceResult.REJECTED, "no Collector Hub without the research")
+	GameManager.set_research_level(OWNER, ResearchCatalog.MINERAL_COLLECTORS, 1)
+	_eq(_place(ConstructionManager.COLLECTOR_HUB, 0), ConstructionManager.PlaceResult.PLACED, "research level 1 allows one")
+	await get_tree().physics_frame
+	_eq(_place(ConstructionManager.COLLECTOR_HUB, 1), ConstructionManager.PlaceResult.REJECTED, "but not two")
+	GameManager.set_research_level(OWNER, ResearchCatalog.MINERAL_COLLECTORS, 2)
+	_eq(_place(ConstructionManager.COLLECTOR_HUB, 1), ConstructionManager.PlaceResult.PLACED, "level 2 allows the second")
+	_clear_placed()
+	GameManager.set_research_level(OWNER, ResearchCatalog.MINERAL_COLLECTORS, 0)
+	GameManager.set_research_level(OWNER, ResearchCatalog.CRYSTAL_EXTRACTORS, 0)
+	_set_crystals(BUDGET)
+
+
+func _place(key: String, slot: int) -> ConstructionManager.PlaceResult:
+	return _construction.place_now(OWNER, key, Vector2i(6 + slot * 3, 20))
+
+
+func _placed(kind: BuildingDef.Kind) -> Building:
+	for building: Building in _construction.buildings_root.get_children():
+		if building.def.kind == kind and not building.is_queued_for_deletion():
+			return building
+	return null
+
+
+func _clear_placed() -> void:
+	for building: Building in _construction.buildings_root.get_children():
+		_free(building)
 
 
 func _test_start_rules() -> void:

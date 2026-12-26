@@ -225,7 +225,7 @@ func _make_card(def: ResearchDef, lab: ResearchLab, levels: Dictionary, crystals
 	var detail: String = parts[1]
 	if running:
 		detail = "Researching — %s s" % StatIcons.short_number(ceilf(_center.research_left))
-	card.set_entry(BuildingIcons.mineral_icon() if def.id == ResearchCatalog.MINERAL_MINING else StatIcons.icon_large(def.icon_stat), def.display_name, headline, detail)
+	card.set_entry(icon_for(def, level if maxed else level + 1), def.display_name, headline, detail)
 	if maxed or running:
 		card.clear_cost()
 	else:
@@ -236,6 +236,18 @@ func _make_card(def: ResearchDef, lab: ResearchLab, levels: Dictionary, crystals
 		_add_progress_bar(card, lab.progress())
 	card.pressed.connect(_on_card_pressed.bind(def.id))
 	return card
+
+
+## The picture of a research: what it unlocks, else its stat icon.
+static func icon_for(def: ResearchDef, level: int) -> Texture2D:
+	match def.id:
+		ResearchCatalog.MINERAL_MINING:
+			return BuildingIcons.mineral_icon()
+		ResearchCatalog.CRYSTAL_EXTRACTORS:
+			return BuildingIcons.icon_for(ConstructionManager.extractor_key(clampi(level, 1, def.max_level)))
+		ResearchCatalog.MINERAL_COLLECTORS:
+			return ModelPictures.DRONE
+	return StatIcons.icon_large(def.icon_stat)
 
 
 func _tooltip(def: ResearchDef, level: int, status: ResearchCatalog.Status, affordable: bool, running: bool) -> String:
@@ -250,7 +262,7 @@ func _tooltip(def: ResearchDef, level: int, status: ResearchCatalog.Status, affo
 	if running:
 		lines.append("Researching now")
 	elif status != ResearchCatalog.Status.OK:
-		lines.append(ResearchCatalog.status_text(def.id, status))
+		lines.append(ResearchCatalog.status_text(def.id, status, level + 1))
 	elif not affordable:
 		lines.append("Not enough Crystals")
 	return "\n".join(lines)
@@ -320,6 +332,13 @@ static func effect_parts(def: ResearchDef, level: int) -> PackedStringArray:
 			return PackedStringArray(["%s/s" % StatIcons.short_number(value), "regen"])
 		ResearchCatalog.MINERAL_MINING:
 			return PackedStringArray([StatIcons.short_number(value), "Minerals / load"])
+		ResearchCatalog.CRYSTAL_EXTRACTORS:
+			var extractor := ConstructionManager.EXTRACTOR_DEF
+			return PackedStringArray(["+%s / %ss" % [
+				StatIcons.short_number(extractor.income_for_level(int(value))), StatIcons.short_number(extractor.extractor_interval),
+			], "Extractor tier %d" % int(value)])
+		ResearchCatalog.MINERAL_COLLECTORS:
+			return PackedStringArray([StatIcons.short_number(value), "Collector" if value <= 1.0 else "Collectors"])
 		ResearchCatalog.LIGHT_FEET:
 			return PackedStringArray(["+" + pct, "speed"])
 		ResearchCatalog.DODGE_ROLL:

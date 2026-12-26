@@ -93,63 +93,99 @@ columns = 2
 
 [node name="WallButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 128)
+custom_minimum_size = Vector2(0, 124)
 layout_mode = 2
 toggle_mode = true
 hotkey = "W"
 action_name = "Wall"
 icon_on_top = true
 icon_px = 56
-min_height = 128.0
+min_height = 124.0
 art_key = "build_wall"
 
 [node name="TowerButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 128)
+custom_minimum_size = Vector2(0, 124)
 layout_mode = 2
 toggle_mode = true
 hotkey = "T"
 action_name = "Tower"
 icon_on_top = true
 icon_px = 56
-min_height = 128.0
+min_height = 124.0
 art_key = "build_tower"
 
 [node name="MineButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 128)
+custom_minimum_size = Vector2(0, 124)
 layout_mode = 2
 toggle_mode = true
 hotkey = "C"
 action_name = "Mine"
 icon_on_top = true
 icon_px = 56
-min_height = 128.0
+min_height = 124.0
 art_key = "build_mine"
 
 [node name="HealTowerButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 128)
+custom_minimum_size = Vector2(0, 124)
 layout_mode = 2
 toggle_mode = true
 hotkey = "H"
 action_name = "Heal Tower"
 icon_on_top = true
 icon_px = 56
-min_height = 128.0
+min_height = 124.0
 art_key = "build_heal_tower"
 
 [node name="ResearchCenterButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 128)
+custom_minimum_size = Vector2(0, 124)
 layout_mode = 2
 toggle_mode = true
 hotkey = "R"
 action_name = "Research"
 icon_on_top = true
 icon_px = 56
-min_height = 128.0
+min_height = 124.0
 art_key = "build_research_center"
+
+[node name="CollectorButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 124)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+hotkey = "V"
+action_name = "Collector"
+icon_on_top = true
+icon_px = 56
+min_height = 124.0
+art_key = "build_collector_hub"
+
+[node name="ExtractorButton" parent="Margin/VBox/Content/BuildSection/Buttons" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 124)
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+hotkey = "E"
+action_name = "Extractor"
+icon_on_top = true
+icon_px = 56
+min_height = 124.0
+art_key = "build_crystal_extractor"
+
+[node name="TierGrid" type="GridContainer" parent="Margin/VBox/Content/BuildSection/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 3
 
 [node name="SelectedSection" type="VBoxContainer" parent="Margin/VBox/Content"]
 unique_name_in_owner = true

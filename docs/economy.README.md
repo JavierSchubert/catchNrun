@@ -87,18 +87,22 @@ Upgrade-specific rules (WP-33; every kind upgrades with a plain **Upgrade** butt
 
 Balance values must not be embedded into UI logic.
 
-### 2.2. Runner Spending
+### 2.2. Crystal Extractors
 
-Runner Crystals can be spent on:
+More income after the one Crystal Mine (user request 2026-12-26): slim pumps on **one cell**, unlocked tier by tier with the research **Crystal Extractors** (`research.README.md` §6). Another structure than the Mine: each one is bought at a fixed tier, placed once and **never upgraded**; replacing a small one means demolishing it. A player may own **4** at a time, all tiers together. Data: `balance/buildings/crystal_extractor.tres` (levels = tiers).
 
-- Crystal Mine upgrades.
-- Walls.
-- Wall upgrades.
-- Towers.
-- Tower upgrades.
-- Future Runner structures or improvements.
+| Tier | Crystals / tick (2 s) | × | Crystals / s | Price | HP | Pays back after | Research | Research Center |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | +32 | 1 | 16 | 4800 | 300 | 300 s | 2500 | Lv 2 |
+| 2 | +64 | 2 | 32 | 10500 | 450 | 328 s | 5000 | Lv 2 |
+| 3 | +128 | 4 | 64 | 24000 | 700 | 375 s | 10000 | Lv 2 |
+| 4 | +256 | 8 | 128 | 54000 | 1000 | 422 s | 20000 | Lv 3 |
+| 5 | +512 | 16 | 256 | 120000 | 1400 | 469 s | 40000 | Lv 3 |
+| 6 | +640 | 20 | 320 | 165000 | 1900 | 516 s | 60000 | Lv 3 |
 
-This creates a trade-off between economy and immediate defense.
+- Payback rises with the tier and starts where the Mine's Lv 9 ends, so upgrading the Mine comes first (report X-1).
+- A Hunter who destroys one gets the usual bounty (§3.2), but only half its price counts (`extractor_bounty_weight`): the top tiers cost more than his whole shop.
+- Code: the tier is part of the building key (`crystal_extractor_3`: `ConstructionManager.extractor_key` / `base_key` / `level_for` / `placement_cost`), so build orders and requests carry it. The host checks research and limit (`is_researched`, `limit_for`). Income: `BuildingDef.income_for_level` / `income_interval`, shared with the Mine.
 
 ### 2.3. Minerals
 
@@ -109,6 +113,26 @@ Second currency of the Runners (`GameManager.players[peer]["minerals"]`), needed
 - **Digging:** right-click a deposit. The Runner walks there and digs one load every 4 s, until the deposit is dry. Any other command or any damage stops it. Rules: `MineralMining`; host tick: `Unit.server_mine_tick`.
 - The Minerals go to the Runner who dug them. `GameManager.try_spend(peer, crystals, minerals)` takes both prices or nothing.
 
+### 2.4. Collectors
+
+Late-game help (user request 2026-12-26): a **Collector Hub** (2 × 2, 10000 Crystals, 600 HP) sends a drone to the deposits, so its owner no longer has to leave the base. Research **Mineral Collectors** (Research Center Lv 3, needs Mineral Mining); its level is the number of Hubs a player may own (1 / 2 / 3). Data: `collector_*` in `balance/buildings/collector_hub.tres`; code: `CollectorDrone` (`src/economy/minerals/`), ticked by the host from `Building.server_tick`.
+
+- The drone hovers straight to the nearest deposit (walls and ledges do not stop it), digs 6 s, brings 4 Minerals home at 150 px/s. Digging yourself stays faster: a load of 2–4 every 4 s without the flight. Several drones pick different deposits.
+- **Hunter:** he sees the drone only where he has sight. Within 90 px he knocks it out: the load is lost, he gets 400 Crystals, and the Hub needs 30 s for a new drone. Following it leads him to the base; the Hub itself pays the usual bounty.
+
+### 2.5. Runner Spending
+
+Runner Crystals can be spent on:
+
+- Crystal Mine upgrades.
+- Walls.
+- Wall upgrades.
+- Towers.
+- Tower upgrades.
+- Research, Crystal Extractors and Collector Hubs.
+
+This creates a trade-off between economy and immediate defense.
+
 ## 3. Hunter Crystal Economy
 
 ### 3.1. Damage-Based Income
@@ -118,7 +142,8 @@ The Hunter earns Crystals by dealing damage to valid Runner targets.
 Current balance (`balance/rules/economy.tres`):
 
 ```text
-hunter_crystals_per_damage = 1.0          # 0.05 until 2026-12-02 (x10 numbers, x2 Hunter income)
+hunter_crystals_per_damage = 1.0          # 0.05 until 2026-12-02 (x10 numbers, x2 Hunter income);
+                                          # by accident 0.2 from 2026-12-04 to 2026-12-26
 ```
 
 Conceptually:
@@ -225,6 +250,10 @@ RMB Item Shop (in range)
 ```
 
 The shop must use the Stats system instead of implementing separate stat calculations. XP level-up rewards remain separate.
+
+### 4.2. Income against prices (2026-12-26)
+
+Model in `tests/balance/balance_curve_report` (H-1): one Runner who puts 30 % of his income into Walls and Towers, a Hunter who hits something 35 % of the time and always buys the cheapest next level. **All 18 shop levels cost 186000.** The goals: first level within 4 min, every item once after 10 min, not everything after 30 min. Run the report for the current numbers.
 
 ## 5. Economy Configuration
 

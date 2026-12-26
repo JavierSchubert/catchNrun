@@ -1195,6 +1195,126 @@
     6.81
    ],
    "animations": []
+  },
+  {
+   "name": "crystal_extractor",
+   "file": "buildings/crystal_extractor.glb",
+   "triangles": {
+    "1": 7732,
+    "2": 80,
+    "3": 448,
+    "4": 1392,
+    "5": 528,
+    "6": 72
+   },
+   "skins": {
+    "crimson": "buildings/crystal_extractor_crimson.jpg"
+   },
+   "bones": 4,
+   "size": [
+    1.05,
+    0.99,
+    2.44
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 3.0,
+     "loop": true
+    },
+    {
+     "name": "income",
+     "seconds": 0.7,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "collector_hub",
+   "file": "buildings/collector_hub.glb",
+   "triangles": {
+    "1": 11246
+   },
+   "skins": {
+    "crimson": "buildings/collector_hub_crimson.jpg"
+   },
+   "bones": 3,
+   "size": [
+    1.98,
+    1.97,
+    1.46
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 2.4,
+     "loop": true
+    },
+    {
+     "name": "income",
+     "seconds": 0.8,
+     "loop": false
+    },
+    {
+     "name": "build",
+     "seconds": 1.6,
+     "loop": false
+    },
+    {
+     "name": "hit",
+     "seconds": 0.35,
+     "loop": false
+    },
+    {
+     "name": "destroy",
+     "seconds": 1.4,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "name": "collector_drone",
+   "file": "buildings/collector_drone.glb",
+   "triangles": {
+    "1": 4268,
+    "2": 72
+   },
+   "skins": {
+    "crimson": "buildings/collector_drone_crimson.jpg"
+   },
+   "bones": 5,
+   "size": [
+    1.28,
+    0.85,
+    0.76
+   ],
+   "animations": [
+    {
+     "name": "idle",
+     "seconds": 1.6,
+     "loop": true
+    },
+    {
+     "name": "working",
+     "seconds": 0.8,
+     "loop": true
+    }
+   ]
   }
  ]
 }
