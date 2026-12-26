@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[node name="FrozenLake4" type="Node2D"]
+
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionPolygon2D" parent="Body"]
+polygon = PackedVector2Array(205.69, 9.44, 170.34, 76.28, 50.36, 126.69, -107.41, 104.86, -193.96, 32.81, -205.81, -45.12, -107.5, -98.69, 39.26, -122.87, 161.5, -67.47)

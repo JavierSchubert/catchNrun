@@ -16,7 +16,7 @@ var _sent := PackedFloat32Array()
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	var map := VolcanoMap.find_in(get_tree())
+	var map := ArenaMap.find_in(get_tree())
 	if map != null:
 		setup(map.deposit_positions())
 
@@ -30,12 +30,17 @@ func setup(places: Array[Vector2]) -> void:
 		_deposits.append(deposit)
 	if multiplayer.is_server():
 		GameManager.all_players_loaded.connect(_broadcast)
-		for i in mini(GameManager.economy_config.mineral_deposit_count, places.size()):
+		for i in wanted():
 			_fill_one()
 
 
 func deposits() -> Array[MineralDeposit]:
 	return _deposits
+
+
+## Deposits that hold Minerals at the same time: more of them on a bigger map.
+func wanted() -> int:
+	return mini(roundi(GameManager.economy_config.mineral_deposit_count * MapCatalog.area_share()), _deposits.size())
 
 
 func filled() -> Array[MineralDeposit]:
@@ -45,7 +50,7 @@ func filled() -> Array[MineralDeposit]:
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server() or _deposits.is_empty():
 		return
-	var missing := mini(GameManager.economy_config.mineral_deposit_count, _deposits.size()) - filled().size()
+	var missing := wanted() - filled().size()
 	while _waiting.size() < missing:
 		_waiting.append(GameManager.economy_config.mineral_respawn_seconds)
 	for i in range(_waiting.size() - 1, -1, -1):

@@ -7,6 +7,8 @@ extends Node
 
 signal players_changed
 signal phase_changed(phase: Phase)
+## The next match is played on another map (MapCatalog.current).
+signal map_changed
 signal player_removed(peer_id: int)
 signal player_eliminated(peer_id: int)
 signal match_finished(winner_team: String)
@@ -424,8 +426,45 @@ func _register(player_name: String, _requested_role: int, skins := PackedInt32Ar
 		_test_bot_processes.erase(clean)
 	GameLog.info("MATCH", "registered peer %d as %s" % [id, clean])
 	_sync_players.rpc(players)
+	_sync_map.rpc_id(id, String(MapCatalog.current))
 	_sync_test_bot_access.rpc_id(id, LaunchOptions.server_mode)
 	_maybe_auto_start()
+
+
+func can_choose_map() -> bool:
+	return is_host() and phase == Phase.LOBBY
+
+
+## The lobby host picks the map of the next match (a MapCatalog id).
+func choose_map(id: StringName) -> void:
+	if not can_choose_map():
+		return
+	if multiplayer.is_server():
+		_apply_map(id)
+	else:
+		_request_map.rpc_id(1, String(id))
+
+
+@rpc("any_peer", "reliable")
+func _request_map(id: String) -> void:
+	if multiplayer.is_server() and sender_id(multiplayer) == session_host_id:
+		_apply_map(id)
+
+
+func _apply_map(id: StringName) -> void:
+	if phase != Phase.LOBBY or not MapCatalog.has(id):
+		return
+	if NetworkManager.is_online():
+		_sync_map.rpc(String(id))
+	else:
+		_sync_map(String(id))
+
+
+@rpc("authority", "call_local", "reliable")
+func _sync_map(id: String) -> void:
+	GameLog.info("MATCH", "map: %s" % id)
+	MapCatalog.current = StringName(id)
+	map_changed.emit()
 
 
 func _set_session_host(peer_id: int) -> void:

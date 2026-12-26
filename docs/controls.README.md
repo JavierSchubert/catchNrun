@@ -405,7 +405,7 @@ An `F` tap snaps the camera onto the local unit (`_snap_to_local_unit`, see §1.
 
 ### 2.2. Map bounds and overscroll padding
 
-The camera clamps to `Unit.MAP_BOUNDS`, but it is allowed to scroll **past** the map edge so that map corners are never glued to screen corners. Units standing on the map edge stay inset and readable.
+The camera clamps to `PlateauMap.world_bounds()`, but it is allowed to scroll **past** the map edge so that map corners are never glued to screen corners. Units standing on the map edge stay inset and readable.
 
 | Export | Unit | Current default | Meaning |
 | --- | --- | --- | --- |

@@ -43,7 +43,7 @@ static func create(model_name: StringName) -> ModelView:
 	for node in root.find_children("*", "Skeleton3D", true, false):
 		view._skeleton = node
 	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		if model_name == &"caldera_map":
+		if is_map(model_name):
 			for i in node.mesh.get_surface_count():
 				node.set_surface_override_material(i, _ground_material(node.mesh.surface_get_material(i).resource_name))
 		else:
@@ -155,6 +155,10 @@ func current_animation() -> StringName:
 	return _player.assigned_animation if _player != null else &""
 
 
+static func is_map(model_name: StringName) -> bool:
+	return String(model_name).ends_with("_map")
+
+
 static func _entry(model_name: StringName) -> Dictionary:
 	if _catalog.is_empty():
 		_catalog = (load(FOLDER + "models.json") as JSON).data
@@ -163,7 +167,7 @@ static func _entry(model_name: StringName) -> Dictionary:
 
 static func _folder(model_name: StringName) -> String:
 	var text := String(model_name)
-	if text == "caldera_map":
+	if is_map(model_name):
 		return FOLDER + "map/"
 	return FOLDER + ("units/" if text.begins_with("hunter") or text.begins_with("runner") else "buildings/")
 
@@ -218,5 +222,9 @@ static func _ground_material(surface: String) -> ShaderMaterial:
 		material.set_shader_parameter("color_image", load(base + ".webp"))
 		if ResourceLoader.exists(base + "_normal.webp"):
 			material.set_shader_parameter("normal_image", load(base + "_normal.webp"))
+		if surface == "rock":
+			material.set_shader_parameter("twinkle", 0.45)
+		elif surface.ends_with("water"):
+			material.set_shader_parameter("flow", 0.012)
 		_materials[key] = material
 	return _materials[key]

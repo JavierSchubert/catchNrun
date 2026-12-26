@@ -51,7 +51,7 @@ var _source_levels := PackedInt32Array()
 ## Bumped whenever set_terrain_levels() runs, so presentation can rebuild its level texture.
 var terrain_levels_version := 0
 ## Terrain levels: [{mask: int, polygon: PackedVector2Array (world)}], ramps first. Empty =
-## flat map (no VolcanoMap, isolated tests). Built once from the map, or set by tests.
+## flat map (no ArenaMap, isolated tests). Built once from the map, or set by tests.
 var _level_areas: Array[Dictionary] = []
 var _levels_ready := false
 
@@ -209,7 +209,7 @@ static func sight_mask(level: int) -> int:
 
 
 ## Replaces the terrain levels. `plateaus` / `ramps` are world polygons; ramp i leads onto
-## plateau i (1-based, VolcanoMap's authoring rule). Empty arrays switch levels off.
+## plateau i (1-based, ArenaMap's authoring rule). Empty arrays switch levels off.
 func set_terrain_levels(plateaus: Array[PackedVector2Array], ramps: Array[PackedVector2Array]) -> void:
 	_level_areas.clear()
 	for i in ramps.size():
@@ -235,7 +235,7 @@ func set_terrain_levels(plateaus: Array[PackedVector2Array], ramps: Array[Packed
 func _ensure_terrain_levels(tree: SceneTree) -> void:
 	if _levels_ready:
 		return
-	var map := VolcanoMap.find_in(tree)
+	var map := ArenaMap.find_in(tree)
 	if map == null:
 		return
 	set_terrain_levels(map.plateau_polygons(), map.ramp_polygons())

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Generate the Volcano map's derived terrain collision from its plateau and ramp shapes (WP-38 B).
+"""Generate a match map's derived terrain collision from its plateau and ramp shapes (WP-38 B).
 
-Source of truth: the plateau parts placed in assets/maps/volcano_map/volcano_map.tscn (map
-coordinates 0..4608 x 0..3072; read through tools/volcano_map_scene.py, so a moved or scaled
+Source of truth: the plateau parts placed in assets/maps/<name>_map/<name>_map.tscn (map
+coordinates, read through tools/map_scene.py, so a moved or scaled
 part counts where it stands now):
   Plateaus/PlateauN -> parts/plateau_N.tscn  Top/Shape: walkable plateau top (traced over the art)
                                              Ramp/Shape: the stairs; the edge whose two points are
                                              plateau vertices is the mouth
   Lava/*, Props/*    their Body shapes (lava, the spire) count as obstacles for the door check.
 
-Run it after moving or scaling a plateau (tests/maps/volcano_map_test fails until you do).
+Run it after moving or scaling a plateau (tests/maps/arena_maps_test fails until you do).
 
 Generated (replaced on every run, so the script is idempotent):
   Obstacles/CliffN          the thin rim (RIM px, centred on the outline) along every plateau
@@ -31,7 +31,8 @@ Generated (replaced on every run, so the script is idempotent):
                             diagonal ramp a 4-connected "stairs" line (consecutive cells share an
                             edge, so one missing cell still leaves only a 48 px hole).
 
-  python tools/volcano_map_terrain.py
+  python tools/map_terrain.py           (volcano)
+  python tools/map_terrain.py winter
 """
 from __future__ import annotations
 
@@ -41,10 +42,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from volcano_map_scene import load_map  # noqa: E402
+from map_scene import load_map, scene_of  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
-SCENE = ROOT / "assets/maps/volcano_map/volcano_map.tscn"
 CELL = 64.0  # ConstructionManager.CELL_SIZE
 BAND = 80.0
 CLIFF_HEIGHT = 80.0  # the visible cliff face at art x2.5
@@ -390,10 +389,11 @@ def rect_distance(p: Point, cell: tuple[int, int]) -> float:
 
 
 def passable(ramp: list[Point], mouth_index: int, walls: list[tuple[int, int]], radius: float,
-             obstacles: list[list[Point]], plateau: list[Point]) -> bool:
-    """Can a circle of `radius` get from the lowland below the ramp onto the plateau, past
+             obstacles: list[list[Point]], plateau: list[Point], terrain: dict | None = None) -> bool:
+    """`terrain` remembers what is free of `obstacles` between calls that differ only in `walls`.
+    Can a circle of `radius` get from the lowland below the ramp onto the plateau, past
     `walls` and the terrain `obstacles` (rims, bands, rails, lava) around the ramp? Geometric
-    twin of the physics flood fill in tests/maps/volcano_map_test, limited to the ramp area."""
+    twin of the physics flood fill in tests/maps/arena_maps_test, limited to the ramp area."""
     n = len(ramp)
     mouth = (ramp[mouth_index], ramp[(mouth_index + 1) % n])
     bottom = (ramp[(mouth_index + 2) % n], ramp[(mouth_index + 3) % n])
@@ -411,14 +411,23 @@ def passable(ramp: list[Point], mouth_index: int, walls: list[tuple[int, int]], 
     cols = int((x1 - x0) / PASS_STEP) + 1
     rows = int((y1 - y0) / PASS_STEP) + 1
 
-    def free(p: Point) -> bool:
+    terrain = {} if terrain is None else terrain
+
+    def open_ground(p: Point) -> bool:
         for poly in near:
             if point_in_poly(p, poly):
                 return False
             for k in range(len(poly)):
                 if seg_distance(p, poly[k], poly[(k + 1) % len(poly)]) < radius:
                     return False
-        return all(rect_distance(p, c) >= radius for c in walls)
+        return True
+
+    def free(p: Point) -> bool:
+        if any(rect_distance(p, c) < radius for c in walls):
+            return False
+        if (radius, p) not in terrain:
+            terrain[(radius, p)] = open_ground(p)
+        return terrain[(radius, p)]
 
     bottom_mid = ((bottom[0][0] + bottom[1][0]) / 2.0, (bottom[0][1] + bottom[1][1]) / 2.0)
     mouth_mid = ((mouth[0][0] + mouth[1][0]) / 2.0, (mouth[0][1] + mouth[1][1]) / 2.0)
@@ -465,8 +474,10 @@ def gate(ramp: list[Point], mouth_index: int, obstacles: list[list[Point]], plat
     end (r + MARGIN passes), so a closed gate keeps the Hunter out and the Runners can still leave.
     Returns (axis, cells, door) — door = the cell to leave free, None when a full line already
     leaves the Runner gap."""
+    terrain: dict = {}
+
     def through(walls, radius):
-        return passable(ramp, mouth_index, walls, radius, obstacles, plateau)
+        return passable(ramp, mouth_index, walls, radius, obstacles, plateau, terrain)
 
     if not through([], HUNTER_RADIUS + MARGIN):
         raise ValueError("the open ramp is too narrow for the Hunter")
@@ -517,8 +528,9 @@ def shape_block(parent: str, index: int, poly: list[Point]) -> str:
     return f'[node name="Part{index}" type="CollisionPolygon2D" parent="Obstacles/{parent}"]\n{poly_line(poly)}\n\n'
 
 
-def main() -> None:
-    with open(SCENE, encoding="utf-8", newline="") as handle:
+def main(map_name: str = "volcano") -> None:
+    scene = scene_of(map_name)
+    with open(scene, encoding="utf-8", newline="") as handle:
         text = handle.read()
     header, blocks = split_blocks(text)
     # drop previously generated bodies (and their parts)
@@ -530,7 +542,7 @@ def main() -> None:
             continue
         kept.append(block)
     blocks = kept
-    data = load_map()
+    data = load_map(map_name)
     plateaus = {}
     ramps = {}
     for index, part in enumerate(data.plateaus(), start=1):
@@ -577,10 +589,10 @@ def main() -> None:
                          + f'\nmetadata/gate_door = {door_text}\n\n')
         out_blocks.append(block)
     body = "".join(b if b.endswith("\n\n") else b.rstrip("\n") + "\n\n" for b in out_blocks)
-    with open(SCENE, "w", encoding="utf-8", newline="") as handle:
+    with open(scene, "w", encoding="utf-8", newline="") as handle:
         handle.write(header + body.rstrip("\n") + "\n")
-    print(f"written -> {SCENE}")
+    print(f"written -> {scene}")
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:2])

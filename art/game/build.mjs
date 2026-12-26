@@ -26,15 +26,21 @@ const MODELS = path.join(HERE, "../models"), OUT = path.join(HERE, "../../assets
 const VERSION = { runner: "v2", other: "v3" };
 const TEXTURES = "../blender/textures_v3"; // tileable images of the map, same iteration as the map
 // triangles of the first level; the additions of later levels keep the same share
-const BUDGET = { hunter: 10000, runner: 6500, wall: 1600, item_shop: 7000, building: 5500, map: 66000 };
+const BUDGET = { hunter: 10000, runner: 6500, wall: 1600, item_shop: 7000, building: 5500, caldera_map: 66000, winter_map: 110000, oasis_map: 110000 };
 // image edge in px: at the closest zoom a Hunter is about 200 px tall
 const IMAGE = 512;
 // The colours the game ships, so the two sides are easy to tell apart. Both are there for every model.
 const SKIN = { hunter: "crimson" };
 const GOLD = [1.2, 1.34, 1.55]; // exponent per colour channel for the gold of the buildings
-const CHUNK = [24, 16]; // map cells per chunk
 // map material -> [surface, tint]; the tint comes from the material itself
-const SURFACE = { ground: "ground", slate: "slate", magma: "magma", lava: "magma", crystal: "vein", basalt: "rock", basalt_light: "rock", basalt_dark: "rock", rim: "rock", rail: "rock", tread: "rock", ember: "rock" };
+const SURFACE = { ground: "ground", slate: "slate", magma: "magma", lava: "magma", crystal: "vein", basalt: "rock", basalt_light: "rock", basalt_dark: "rock", rim: "rock", rail: "rock", tread: "rock", ember: "rock", ice_crystal: "vein" };
+const surfaceOf = (material) => SURFACE[material] ?? (/^(winter|oasis)_/.test(material) ? material : "rock"); // the other materials of these maps are tints of the rock image
+// plain rock faces the camera with its shaded sides: lifted, or it would be nearly black in the game light
+const LIFT = { basalt_dark: 3.6, basalt: 2.2, ember: 3.4, basalt_light: 1.5, rim: 1.5, rail: 1.5, tread: 1.5, frost: 1.7, frost_dark: 1.9, sandstone: 1.6, sandstone_dark: 1.8 };
+const PLAIN = /^(basalt|frost(_dark)?$|sandstone)/; // rock that may lose triangles; everything else on the rock image keeps its shape
+// images of the maps: file in textures_v3 -> edge in px
+const MAP_IMAGES = { ground: 1024, ground_n: 512, slate: 1024, slate_n: 512, rock: 1024, rock_n: 512, magma: 512, vein: 512, winter_ground: 1024, winter_ground_n: 512, winter_slate: 1024, winter_slate_n: 512, winter_ice: 1024,
+  oasis_ground: 1024, oasis_ground_n: 512, oasis_slate: 1024, oasis_slate_n: 512, oasis_water: 1024 };
 
 const ATTRIBUTES = [["POSITION", "VEC3", 3], ["NORMAL", "VEC3", 3], ["TEXCOORD_0", "VEC2", 2], ["COLOR_0", "VEC4", 4], ["JOINTS_0", "VEC4", 4], ["WEIGHTS_0", "VEC4", 4]];
 
@@ -230,29 +236,30 @@ async function model(entry) {
   return { triangles, animations: Object.fromEntries(entry.animations.map((a) => [a.name, a.loop])) };
 }
 
-async function map() {
-  const detailed = await io.read(path.join(source("caldera_map"), "terrain/caldera_map.gltf")), doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene("map");
+async function map({ name: file }) {
+  const detailed = await io.read(path.join(source(file), `terrain/${file}.gltf`)), doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene("map");
   doc.getRoot().setDefaultScene(scene);
   const surfaces = {}, folder = path.join(OUT, "map");
-  for (const p of detailed.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) (surfaces[SURFACE[p.getMaterial().getName()]] ??= []).push(p);
+  for (const p of detailed.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) (surfaces[surfaceOf(p.getMaterial().getName())] ??= []).push(p);
+  const span = detailed.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).map((p) => p.getAttribute("POSITION")), size = [0, 1, 2].map((k) => Math.max(...span.map((a) => a.getMax([])[k])) - Math.min(...span.map((a) => a.getMin([])[k])));
   const chunks = {}, count = (prims) => prims.reduce((s, p) => s + p.getIndices().getCount() / 3, 0);
   // lava cracks are thin lines, a few points are enough; the rock gets what the other surfaces leave
-  const wanted = (surface, have) => surface === "ground" || have <= 1500 ? have : Math.round(Math.min(have * 0.6, surface === "magma" ? 10000 : Infinity));
-  const left = Object.entries(surfaces).reduce((s, [surface, prims]) => s - (surface === "rock" ? 0 : wanted(surface, count(prims))), BUDGET.map);
+  const wanted = (surface, have) => /ground$|_slate$/.test(surface) || have <= 1500 ? have : Math.round(Math.min(have * 0.6, surface === "magma" ? 10000 : Infinity));
+  const left = Object.entries(surfaces).reduce((s, [surface, prims]) => s - (surface === "rock" ? 0 : wanted(surface, count(prims))), BUDGET[file]);
   let triangles = 0;
   for (const [name, prims] of Object.entries(surfaces)) {
     const v = [], read = (list) => gather(list, (p, i) => {
-      const m = p.getMaterial(), tint = m.getBaseColorFactor(), lava = name === "magma";
+      const m = p.getMaterial(), tint = m.getBaseColorFactor(), lava = name === "magma", lamp = m.getName().startsWith("light_");
       p.getAttribute("COLOR_0").getElement(i, v);
-      // rock faces the camera with its shaded sides: lifted, or it would be nearly black in the game light
-      const lift = m.getName() === "basalt_dark" ? 3.6 : m.getName() === "basalt" ? 2.2 : m.getName() === "ember" ? 3.4 : 1.5;
-      const c = lava ? [1, 1, 1] : v.map((x, k) => tint[k] * (name === "rock" ? lift * (0.4 + 0.6 * x) : x));
-      return [...[0, 1, 2].map((k) => Math.round(255 * Math.sqrt(Math.min(1, c[k])))), Math.round(255 * m.getEmissiveFactor()[0])];
+      // on plain snow the baked shading of the large triangles would show as dark spikes: softer there
+      const lift = LIFT[m.getName()] ?? 1.25;
+      const c = lava ? [1, 1, 1] : lamp ? tint : v.map((x, k) => tint[k] * (name === "rock" ? lift * (0.4 + 0.6 * x) : name.startsWith("winter_") ? 0.75 + 0.25 * x : x));
+      return [...[0, 1, 2].map((k) => Math.round(255 * Math.sqrt(Math.min(1, c[k])))), lamp ? 230 : Math.round(255 * m.getEmissiveFactor()[0])];
     });
     let all;
     if (name === "rock") {
-      // edge stones carry the glowing rim and the stairs: they stay as they are, the plain rock gives way
-      const edge = (p) => ["rim", "rail", "ember", "tread"].includes(p.getMaterial().getName());
+      // edge stones carry the glowing rim and the stairs, trees and figures are simple already: they stay as they are, the plain rock gives way
+      const edge = (p) => !PLAIN.test(p.getMaterial().getName());
       const cover = Object.entries(surfaces).filter(([n]) => n !== "rock").map(([, list]) => gather(list));
       const visible = await withoutHidden(read(prims.filter(edge).concat(prims.filter((p) => !edge(p)))), true, cover);
       const border = gather(prims.filter(edge)).count, index = visible.index, is = (i) => index[i - (i % 3)] < border;
@@ -265,10 +272,10 @@ async function map() {
       if (want < have) simplify(all, want, true);
     }
     const material = doc.createMaterial(name);
-    const cut = {};
+    const cut = {}, chunk = [0, 2].map((k) => size[k] / 3); // 3 x 3 pieces, so the camera can skip the rest
     for (let i = 0; i < all.index.length; i += 3) {
       const t = all.index.slice(i, i + 3);
-      const [x, z] = [0, 2].map((k, n) => Math.floor((t.reduce((s, a) => s + all.POSITION[a * 3 + k], 0) / 3) / CHUNK[n] + 0.5));
+      const [x, z] = [0, 2].map((k, n) => Math.floor((t.reduce((s, a) => s + all.POSITION[a * 3 + k], 0) / 3) / chunk[n] + 0.5));
       (cut[`${Math.max(-1, Math.min(1, x))}_${Math.max(-1, Math.min(1, z))}`] ??= []).push(...t);
     }
     for (const [key, index] of Object.entries(cut)) {
@@ -280,9 +287,11 @@ async function map() {
   for (const m of Object.values(chunks)) scene.addChild(doc.createNode(m.getName()).setMesh(m));
   fs.mkdirSync(path.join(folder, "textures"), { recursive: true });
   // plateaus a little lighter: a player must see at a glance where the ground is high
-  for (const t of ["ground", "ground_n", "slate", "slate_n", "rock", "rock_n", "magma", "vein"])
-    await sharp(path.join(HERE, TEXTURES, t + ".jpg")).resize(["ground", "slate", "rock"].includes(t) ? 1024 : 512).modulate({ brightness: t === "slate" ? 1.25 : 1 }).webp({ quality: 92, effort: 5 }).toFile(path.join(folder, "textures", t.replace(/_n$/, "_normal") + ".webp"));
-  await io.write(path.join(folder, "caldera_map.glb"), doc);
+  for (const [t, edge] of Object.entries(MAP_IMAGES)) {
+    const target = path.join(folder, "textures", t.replace(/_n$/, "_normal") + ".webp");
+    if (surfaces[t.replace(/_n$/, "")]) await sharp(path.join(HERE, TEXTURES, t + ".jpg")).resize(edge).modulate({ brightness: t === "slate" ? 1.25 : 1 }).webp({ quality: 92, effort: 5 }).toFile(target);
+  }
+  await io.write(path.join(folder, `${file}.glb`), doc);
   return { triangles: { 1: triangles }, animations: {} };
 }
 
@@ -299,10 +308,10 @@ function importSettings() {
 const only = process.argv.slice(2), info = path.join(OUT, "models.json");
 const result = only.length && fs.existsSync(info) ? JSON.parse(fs.readFileSync(info, "utf8")) : {};
 const models = [...new Set(Object.values(VERSION))].flatMap((v) => JSON.parse(fs.readFileSync(path.join(MODELS, v, "manifest.json"), "utf8")).models.filter((m) => source(m.name) === path.join(MODELS, v)));
-const jobs = models.filter((m) => (!m.file.startsWith("terrain") || m.name === "caldera_map") && (!only.length || only.includes(m.name))); // the map contains the pieces the game shows
+const jobs = models.filter((m) => (!m.file.startsWith("terrain") || m.name.endsWith("_map")) && (!only.length || only.includes(m.name))); // the map contains the pieces the game shows
 async function worker() {
   for (let m; (m = jobs.shift()); ) {
-    result[m.name] = m.name === "caldera_map" ? await map() : await model(m);
+    result[m.name] = m.name.endsWith("_map") ? await map(m) : await model(m);
     console.log(m.name.padEnd(20), Object.entries(result[m.name].triangles).map(([t, n]) => `${m.triangles[t]} -> ${n}`).join(", "));
   }
 }

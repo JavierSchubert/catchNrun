@@ -6,7 +6,7 @@ extends Node2D
 @export var hunter_scene: PackedScene
 @export var runner_scene: PackedScene
 ## Fallback without a map: players spawn on a ring around map center so they do not stack.
-## With the Volcano map (WP-38) Runners use its Spawns/Player* markers, the Hunter Spawns/Hunter.
+## Runners use the map's Spawns/Player* markers, the Hunter Spawns/Hunter.
 @export var spawn_ring_radius := 220.0
 const ITEM_SHOP_SCENE := preload("res://src/buildings/item_shop/item_shop.tscn")
 
@@ -17,7 +17,16 @@ var _spawned: Dictionary = {}
 
 @onready var spawner: MultiplayerSpawner = $PlayerSpawner
 @onready var players_root: Node2D = $Players
-@onready var map: VolcanoMap = get_node_or_null("VolcanoMap") as VolcanoMap
+var map: ArenaMap
+
+
+## The map comes before everything else in the scene: the build grid, vision and minerals read it
+## in their _ready.
+func _enter_tree() -> void:
+	if map == null:
+		map = MapCatalog.create()
+		add_child(map)
+		move_child(map, 0)
 
 
 func _ready() -> void:
@@ -47,7 +56,7 @@ func _spawn_item_shop() -> void:
 		return
 	var construction := get_node_or_null("ConstructionManager") as ConstructionManager
 	var shop := ITEM_SHOP_SCENE.instantiate() as ItemShop
-	## WP-38: the map centre is the lava spire; the shop stands on the map's ShopSpot.
+	## WP-38: something stands in the map centre; the shop stands on the map's ShopSpot.
 	var spot := map.shop_position() if map != null else PlateauMap.spawn_center()
 	if construction != null:
 		shop.grid = construction.grid

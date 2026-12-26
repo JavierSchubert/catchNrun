@@ -5,7 +5,7 @@ extends Control
 ## Used twice with the same code: the lobby's Sandbox button opens it before entering the
 ## match scene, and the in-match sandbox chrome opens it to switch scenario without going back
 ## to the lobby. It only reports which card was pressed — the caller decides whether that means
-## prepare_sandbox() or restart_sandbox().
+## prepare_sandbox() or restart_sandbox(). The map picked above the cards is set right before.
 
 signal scenario_chosen(scenario_id: String)
 signal cancelled
@@ -15,6 +15,7 @@ const ACCENT := Color(0.95, 0.82, 0.35)
 
 ## Scenario the caller is already on; its card is highlighted and labelled "Current".
 var _current_id := ""
+var _maps := MapPicker.new()
 
 
 ## While a picker is open it is in this group; the god-mode panel minimizes to its header row
@@ -71,10 +72,13 @@ func _ready() -> void:
 	panel.add_child(column)
 
 	var title := Label.new()
-	title.text = "Choose a sandbox scenario"
+	title.text = "Choose a map and a sandbox scenario"
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", ACCENT)
 	column.add_child(title)
+
+	_maps.map_chosen.connect(func(id: StringName) -> void: _maps.selected = id)
+	column.add_child(_maps)
 
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 12)
@@ -133,6 +137,8 @@ func _add_card(parent: Node, scenario_id: String) -> void:
 	start.focus_mode = Control.FOCUS_NONE
 	start.pressed.connect(func() -> void:
 		SoundManager.play_ui()
+		## Only now: a cancelled picker leaves the running sandbox on its map.
+		MapCatalog.current = _maps.selected
 		scenario_chosen.emit(scenario_id)
 		queue_free()
 	)

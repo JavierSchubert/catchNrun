@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Read the composed Volcano map: volcano_map.tscn + its part scenes (docs/volcano_map.README.md).
+"""Read a composed match map: <name>_map.tscn + its part scenes (docs/volcano_map.README.md, docs/maps.README.md).
 
-The map scene instances parts (assets/maps/volcano_map/parts/*.tscn) under Plateaus/, Lava/ and
-Props/. Each part is authored in its own coordinates around (0, 0); the instance's position and
+The map scene instances parts (assets/maps/<name>_map/parts/*.tscn) under Plateaus/, Lava/ (lava,
+ice, water) and Props/. Each part is authored in its own coordinates around (0, 0); the instance's position and
 scale place it on the map (no rotation). The scene holds shapes only; the visible map is the 3D
 model built from them (art/blender/terrain.py).
 
-  load_map()  -> MapData with every polygon in map coordinates (0..4608 x 0..3072)
+  load_map()  -> MapData with every polygon in map coordinates (0..map size)
 """
 from __future__ import annotations
 
@@ -15,10 +15,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENE = ROOT / "assets/maps/volcano_map/volcano_map.tscn"
 PART_GROUPS = ("Lava", "Props", "Plateaus")
 
 Point = tuple[float, float]
+
+
+def scene_of(name: str) -> Path:
+    """Scene file of a map by its short name: volcano, winter, oasis."""
+    return ROOT / f"assets/maps/{name}_map/{name}_map.tscn"
 
 NODE_RE = re.compile(r'^\[node name="([^"]+)"(?: type="([^"]+)")?(?: parent="([^"]*)")?(?: instance=ExtResource\("([^"]+)"\))?')
 EXT_RE = re.compile(r'^\[ext_resource type="([^"]+)"(?: uid="[^"]*")? path="res://([^"]+)" id="([^"]+)"\]')
@@ -106,6 +110,10 @@ class MapData:
     obstacles: dict[str, list[list[Point]]]  # map-scene Obstacles/<body> -> polygons (border, generated)
     markers: dict[str, Point]
 
+    def size(self) -> Point:
+        """Width and height of the map: the inner edges of its East and South border."""
+        return min(x for x, _ in self.obstacles["East"][0]), min(y for _, y in self.obstacles["South"][0])
+
     def plateaus(self) -> list[Part]:
         return [p for p in self.parts if p.group == "Plateaus"]
 
@@ -124,8 +132,8 @@ def load_part(scene: Path) -> dict[str, list[Point]]:
     return polygons
 
 
-def load_map(scene: Path = SCENE) -> MapData:
-    ext, nodes = parse_tscn(scene.read_text(encoding="utf-8"))
+def load_map(name: str = "volcano") -> MapData:
+    ext, nodes = parse_tscn(scene_of(name).read_text(encoding="utf-8"))
     parts: list[Part] = []
     obstacles: dict[str, list[list[Point]]] = {}
     markers: dict[str, Point] = {}

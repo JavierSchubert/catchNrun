@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[node name="Plateau8" type="Node2D"]
+
+[node name="Top" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Top"]
+polygon = PackedVector2Array(-296.4, -104.7, -162.5, -269.1, 69.8, -278.6, 185.5, -200.7, 334.5, -151.7, 410.4, -8.6, 310.9, 125.8, 192.3, 213.6, 54, 232.1, -144.6, 223.4, -304.4, 201.9, -348.3, 55.5)
+
+[node name="Ramp" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Shape" type="CollisionPolygon2D" parent="Ramp"]
+polygon = PackedVector2Array(-296.4, -104.7, -162.5, -269.1, -357.9, -428.2, -491.8, -263.8)

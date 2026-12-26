@@ -51,7 +51,7 @@ func _ready() -> void:
 	GameManager.prepare_game_test()
 	## The economy is not what this harness tests — never run out mid-experiment.
 	GameManager.grant_crystals(1, TEST_CRYSTALS)
-	_center = Unit.MAP_BOUNDS.get_center()
+	_center = PlateauMap.world_bounds().get_center()
 	camera.position = _center
 	camera.enabled = DisplayServer.get_name() != "headless"
 	if camera.enabled:

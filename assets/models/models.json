@@ -133,6 +133,12 @@
    "destroy": false
   }
  },
+ "oasis_map": {
+  "triangles": {
+   "1": 109668
+  },
+  "animations": {}
+ },
  "research_center": {
   "triangles": {
    "1": 5498,
@@ -248,5 +254,11 @@
    "hit": false,
    "destroy": false
   }
+ },
+ "winter_map": {
+  "triangles": {
+   "1": 109983
+  },
+  "animations": {}
  }
 }

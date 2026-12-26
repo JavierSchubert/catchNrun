@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[node name="ChristmasTree" type="Node2D"]
+
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionPolygon2D" parent="Body"]
+polygon = PackedVector2Array(118, 0, 83.44, 83.44, 0, 118, -83.44, 83.44, -118, 0, -83.44, -83.44, 0, -118, 83.44, -83.44)

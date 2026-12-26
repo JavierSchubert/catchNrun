@@ -57,13 +57,12 @@ func _build_world() -> void:
 	_camera.fov = rad_to_deg(WorldView.FOV)
 	add_child(_camera)
 	_camera.make_current()
-	add_child(ModelView.create(&"caldera_map"))
+	add_child(ModelView.create(MapCatalog.entry().model))
 
 
 func _build_match() -> void:
 	## The game's own 2D map tells where the plateaus are.
-	var map := (load("res://assets/maps/volcano_map/volcano_map.tscn") as PackedScene).instantiate() as VolcanoMap
-	map.position = Vector2(-2304, -1536)
+	var map := MapCatalog.create()
 	map.visible = false
 	add_child(map)
 	var polygon := map.plateau_polygons()[1]

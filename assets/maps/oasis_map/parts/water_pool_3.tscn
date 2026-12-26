@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[node name="WaterPool3" type="Node2D"]
+
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionPolygon2D" parent="Body"]
+polygon = PackedVector2Array(144.13, 11.14, 118.85, 137.45, 26.23, 211.85, -86.63, 191.76, -135.6, 92.98, -147.34, -84.03, -62.22, -192.8, 41.13, -197.8, 115.53, -155.68)

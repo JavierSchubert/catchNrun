@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[node name="Boulder" type="Node2D"]
+
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionPolygon2D" parent="Body"]
+polygon = PackedVector2Array(46, 0, 32.53, 32.53, 0, 46, -32.53, 32.53, -46, 0, -32.53, -32.53, 0, -46, 32.53, -32.53)

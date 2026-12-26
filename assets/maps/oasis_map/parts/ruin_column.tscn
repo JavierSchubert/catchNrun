@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[node name="RuinColumn" type="Node2D"]
+
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionPolygon2D" parent="Body"]
+polygon = PackedVector2Array(34, 0, 24.04, 24.04, 0, 34, -24.04, 24.04, -34, 0, -24.04, -24.04, 0, -34, 24.04, -24.04)

@@ -65,12 +65,28 @@ MATERIALS.update({
     "slate": ("#FFFFFF", 0.0, 0.85, None, 0),
     "magma": ("#FFFFFF", 0.0, 0.6, "#FFFFFF", 0.7),
 })
+# Materials of the winter and the oasis map (terrain.py): colour only, on the grey stone image.
+MATERIALS.update({name: (colour, 0.0, 0.85, None, 0) for name, colour in {
+    "frost": "#76849A", "frost_dark": "#4A566A", "frost_tread": "#6E7C94", "snow": "#F4F8FF", "snow_edge": "#FFFFFF",
+    "fir": "#3FA869", "fir_dark": "#2F8C5B", "bark": "#6B4529", "candy_red": "#D01F33", "candy_white": "#FBF7F2",
+    "gift_green": "#1E9A52", "gift_blue": "#2C68D8", "gift_gold": "#F2B632", "carrot": "#F07F22", "coal": "#23232B",
+    "sandstone": "#C08C58", "sandstone_dark": "#94683E", "sand_rim": "#D9A768", "sand_edge": "#F0CB92", "sand_tread": "#A67B4E",
+    "palm_bark": "#8A6640", "palm_leaf": "#4C9438", "palm_light": "#79B645", "cactus": "#5DB56B", "blossom": "#E84A86", "gilded": "#F5B93A",
+}.items()})
+MATERIALS.update({  # lamps: the colour shines (ground.gdshader)
+    name: (colour, 0.0, 0.6, colour, 0.9) for name, colour in
+    {"light_gold": "#FFD25A", "light_red": "#FF4438", "light_blue": "#4FA8FF", "light_green": "#4DF08A", "light_teal": "#38F0E0"}.items()})
+MATERIALS.update({name: ("#FFFFFF", 0.0, 0.8, None, 0) for name in ("winter_ground", "winter_slate", "winter_ice", "oasis_ground", "oasis_slate", "oasis_water")})
+MATERIALS["ice_crystal"] = ("#8FD8FF", 0.0, 0.22, "#5FB8F0", 0.25)
+TEXTURED.update({"winter_ground": ("winter_ground", 12.0), "winter_slate": ("winter_slate", 9.0), "winter_ice": ("winter_ice", 8.0), "ice_crystal": ("vein", 1.2),
+                 "oasis_ground": ("oasis_ground", 11.0), "oasis_slate": ("oasis_slate", 8.0), "oasis_water": ("oasis_water", 7.0)})
+TEXTURED.update({name: ("rock", 2.6) for name in MATERIALS if name.startswith(("frost", "snow", "fir", "bark", "candy", "gift", "carrot", "coal", "sand", "palm", "cactus", "blossom", "gilded", "light_"))})
 # Materials whose large faces are cut into framed panels: name -> width of the frame
 PANELS = {"tech": 0.02, "tech_light": 0.016}  # gold and ceramic stay plain: broad chamfers with a bright edge
 # Light that glowing parts throw on their surroundings (r, g, b)
 SPILL = {"energy": (0, 0.55, 1), "energy_core": (0.2, 0.75, 1), "energy_heal": (0, 1, 0.45), "energy_research": (0.55, 0.2, 1), "energy_shop": (1, 0.55, 0.05), "lava": (0.42, 0.09, 0)}
 SPILL_REACH = 0.15
-GLOW = {k for k in MATERIALS if k.startswith("energy") or k in ("lava", "magma")}
+GLOW = {k for k in MATERIALS if k.startswith(("energy", "light_")) or k in ("lava", "magma")}
 
 
 def lin(hex_colour):

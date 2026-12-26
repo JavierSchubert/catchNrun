@@ -105,7 +105,7 @@ This creates a trade-off between economy and immediate defense.
 Second currency of the Runners (`GameManager.players[peer]["minerals"]`), needed for the high structure levels (`construction.README.md` §7.1). Runners have to leave the base for it.
 
 - **Unlock:** the research Mineral Mining (Base tab), itself locked until 2 research levels are finished. Its level sets the load: 2 / 3 / 4 Minerals.
-- **Deposits:** violet crystal outcrops in the lowland (`MineralField`, `src/economy/minerals/`). The map marks 8 places (`Deposits/Deposit*`), 4 of them hold 16 Minerals at a time. A dry one comes back at another free place after 45 s. They show in the world and on the minimap once seen.
+- **Deposits:** violet crystal outcrops in the lowland (`MineralField`, `src/economy/minerals/`). The Volcano map marks 8 places (`Deposits/Deposit*`), 4 of them hold 16 Minerals at a time; bigger maps have more of both (`maps.README.md`), and on the winter map the deposits are presents. A dry one comes back at another free place after 45 s. They show in the world and on the minimap once seen.
 - **Digging:** right-click a deposit. The Runner walks there and digs one load every 4 s, until the deposit is dry. Any other command or any damage stops it. Rules: `MineralMining`; host tick: `Unit.server_mine_tick`.
 - The Minerals go to the Runner who dug them. `GameManager.try_spend(peer, crystals, minerals)` takes both prices or nothing.
 

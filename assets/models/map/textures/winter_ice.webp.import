@@ -2,26 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnjayrjlrjwf2"
-path="res://.godot/imported/minimap.webp-1fcf4d571fdcb15c9d7ad01e1fc4c1b7.ctex"
+uid="uid://maw5gg4y8r1p"
+path="res://.godot/imported/winter_ice.webp-d58e4312aa480599515d69b8424e7559.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/pictures/minimap.webp"
-dest_files=["res://.godot/imported/minimap.webp-1fcf4d571fdcb15c9d7ad01e1fc4c1b7.ctex"]
+source_file="res://assets/models/map/textures/winter_ice.webp"
+dest_files=["res://.godot/imported/winter_ice.webp-d58e4312aa480599515d69b8424e7559.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

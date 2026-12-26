@@ -23,8 +23,8 @@ const SLOT_SNAP := 0.75
 
 var grid := BuildGrid.new(
 	CELL_SIZE,
-	Unit.MAP_BOUNDS.position,
-	Rect2i(0, 0, int(Unit.MAP_BOUNDS.size.x / CELL_SIZE), int(Unit.MAP_BOUNDS.size.y / CELL_SIZE))
+	PlateauMap.world_bounds().position,
+	Rect2i(0, 0, int(PlateauMap.world_bounds().size.x / CELL_SIZE), int(PlateauMap.world_bounds().size.y / CELL_SIZE))
 )
 var validator := PlacementValidator.new(grid)
 
@@ -39,12 +39,12 @@ func _ready() -> void:
 	## WP-39: nothing is built in the Item Shop sanctuary (host check, ghost and raster alike).
 	validator.no_build_zones = func() -> Array[Rect2]: return ItemShop.sanctuary_zones(get_tree())
 	building_spawner.spawn_function = _spawn_building
-	add_ramp_slots(VolcanoMap.find_in(get_tree()))
+	add_ramp_slots(ArenaMap.find_in(get_tree()))
 
 
 ## Walls also fit across the top of every ramp, off the raster (docs/construction.README.md §2.1).
 ## Runs on every peer; the slots come from the map, so all of them agree on the keys.
-func add_ramp_slots(map: VolcanoMap) -> void:
+func add_ramp_slots(map: ArenaMap) -> void:
 	if map == null:
 		return
 	for ramp in range(1, map.ramp_count() + 1):

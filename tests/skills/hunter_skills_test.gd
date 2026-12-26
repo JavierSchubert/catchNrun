@@ -169,7 +169,7 @@ func _test_seek_reveals_a_clicked_area() -> void:
 	hunter.skill_cooldowns[seek] = 0.0
 	SeekPresentation.cooldown_left = 0.0
 	_check(hunter._server_cast_seek(Vector2(1.0e5, -1.0e5)), "a cast off the map is accepted")
-	_check(Unit.MAP_BOUNDS.grow(0.5).has_point(SeekPresentation.reveal_center), "and clamped onto the map")
+	_check(PlateauMap.world_bounds().grow(0.5).has_point(SeekPresentation.reveal_center), "and clamped onto the map")
 	hunter.skill_cooldowns[seek] = 0.0
 	_check(not hunter._server_cast_seek(Vector2.INF), "a non-finite target is rejected")
 

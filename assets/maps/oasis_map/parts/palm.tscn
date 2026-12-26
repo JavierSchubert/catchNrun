@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[node name="Palm" type="Node2D"]
+
+[node name="Body" type="StaticBody2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionPolygon2D" parent="Body"]
+polygon = PackedVector2Array(24, 0, 16.97, 16.97, 0, 24, -16.97, 16.97, -24, 0, -16.97, -16.97, 0, -24, 16.97, -16.97)

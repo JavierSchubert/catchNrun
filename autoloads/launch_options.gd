@@ -19,6 +19,7 @@ var open_scene := "" ## --scene=lobby|selection|game|sandbox. Opens that screen 
 var test_role := "runner" ## --test-role=runner|hunter. Role used by --scene=game.
 ## --sandbox-scenario=ID: the SandboxScenarios id --scene=sandbox opens with. Empty = default.
 var sandbox_scenario := ""
+## --map=ID: the MapCatalog map a host, server or sandbox starts with (sets MapCatalog.current).
 
 
 func _ready() -> void:
@@ -41,6 +42,12 @@ func _ready() -> void:
 			sandbox_scenario, ", ".join(SandboxScenarios.ids())
 		])
 		sandbox_scenario = ""
+	if options.has("map"):
+		var map := StringName(str(options["map"]))
+		if MapCatalog.has(map):
+			MapCatalog.current = map
+		else:
+			push_error("Unknown --map '%s' (use %s)." % [map, ", ".join(MapCatalog.ids())])
 	if not bot_role.is_empty() and bot_role not in ["runner", "hunter"]:
 		push_error("Unknown --bot role '%s' (use runner or hunter)." % bot_role)
 		bot_role = ""

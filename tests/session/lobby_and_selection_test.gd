@@ -31,6 +31,7 @@ func _run() -> void:
 	_test_health_bar()
 	_test_match_presentation()
 	await _test_lobby()
+	await _test_map_choice()
 	await _test_role_selection()
 	if _failures.is_empty():
 		print("PASS: lobby and role selection")
@@ -450,10 +451,10 @@ func _test_match_presentation() -> void:
 			"%s initializes a visible full health bar" % scene_path
 		)
 		if index == 0:
-			unit.global_position = Unit.MAP_BOUNDS.end + Vector2(200.0, 100.0)
+			unit.global_position = PlateauMap.world_bounds().end + Vector2(200.0, 100.0)
 			unit._clamp_to_map()
 			_check(
-				unit.global_position.is_equal_approx(Unit.MAP_BOUNDS.end - Vector2.ONE * Unit.MAP_INSET),
+				unit.global_position.is_equal_approx(PlateauMap.world_bounds().end - Vector2.ONE * Unit.MAP_INSET),
 				"units stay inside the map boundary"
 			)
 		unit.free()
@@ -463,21 +464,17 @@ func _test_match_presentation() -> void:
 		_fail("the match scene loads")
 		return
 	var match_root := match_scene.instantiate()
-	var arena := match_root.get_node_or_null("VolcanoMap") as Node2D
+	var arena := MapCatalog.create()
 	var camera := match_root.get_node_or_null("MatchCamera") as Camera2D
 	var camera_script := load("res://game/camera/match_camera.gd") as Script
 	var default_camera := Camera2D.new()
 	default_camera.set_script(camera_script)
 	_check(
-		arena != null and arena.position.is_equal_approx(PlateauMap.MAP_ORIGIN),
-		"the match scene uses the Volcano map at PlateauMap.MAP_ORIGIN (WP-38)"
-	)
-	_check(
-		PlateauMap.world_bounds().is_equal_approx(Unit.MAP_BOUNDS),
-		"movement bounds match the plateau map size"
+		arena != null and arena.position.is_equal_approx(PlateauMap.world_bounds().position),
+		"the map stands centred on the origin"
 	)
 	## Players spawn on the map's Spawns/Player* markers (match.gd _position_for); the map
-	## test (tests/maps/volcano_map_test) checks they are free lowland.
+	## test (tests/maps/arena_maps_test) checks they are free lowland.
 	var spawn_root := arena.get_node_or_null("Spawns") if arena != null else null
 	_check(spawn_root != null and spawn_root.get_node_or_null("Hunter") != null,
 		"the map has runner and Hunter spawn markers")
@@ -485,12 +482,12 @@ func _test_match_presentation() -> void:
 		for i in range(1, 5):
 			var marker := spawn_root.get_node_or_null("Player%d" % i) as Node2D
 			_check(
-				marker != null and Unit.MAP_BOUNDS.has_point(PlateauMap.map_to_world(marker.position)),
+				marker != null and PlateauMap.world_bounds().has_point(PlateauMap.map_to_world(marker.position)),
 				"spawn marker Player%d lies inside the map" % i
 			)
 	_check(
 		camera != null and is_equal_approx(camera.zoom_factor, float(default_camera.get("zoom_factor")))
-			and camera.bounds == Unit.MAP_BOUNDS,
+			and camera.bounds == PlateauMap.world_bounds(),
 		"the match camera uses the configurable script zoom factor without a scene override"
 	)
 	if camera != null:
@@ -555,6 +552,32 @@ func _check_camera_ui_padding(camera: Camera2D, half_view: Vector2) -> void:
 	_check(camera.padding().z < 484.0 and camera.padding().z > 100.0, "closing the panel eases the padding back, no jump")
 	camera._update_padding(5.0)
 	_check(is_equal_approx(camera.padding().z, 100.0), "and settles on bound_padding")
+
+
+func _test_map_choice() -> void:
+	GameManager.prepare_lobby_test()
+	var lobby := (load(LOBBY_SCENE) as PackedScene).instantiate()
+	add_child(lobby)
+	await get_tree().process_frame
+	var picker := lobby.find_children("*", "MapPicker", true, false)[0] as MapPicker
+	_check(picker.editable and picker.selected == MapCatalog.current, "the host can pick the map in the lobby")
+	picker.map_chosen.emit(MapCatalog.WINTER)
+	_check(MapCatalog.current == MapCatalog.WINTER and picker.selected == MapCatalog.WINTER, "the clicked map is chosen and marked")
+	_check(PlateauMap.world_bounds().size == MapCatalog.entry(MapCatalog.WINTER).size, "the world bounds follow the map")
+	GameManager.choose_map(&"no_such_map")
+	_check(MapCatalog.current == MapCatalog.WINTER, "an unknown map changes nothing")
+	var kept := GameManager.session_host_id
+	GameManager.session_host_id = 99
+	GameManager.players_changed.emit()
+	_check(GameManager.is_host() or not picker.editable, "others only see the choice")
+	GameManager.session_host_id = kept
+	var phase := GameManager.phase
+	GameManager.phase = GameManager.Phase.ROLE_SELECTION
+	GameManager.choose_map(MapCatalog.OASIS)
+	_check(MapCatalog.current == MapCatalog.WINTER, "the map is fixed once the lobby is over")
+	GameManager.phase = phase
+	GameManager.choose_map(MapCatalog.VOLCANO)
+	lobby.free()
 
 
 func _test_lobby() -> void:

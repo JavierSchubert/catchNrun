@@ -1,8 +1,8 @@
 extends Node
-## WP-38 (docs/volcano_map.README.md): the Volcano map's terrain on real Godot physics.
+## Every match map (MapCatalog, docs/maps.README.md) on real Godot physics:
 ##   - every obstacle body is on the obstacle layer
 ##   - the map is built from parts: moving / scaling one moves its data, the generated cliffs
-##     match where the plateaus stand (else: run tools/volcano_map_terrain.py)
+##     match where the plateaus stand (else: run tools/map_terrain.py)
 ##   - the shop spot and every spawn are free lowland (also for the big Hunter body)
 ##   - every gate cell is placeable for a Wall (PlacementValidator)
 ##   - reachability (flood fill over circle-shaped bodies, Runner r 22 / Hunter r 40):
@@ -11,9 +11,8 @@ extends Node
 ##       gates built but the door cell left free (gate_door) → Runners reach every plateau,
 ##                                the Hunter none (the base can be left, not entered)
 ##       only the Wall line across the ramp tops  → nobody passes; its middle left free → Runners only
-##   godot --headless --path . res://tests/maps/volcano_map_test.tscn
+##   godot --headless --path . res://tests/maps/arena_maps_test.tscn
 
-const MAP_SCENE := preload("res://assets/maps/volcano_map/volcano_map.tscn")
 const WALL_SCENE := preload("res://src/buildings/wall.tscn")
 const RUNNER_CONFIG: RoleConfig = preload("res://balance/units/runner.tres")
 const HUNTER_CONFIG: RoleConfig = preload("res://balance/units/hunter.tres")
@@ -23,20 +22,39 @@ const STEP := 8.0
 const MASK := PhysicsLayers.OBSTACLE | PhysicsLayers.BUILDING
 
 var _failures: PackedStringArray = PackedStringArray()
-var _map: VolcanoMap
+var _map: ArenaMap
 var _grid: BuildGrid
 var _walls: Array[Node] = []
 
 
 func _ready() -> void:
 	GameManager.prepare_game_test()
-	_map = MAP_SCENE.instantiate() as VolcanoMap
-	_map.position = PlateauMap.MAP_ORIGIN
+	for id in MapCatalog.ids():
+		var before := _failures.size()
+		await _test_map(id)
+		for i in range(before, _failures.size()):
+			_failures[i] = "%s: %s" % [id, _failures[i]]
+	MapCatalog.current = MapCatalog.VOLCANO
+
+	if _failures.is_empty():
+		print("PASS: match maps (%d)" % MapCatalog.ids().size())
+		get_tree().quit(0)
+	else:
+		print("FAIL: %d check(s)" % _failures.size())
+		for failure in _failures:
+			print(" - %s" % failure)
+		get_tree().quit(1)
+
+
+func _test_map(id: StringName) -> void:
+	MapCatalog.current = id
+	print("[map] == %s" % id)
+	_map = MapCatalog.create()
 	add_child(_map)
 	_grid = BuildGrid.new(
-		ConstructionManager.CELL_SIZE, Unit.MAP_BOUNDS.position,
-		Rect2i(0, 0, int(Unit.MAP_BOUNDS.size.x / ConstructionManager.CELL_SIZE),
-			int(Unit.MAP_BOUNDS.size.y / ConstructionManager.CELL_SIZE))
+		ConstructionManager.CELL_SIZE, PlateauMap.world_bounds().position,
+		Rect2i(0, 0, int(PlateauMap.world_bounds().size.x / ConstructionManager.CELL_SIZE),
+			int(PlateauMap.world_bounds().size.y / ConstructionManager.CELL_SIZE))
 	)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -63,15 +81,7 @@ func _ready() -> void:
 	await _build_ramp_tops(true)
 	_test_reachability("ramp tops with their middle left free", [], true, false)
 	await _clear_walls()
-
-	if _failures.is_empty():
-		print("PASS: volcano map")
-		get_tree().quit(0)
-	else:
-		print("FAIL: %d check(s)" % _failures.size())
-		for failure in _failures:
-			print(" - %s" % failure)
-		get_tree().quit(1)
+	_map.free()
 
 
 func _test_layers_and_bounds() -> void:
@@ -80,12 +90,16 @@ func _test_layers_and_bounds() -> void:
 	for body in bodies:
 		_eq(body.collision_layer, PhysicsLayers.OBSTACLE, "%s is on the obstacle layer" % body.name)
 		_eq(body.collision_mask, 0, "%s collides with nothing itself" % body.name)
-	_eq(_map.get_node("Lava").get_child_count(), 4, "four lava pools")
-	_check(Unit.MAP_BOUNDS == PlateauMap.WORLD_BOUNDS, "Unit.MAP_BOUNDS comes from PlateauMap")
-	_eq(_map.ramp_count(), 4, "four ramps")
+	_eq(_map.ramp_count(), _map.plateau_parts().size(), "one ramp per plateau")
+	var bounds := PlateauMap.world_bounds()
+	_eq(bounds.size, MapCatalog.entry().size as Vector2, "the world has the size of the chosen map")
+	_eq(bounds.get_center(), Vector2.ZERO, "the middle of the map is the origin")
+	_eq(bounds.size.posmod(ConstructionManager.CELL_SIZE), Vector2.ZERO, "the map is whole build cells")
+	for place: Vector2 in _map.deposit_positions():
+		_check(bounds.has_point(place) and _free(place, RUNNER_CONFIG.body_radius), "deposit %s can be reached" % place)
 
 
-## The cliff rim is generated in map space by tools/volcano_map_terrain.py: after a plateau part
+## The cliff rim is generated in map space by tools/map_terrain.py: after a plateau part
 ## is moved or scaled, it must be regenerated. Every plateau outline edge (except the ramp mouth)
 ## must sit on an obstacle, or the Hunter could walk onto a plateau.
 func _test_generated_terrain_matches_plateaus() -> void:
@@ -106,7 +120,7 @@ func _test_generated_terrain_matches_plateaus() -> void:
 			if space.intersect_point(params, 1).is_empty():
 				missing += 1
 		_check(missing == 0, ("Plateau%d: %d outline edge(s) without a cliff rim, run "
-			+ "tools/volcano_map_terrain.py after moving or scaling a plateau") % [i + 1, missing])
+			+ "tools/map_terrain.py after moving or scaling a plateau") % [i + 1, missing])
 
 
 func _on_polygon(point: Vector2, polygon: PackedVector2Array) -> bool:
@@ -119,8 +133,7 @@ func _on_polygon(point: Vector2, polygon: PackedVector2Array) -> bool:
 ## Parts are placed, not baked: moving or scaling a part moves its plateau / ramp data and its
 ## obstacle body.
 func _test_parts_move_and_scale() -> void:
-	var map := MAP_SCENE.instantiate() as VolcanoMap
-	map.position = PlateauMap.MAP_ORIGIN
+	var map := MapCatalog.create()
 	add_child(map)
 	var part := map.plateau_parts()[0]
 	var before := map.plateau_point(1)
@@ -153,7 +166,6 @@ func _width(polygon: PackedVector2Array) -> float:
 func _test_vision_levels() -> void:
 	var plateaus := _map.plateau_polygons()
 	var ramps := _map.ramp_polygons()
-	_eq(plateaus.size(), 4, "four plateau polygons")
 	_eq(ramps.size(), plateaus.size(), "one ramp per plateau")
 	for i in mini(ramps.size(), plateaus.size()):
 		var nearest := INF
@@ -186,7 +198,13 @@ func _test_free_spots() -> void:
 	_check(not _rect_blocked(Rect2(_map.shop_position() - shop_half, shop_half * 2.0)),
 		"the 3x3 Item Shop on ShopSpot overlaps no obstacle")
 	_check(_map.plateau_at(_map.shop_position()) == 0, "the shop stands in the lowland")
-	var spots := _map.runner_spawn_positions(4)
+	## A full lobby is one Hunter and Runners; each on a spawn of their own.
+	var runners := NetworkManager.MAX_PLAYERS - 1
+	var spots := _map.runner_spawn_positions(runners)
+	_eq(spots.size(), runners, "a spawn for every Runner")
+	for i in spots.size():
+		for j in i:
+			_check(spots[i].distance_to(spots[j]) >= RUNNER_CONFIG.body_radius * 2.0, "Runner spawns %d and %d are apart" % [i, j])
 	spots.append(_map.hunter_spawn_position())
 	for spot in spots:
 		_check(_free(spot, HUNTER_CONFIG.body_radius), "spawn %s is free even for the Hunter" % spot)
@@ -293,7 +311,7 @@ func _test_reachability(label: String, _unused: Array, runner_expected: Variant,
 
 
 func _flood(start: Vector2, radius: float) -> Dictionary:
-	var bounds := Unit.MAP_BOUNDS
+	var bounds := PlateauMap.world_bounds()
 	var seen := {}
 	var queue: Array[Vector2i] = []
 	var first := _key(start)
@@ -320,12 +338,12 @@ func _flood(start: Vector2, radius: float) -> Dictionary:
 
 
 func _key(world: Vector2) -> Vector2i:
-	var local := (world - Unit.MAP_BOUNDS.position) / STEP
+	var local := (world - PlateauMap.world_bounds().position) / STEP
 	return Vector2i(roundi(local.x), roundi(local.y))
 
 
 func _point(key: Vector2i) -> Vector2:
-	return Unit.MAP_BOUNDS.position + Vector2(key) * STEP
+	return PlateauMap.world_bounds().position + Vector2(key) * STEP
 
 
 func _free(world: Vector2, radius: float) -> bool:

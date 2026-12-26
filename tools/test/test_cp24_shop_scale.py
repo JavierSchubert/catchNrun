@@ -19,8 +19,8 @@ def _read(rel: str) -> str:
 def test_plateau_map_volcano_size() -> None:
     ## WP-38: the Volcano map centred on the origin; 4608x3072 since it was widened on 2026-12-06.
     src = _read("src/maps/plateau_map.gd")
-    assert "const SIZE := Vector2(4608.0, 3072.0)" in src
-    assert "const WORLD_BOUNDS := Rect2(-2304.0, -1536.0, 4608.0, 3072.0)" in src
+    assert "MapCatalog.entry()" in src.split("func world_bounds")[1]
+    assert '"size": Vector2(4608.0, 3072.0)' in _read("src/maps/map_catalog.gd")
     assert "SPAWN_RING_RADIUS := 220.0" in src
     assert "hunter_spawn_position" in src
     assert "SPAWN_RING_RADIUS" in src.split("func hunter_spawn_position")[1]
@@ -29,7 +29,8 @@ def test_plateau_map_volcano_size() -> None:
 def test_unit_map_bounds_single_source() -> None:
     unit = _read("src/units/unit/unit.gd")
     ## WP-38: one definition of the map bounds.
-    assert "const MAP_BOUNDS := PlateauMap.WORLD_BOUNDS" in unit
+    assert "PlateauMap.world_bounds()" in unit
+    assert "MAP_BOUNDS" not in unit
 
 
 def test_cell_size_64() -> None:
@@ -142,9 +143,9 @@ def test_item_shop_panel_wiring() -> None:
 
 
 def test_volcano_map_origin() -> None:
-    ## The map's shapes count from its top-left corner (PlateauMap.MAP_ORIGIN).
-    match = _read("game/match/match.tscn")
-    assert "position = Vector2(-2304, -1536)" in match.split('[node name="VolcanoMap"')[1].split("[node")[0]
+    ## The map's shapes count from its top-left corner; the match adds the chosen map (MapCatalog).
+    assert "MapCatalog.create()" in _read("game/match/match.gd")
+    assert "* -0.5" in _read("src/maps/map_catalog.gd").split("static func create")[1]
 
 
 def test_stat_modifier_has_source() -> None:

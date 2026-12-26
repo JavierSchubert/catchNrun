@@ -1,5 +1,6 @@
-"""Tileable stone and lava images (numpy only): python textures.py -> textures_v3/*.jpg
+"""Tileable stone and lava images (numpy only): python textures.py [names...] -> textures_v3/*.jpg
 (textures/ belongs to the models of version 2.)"""
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -113,9 +114,48 @@ def magma():
     save("magma", np.dstack([np.interp(heat, stops, ramp[:, c]) for c in range(3)]))
 
 
+def drifts(name, seed, low, high, waves=0.0, grain=0.25, strength=3.0):
+    """Loose ground (snow, sand): soft mounds, `waves` = share of wind ripples, fine grain."""
+    rng = np.random.default_rng(seed)
+    y, x = np.meshgrid(np.arange(SIZE) / SIZE, np.arange(SIZE) / SIZE, indexing="ij")
+    soft, middle, fine = noise(rng, 1.9), noise(rng, 1.5), noise(rng, 0.7)
+    bend = (noise(rng, 2.0) - 0.5) * 7 + (middle - 0.5) * 2.5
+    ripple = (0.5 + 0.5 * np.sin(2 * np.pi * (x * 3 + y * 17) + bend)) ** 1.6 * np.clip((soft - 0.3) * 3, 0.15, 1)
+    height = soft * 1.6 + middle * 0.9 + ripple * waves + fine * grain
+    lit = np.clip((height - np.roll(height, (5, 5), (0, 1))) * 1.5, -0.25, 0.25)
+    share = np.clip(0.5 + (soft - 0.5) * 1.1 + lit * 1.2 + (ripple - 0.4) * waves * 0.5 + (fine - 0.5) * grain, 0, 1)[..., None]
+    save(name, np.array(low) * (1 - share) + np.array(high) * share)
+    save(name + "_n", normal(height, strength))
+
+
+def ice():
+    """Frozen lake: deep blue, white cracks, patches of blown snow."""
+    rng = np.random.default_rng(31)
+    gap, _, _ = cells(rng, 16, 0.10)
+    small, _, _ = cells(rng, 121, 0.08)
+    cloud = noise(rng, 1.8)
+    line = np.exp(-gap / 0.004) + 0.45 * np.exp(-small / 0.003) * np.clip((cloud - 0.42) * 5, 0, 1)
+    frost = np.clip((noise(rng, 1.7) - 0.6) * 5, 0, 1) * 0.6
+    share = np.clip(line * 0.75 + frost + (cloud - 0.5) * 0.35, 0, 1)[..., None]
+    save("winter_ice", np.array((0.20, 0.47, 0.66)) * (1 - share) + np.array((0.90, 0.96, 1.0)) * share)
+
+
+def water():
+    """Clear pool: turquoise with a net of light."""
+    rng = np.random.default_rng(37)
+    gap, _, _ = cells(rng, 64, 0.16)
+    wide, _, _ = cells(rng, 25, 0.2)
+    net = np.exp(-gap / 0.014) * 0.55 + np.exp(-wide / 0.02) * 0.3
+    share = np.clip(net + (noise(rng, 1.9) - 0.5) * 0.4, 0, 1)[..., None]
+    save("oasis_water", np.array((0.03, 0.42, 0.50)) * (1 - share) + np.array((0.55, 0.95, 0.90)) * share)
+
+
 if __name__ == "__main__":
     from multiprocessing import Pool
-    jobs = [(stone, ("ground", 3, (0.265, 0.238, 0.25), 144, 0.12, 0.35)), (stone, ("slate", 5, (0.37, 0.325, 0.32), 121, 0.10, 0.3)), (magma, ()), (rock, ()), (vein, ())]
+    jobs = [(stone, ("ground", 3, (0.265, 0.238, 0.25), 144, 0.12, 0.35)), (stone, ("slate", 5, (0.37, 0.325, 0.32), 121, 0.10, 0.3)), (magma, ()), (rock, ()), (vein, ()),
+            (drifts, ("winter_ground", 41, (0.32, 0.41, 0.55), (0.50, 0.59, 0.71), 0.10)), (drifts, ("winter_slate", 43, (0.58, 0.66, 0.77), (0.77, 0.80, 0.86), 0.05)), (ice, ()),
+            (drifts, ("oasis_ground", 47, (0.55, 0.38, 0.22), (0.74, 0.55, 0.34), 0.5)), (stone, ("oasis_slate", 53, (0.86, 0.68, 0.46), 81, 0.07, 0.3)), (water, ())]
+    jobs = [job for job in jobs if len(sys.argv) < 2 or (job[1][0] if job[1] else job[0].__name__).startswith(tuple(sys.argv[1:]))]
     with Pool(3) as pool:
         for r in [pool.apply_async(f, a) for f, a in jobs]:
             r.get()

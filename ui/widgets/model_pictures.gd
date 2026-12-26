@@ -1,6 +1,7 @@
 class_name ModelPictures
 extends RefCounted
-## HUD pictures of the 3D models (assets/pictures): portraits, structure icons, shop, minimap.
+## HUD pictures of the 3D models (assets/pictures): portraits, structure icons, shop.
+## The minimap pictures belong to the maps (MapCatalog.picture).
 ## Taken by tests/world3d/hud_pictures_playground.tscn; loads no 3D models itself.
 
 const FOLDER := "res://assets/pictures/"
@@ -52,7 +53,6 @@ const STRUCTURES := {
 	],
 }
 const SHOP := preload("res://assets/pictures/item_shop.webp")
-const MINIMAP := preload("res://assets/pictures/minimap.webp")
 
 
 const RUNNER_NAMES: Array[String] = ["Core", "Arc", "Shield", "Orbit", "Spire"]

@@ -1165,6 +1165,36 @@
     5.21
    ],
    "animations": []
+  },
+  {
+   "name": "winter_map",
+   "file": "terrain/winter_map.gltf",
+   "triangles": {
+    "1": 238969
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    98.03,
+    68.0,
+    7.29
+   ],
+   "animations": []
+  },
+  {
+   "name": "oasis_map",
+   "file": "terrain/oasis_map.gltf",
+   "triangles": {
+    "1": 283911
+   },
+   "skins": {},
+   "bones": 0,
+   "size": [
+    98.0,
+    68.0,
+    6.81
+   ],
+   "animations": []
   }
  ]
 }

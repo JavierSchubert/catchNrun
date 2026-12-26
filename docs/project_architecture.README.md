@@ -403,13 +403,13 @@ The game scene assembles the match. It does not implement every gameplay rule it
 ```text
 Game
 ├── Match
-├── VolcanoMap     (assets/maps/volcano_map/volcano_map.tscn at PlateauMap.MAP_ORIGIN — art, obstacles, plateaus, ramps + gates, spawn / shop markers; docs/volcano_map.README.md)
+├── Map          (ArenaMap, the scene MapCatalog.current names, added by match.gd — art, obstacles, plateaus, ramps + gates, spawn / shop markers; docs/volcano_map.README.md)
 ├── Camera
 ├── HUD            (hud.tscn — status, resource bar, minimap, selection panel, building panel)
 └── Debug Tools
 ```
 
-Players spawn on the map's `Spawns/*` markers (`VolcanoMap.runner_spawn_positions` / `hunter_spawn_position`); the ring around map center (`PlateauMap.spawn_ring_positions`, `Match.spawn_ring_radius`) is only the fallback without a map.
+Players spawn on the map's `Spawns/*` markers (`ArenaMap.runner_spawn_positions` / `hunter_spawn_position`); the ring around map center (`PlateauMap.spawn_ring_positions`, `Match.spawn_ring_radius`) is only the fallback without a map.
 
 ### 6.3. Scene Transition Manager
 

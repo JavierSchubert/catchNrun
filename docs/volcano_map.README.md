@@ -1,28 +1,28 @@
 # Volcano map
 
-The default match arena since WP-38 (2026-12-02): a lava lowland with four plateaus. Runners climb a plateau over its ramp and seal the ramp with Walls. Once the gate is built, the Hunter cannot follow, but the Runners can still get out through a one-cell door.
+The default match arena ("Caldera" in the lobby) since WP-38 (2026-12-02). All maps, choosing one and adding one: `maps.README.md`. This file describes the Volcano map and the rules every map follows: a lava lowland with four plateaus. Runners climb a plateau over its ramp and seal the ramp with Walls. Once the gate is built, the Hunter cannot follow, but the Runners can still get out through a one-cell door.
 
 ## 1. Files
 
 | What | Where |
 | --- | --- |
-| Map scene + script (`VolcanoMap`) | `assets/maps/volcano_map/volcano_map.{tscn,gd}`: shapes only (placed parts, map border, generated cliffs, markers). What the rules, bots and servers use |
+| Map scene + script (`ArenaMap`) | `assets/maps/volcano_map/volcano_map.tscn`, `src/maps/arena_map.gd` (shared by all maps): shapes only (placed parts, map border, generated cliffs, markers). What the rules, bots and servers use |
 | Parts (building blocks) | `assets/maps/volcano_map/parts/`: `plateau_1…4.tscn` (plateau with its ramp), `lava_pool_1…4.tscn`, `lava_spire.tscn` (stone) |
 | What players see | the 3D model `assets/models/map/caldera_map.glb` with its surroundings, built from the shapes by `art/blender/terrain.py` (`art/README.md`), shown by `MatchView3D` |
-| Composed map reader (Python) | `tools/volcano_map_scene.py`: the map scene + its parts in map coordinates, used by all map tools |
-| Bounds (single source of truth) | `src/maps/plateau_map.gd` (`PlateauMap.WORLD_BOUNDS`, `MAP_ORIGIN`); `Unit.MAP_BOUNDS` reads it |
-| Derived terrain generator | `tools/volcano_map_terrain.py` (cliff rim / band / rails + ramp gates) |
-| Overlay check (shapes over the minimap picture) | `tools/volcano_map_overlay.py` → `build/reports/volcano_map_overlay.png` |
-| Test | `tests/maps/volcano_map_test.tscn` |
+| Composed map reader (Python) | `tools/map_scene.py`: the map scene + its parts in map coordinates, used by all map tools |
+| Bounds (single source of truth) | `MapCatalog` (size), read through `PlateauMap.world_bounds()` |
+| Derived terrain generator | `tools/map_terrain.py` (cliff rim / band / rails + ramp gates) |
+| Overlay check (shapes over the minimap picture) | `tools/map_overlay.py` → `build/reports/map_overlay_volcano.png` |
+| Test | `tests/maps/arena_maps_test.tscn` |
 
 ## 2. Coordinates
 
 - The scene is authored in its own coordinates, **0..4608 × 0..3072**.
 - **Widened ×1.2 on 2026-12-06** (was 3840×2560): the parts kept their size and moved apart. Plateaus moved by whole build cells (≈ ×1.2), so their gates still fit the grid; the lava pools at the west / east / north edge stayed on their edge; spire, spawns, shop and loot moved with the centre.
-- `match.tscn` instances it at **`PlateauMap.MAP_ORIGIN` = (−2304, −1536)**, so world (0, 0) is the map centre and `Unit.MAP_BOUNDS = Rect2(−2304, −1536, 4608, 3072)`.
+- The match places it at **(−2304, −1536)** (`MapCatalog.create`), so world (0, 0) is the map centre and `PlateauMap.world_bounds() = Rect2(−2304, −1536, 4608, 3072)`.
 - Camera, minimap, build grid, vision / fog and the unit clamp all read those bounds.
 - The build grid (**64 px** cells, `ConstructionManager.CELL_SIZE`; 48 before the rescale) starts at the map's top-left corner, so a build cell `(x, y)` covers map-local `[64x, 64x + 64) × [64y, 64y + 64)`.
-- Every `VolcanoMap` getter returns **world** positions.
+- Every `ArenaMap` getter returns **world** positions.
 
 ## 3. Parts: plateaus, lava, stones
 
@@ -38,13 +38,13 @@ The map is **composed of parts** (decision 2026-12-06). Each part is its own sce
 **Move or resize a part:**
 
 1. In the Godot editor, open `volcano_map.tscn` (the editor draws the collision shapes) and move or scale a part instance (`Plateaus/Plateau2`, `Lava/LavaPool3`, …). Its data areas and lava / stone bodies move with it.
-2. After moving or scaling a **plateau** (or a lava pool / stone near a ramp), run `python tools/volcano_map_terrain.py`. It rebuilds the cliff rim, band and rails around the plateaus where they stand now and picks new ramp gates. `tests/maps/volcano_map_test` fails ("outline edge(s) without a cliff rim") until you do.
+2. After moving or scaling a **plateau** (or a lava pool / stone near a ramp), run `python tools/map_terrain.py`. It rebuilds the cliff rim, band and rails around the plateaus where they stand now and picks new ramp gates. `tests/maps/arena_maps_test` fails ("outline edge(s) without a cliff rim") until you do.
 3. Rebuild the 3D map and take the minimap picture again (`art/README.md`), otherwise players see the old place. `world3d_test` fails while the picture's plateaus do not match.
-4. Check `python tools/volcano_map_overlay.py` and run the map test (reachability, gates, spawns).
+4. Check `python tools/map_overlay.py` and run the map test (reachability, gates, spawns).
 
 Keep `Plateau1…N` in order: plateau *i* is vision level *i*, and its ramp is ramp *i*. The lava pools at the west, east and north edges are cut at the edge, so they only look right touching an edge.
 
-**Minimap:** a picture of the 3D map (`assets/pictures/minimap.webp`, `ModelPictures.MINIMAP`).
+**Minimap:** a picture of the 3D map (`assets/pictures/minimap_volcano.webp`, `MapCatalog.picture`).
 
 ### Nodes in detail
 
@@ -63,7 +63,7 @@ Keep `Plateau1…N` in order: plateau *i* is vision level *i*, and its ramp is r
 
 Units collide with `obstacle | building`, and `PlacementValidator` rejects footprints on `obstacle`, so nothing walks or builds on cliffs, bands, rails, lava or the spire. **Building is allowed everywhere else**, in the lowland and on the plateaus (decision 2026-12-02).
 
-To change a plateau's shape, edit its `Top` / `Ramp` polygons in the part scene (a ramp's mouth edge must use two plateau vertices), then run `python tools/volcano_map_terrain.py` (idempotent, ~40 s) rebuild the 3D map and look at the overlay. The tool refuses a ramp whose open stairs are too narrow for the Hunter or whose gate would not work. Ramp 4 was re-traced on 2026-12-02: the delivered polygon covered only the upper half of the stairs.
+To change a plateau's shape, edit its `Top` / `Ramp` polygons in the part scene (a ramp's mouth edge must use two plateau vertices), then run `python tools/map_terrain.py` (idempotent, ~5 s), rebuild the 3D map and look at the overlay. The tool refuses a ramp whose open stairs are too narrow for the Hunter or whose gate would not work. Ramp 4 was re-traced on 2026-12-02: the delivered polygon covered only the upper half of the stairs.
 
 ## 4. Body sizes and the base door
 
@@ -77,13 +77,13 @@ Rescaled on 2026-12-02 (user decision: a ramp should be sealed with 2–3 Walls,
 | Name / health bar | their height above the ground follows `body_radius / 16` (`Unit._apply_body_size`) |
 
 **The gate:**
-- Each ramp has a generated gate of **2 Walls** (`VolcanoMap.gate_cells`): a row on ramp 1, 4-connected staircases on the diagonal ramps 2–4 (consecutive cells share an edge).
+- Each ramp has a generated gate of **2 Walls** (`ArenaMap.gate_cells`): a row on ramp 1, 4-connected staircases on the diagonal ramps 2–4 (consecutive cells share an edge).
 - A gate line never fills the ramp completely. At its ends less than one cell (< 64 px) stays free: too narrow for the Hunter (80 px), wide enough for a Runner (44 px) on some ramps.
 
-**What `tools/volcano_map_terrain.py` checks geometrically for every ramp:**
+**What `tools/map_terrain.py` checks geometrically for every ramp:**
 - The open ramp lets the Hunter through.
 - The full gate stops him.
-- Runners can still get out: either through the end gap of the full gate (ramp 4), or through the **door** `VolcanoMap.gate_door`. That is the one gate cell to leave free (ramps 1–3), so a **single Wall in the right spot** already keeps the Hunter out.
+- Runners can still get out: either through the end gap of the full gate (ramp 4), or through the **door** `ArenaMap.gate_door`. That is the one gate cell to leave free (ramps 1–3), so a **single Wall in the right spot** already keeps the Hunter out.
 - The check is a circle flood fill, with a 4 px margin on both body sizes.
 - Not every free cell is a door: leaving out the middle of an L-shaped staircase only opens a corner point.
 
@@ -100,11 +100,11 @@ The cliff band keeps the Hunter away from the rim, so his melee never reaches st
 
 ## 6. Tests
 
-`tests/maps/volcano_map_test` loads the map on real Godot physics and checks:
+`tests/maps/arena_maps_test` loads every map of the catalog on real Godot physics and checks:
 
 - Every obstacle body is on the `obstacle` layer.
 - Moving / scaling a part moves its data and body.
-- The generated cliff rim lies on every plateau outline (else: run `tools/volcano_map_terrain.py`).
+- The generated cliff rim lies on every plateau outline (else: run `tools/map_terrain.py`).
 - The shop spot and all spawns are free lowland, even for the Hunter's body.
 - Every gate cell is placeable for a Wall.
 - Reachability, as a flood fill from the shop over circle-shaped bodies (step 8 px):
