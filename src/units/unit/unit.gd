@@ -16,7 +16,9 @@ const REFERENCE_BODY_RADIUS := 16.0
 ## Height of the head above the unit's origin at the reference size; the name and health bar
 ## above it move with a bigger / smaller body.
 const REFERENCE_HEAD_HEIGHT := 40.0
-const SPRITE_COUNT := 5
+const SPRITE_COUNT := SkinProgress.LOOKS
+## A chasing unit looks for a new way once its target has moved this far (px).
+const CHASE_REAIM_DISTANCE := 40.0
 ## Opacity while Hunter Phase runs (WP-32).
 const PHASE_ALPHA := 0.4
 ## Seconds the Hunter's farm rate (resource bar "+X/s") averages his Crystal income over.
@@ -1712,7 +1714,7 @@ func _server_tick_queue(delta: float) -> void:
 			_sync_command_queue()
 			continue
 		var waypoint: Vector2 = head.pos
-		if global_position.distance_to(waypoint) <= PathFollow.ARRIVE_DISTANCE:
+		if global_position.distance_to(waypoint) <= PathFollow.ARRIVE_DISTANCE or movement.is_done_with(waypoint):
 			_pop_command()
 			continue
 		if bool(head.get("attack", false)) and not bool(head.get("started", false)):
@@ -2154,7 +2156,8 @@ func _chase_combat_target(target: Node2D) -> void:
 		attack.attack_move_chasing = true
 		movement.order_move(global_position, destination)
 		return
-	if not movement.has_order():
+	## Follow a target that walks away instead of running to where it was.
+	if not movement.has_order() or movement.goal.distance_to(destination) > CHASE_REAIM_DISTANCE:
 		movement.order_move(global_position, destination)
 
 
@@ -2203,7 +2206,7 @@ func _resume_attack_move_if_needed() -> void:
 	if movement.has_order():
 		return
 	var destination := attack.attack_move_destination
-	if global_position.distance_to(destination) <= 12.0:
+	if global_position.distance_to(destination) <= PathFollow.ARRIVE_DISTANCE or movement.is_done_with(destination):
 		attack.clear_attack_move()
 		return
 	movement.order_move(global_position, destination)

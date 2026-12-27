@@ -96,6 +96,9 @@ func pick(from: Vector3, direction: Vector3) -> Node2D:
 	var nearest := INF
 	var found: Node2D = null
 	for model: EntityModel in _models.values():
+		## A structure destroyed since the last frame still has its model (_remove_gone runs later).
+		if not is_instance_valid(model.entity) or model.entity.is_queued_for_deletion():
+			continue
 		if not model.visible or not model.entity.is_in_group(&"clickable"):
 			continue
 		if model is UnitModel and not (model as UnitModel).unit.is_alive():
