@@ -65,7 +65,7 @@ The raster cannot close a slanted ramp: a gap stays at the side or the middle. S
 
 - `ArenaMap.ramp_top_slots(ramp, cell_size)` takes them from the ramp and plateau polygons (a moved plateau takes them along). `ConstructionManager.add_ramp_slots` puts them into `BuildGrid.slots`; a slot has a key that looks like a cell far outside the map, so orders, RPCs and spawn data carry it as a plain anchor cell.
 - Only for Walls (1 × 1). With the Wall selected the places show near the cursor and the ghost snaps to them (`snap_anchor`, `SLOT_SNAP`). The validator checks the turned footprint, so a slot overlapping an existing raster Wall is blocked.
-- All three Walls close the ramp for everyone. The middle one left free is a door that only Runners fit through (`tests/maps/arena_maps_test`).
+- All three Walls close the ramp on foot; a Runner can still jump up the cliff (`controls.README.md` §4.1). The middle one left free is a door that only Runners fit through (`tests/maps/arena_maps_test`).
 
 ## 3. Crystal Mine
 
@@ -105,7 +105,7 @@ Wall Upgrade
 
 Exact costs and health values must be configurable.
 
-A Wall level multiplies its HP by ×1.2 (250 at Lv 1) and costs ×1.6 more (WP-33 R-2). A Wall has **no shield** until its owner researches "Wall Shield" at the Research Center (WP-27, `docs/research.README.md`; the old level-15 shield is removed). Then the shield is 20 / 35 / 50 % of the Wall's max HP at research level 1 / 2 / 3 (`Building._shield_for_level` → `BaseResearchEffects.wall_shield_for`), follows every Wall level-up, and reaches the Walls that already stand the moment the research finishes (F-9, `Building._on_research_changed`). When a shield exists it sits in front of the health: it absorbs damage first, only the overflow reaches health; it waits `shield_recharge_delay` seconds after the last hit, then refills `shield_recharge_per_second` of its maximum per second. Values live in `balance/buildings/wall.tres` (see `economy.README.md` §2.1).
+A Wall has 300 HP at Lv 1 and 117,500 at Lv 12 (table and reason: `economy.README.md` §2.6) and costs ×1.35 more per level. A Wall has **no shield** until its owner researches "Wall Shield" at the Research Center (WP-27, `docs/research.README.md`; the old level-15 shield is removed). Then the shield is 20 / 35 / 50 % of the Wall's max HP at research level 1 / 2 / 3 (`Building._shield_for_level` → `BaseResearchEffects.wall_shield_for`), follows every Wall level-up, and reaches the Walls that already stand the moment the research finishes (F-9, `Building._on_research_changed`). When a shield exists it sits in front of the health: it absorbs damage first, only the overflow reaches health; it waits `shield_recharge_delay` seconds after the last hit, then refills `shield_recharge_per_second` of its maximum per second. Values live in `balance/buildings/wall.tres` (see `economy.README.md` §2.1).
 
 Destroying a Wall must update navigation so that previously blocked paths can become available.
 
@@ -123,7 +123,7 @@ Towers:
 
 A Tower fires a homing projectile at the nearest living Hunter in range, or at its **attack focus**: with own Tower(s) selected, **right-click a visible Hunter** in attack range (sword cursor). Every selected Tower that reaches him shoots him first. While he is out of range the Tower shoots the nearest Hunter, and the focus wins again once he returns. Right-click the ground to reset. The host validates the focus (`ConstructionManager.request_attack_focus`: own Tower, an attackable Hunter in range; it is stored as `attack.explicit_target`, host only), and a red click marker confirms the click. Damage is resolved when the shot is fired (`CombatDamage.resolve_ranged`), but applied only when the projectile lands; a target that dies or disappears in flight takes nothing. Its combat numbers come from a `StatSheet` seeded from `tower_base_stats` in `balance/buildings/tower.tres`. Its HP comes from `hp_for_level()` alone.
 
-A Tower upgrade is a plain **Upgrade** (`[T]`, WP-33 R-3 / R-6 — the four stat picks are gone): each level multiplies the ranged damage by `tower_damage_growth` (×1.15, compounding — `BuildingDef.tower_damage_multiplier(level)`, applied as one PERCENT modifier and rebuilt from the replicated level on clients). Attack speed, range and crit stay at `tower_base_stats`; cost ×1.6, HP ×1.15 per level. The new damage arrives when the upgrade finishes, together with the level and its HP. **While upgrading a Tower does not attack** (2026-12-06): it fires no shots and accepts no attack focus (`Building._tick_tower`, `can_attack_focus` needs state IDLE); it keeps its vision, shield and HP, and the attack cooldown keeps running. Tower roles (Focus, Frost, Wound, Warden) come later as a researched specialization (WP-27).
+A Tower upgrade is a plain **Upgrade** (`[T]`, WP-33 R-3 / R-6 — the four stat picks are gone): each level multiplies the ranged damage by `tower_damage_growth` (×1.3, compounding — `BuildingDef.tower_damage_multiplier(level)`, applied as one PERCENT modifier and rebuilt from the replicated level on clients). Attack speed, range and crit stay at `tower_base_stats`; cost ×1.6, HP ×1.15 per level. The new damage arrives when the upgrade finishes, together with the level and its HP. **While upgrading a Tower does not attack** (2026-12-06): it fires no shots and accepts no attack focus (`Building._tick_tower`, `can_attack_focus` needs state IDLE); it keeps its vision, shield and HP, and the attack cooldown keeps running. Tower roles (Focus, Frost, Wound, Warden) come later as a researched specialization (WP-27).
 
 A common defensive pattern is:
 
@@ -169,7 +169,7 @@ Building.server_tick (host only)
 -> every current_heal_interval(): _heal_pulse(current_heal_amount())
 -> heal_targets(): own structures (not itself), finished, damaged, within heal_radius
 -> heal_pulse_targets(): focus first (if damaged), then the nearest — heal_target_count() of them
--> structure.repair(amount) -> FloatingNumber.Kind.REGEN popup per structure (>= 1 HP)
+-> structure.repair(amount * structure.toughness()) -> FloatingNumber.Kind.REGEN popup per structure (>= 1 HP)
 ```
 
 Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at Lv 1, ×1.6 per level, max Lv 20, HP 300 ×1.15, `heal_radius` 220 px, `heal_amount` 6 HP per pulse, `heal_interval` 1.0 s (= 6 HP/s at Lv 1), `heal_amount_growth` 1.15. The SelectionPanel and the BuildingPanel stat rows show HP per pulse, the interval with pulses per second, and the radius with the target count (`220 · 1 target`; `HealTargetsText`). Headless test: `tests/construction/heal_tower_test.tscn` (`integration_test.cmd -Filter heal_tower`).
@@ -178,7 +178,7 @@ Placeholder balance (confirm in playtest, `economy.README.md` §2.1): cost 30 at
 
 The Runner's research building (`src/buildings/research_center.tscn`, `balance/buildings/research_center.tres`, kind `RESEARCH_CENTER`). Full rules, panel and research list: `docs/research.README.md`.
 
-- Build key `R`, **one per player**, 2 × 2, 3 levels: cost 800 / 4000 / 15000 (×10 since 2026-12-02), HP 400 / 700 / 1100, build time 12 / 20 / 30 s. Upgrade with `[R] Upgrade`; each level opens one research **tier**.
+- Build key `R`, **one per player**, 2 × 2, 3 levels: cost 800 / 4000 / 15000 (×10 since 2026-12-02), HP 400 / 2800 / 17500, build time 12 / 20 / 30 s. Upgrade with `[R] Upgrade`; each level opens one research **tier**.
 - Selecting the own center (or `[E] Research`) opens the research dock on the left edge, selecting anything else closes it (WP-41); one research runs at a time (its countdown is replicated on the building: `research_id`, `research_left`, `research_total`).
 - Destroyed or demolished mid-research: the running research is refunded at `research_cancel_refund` (50 %). Finished research belongs to the player and is never lost.
 - Tower specialization (`[1]`–`[4]` on an own Tower, `Building.tower_spec`): chosen once, free, after its research; the selection panel shows it on the Tower.
@@ -242,8 +242,8 @@ The relevant system owns the final behavior:
 
 ```text
 Crystal Mine Upgrade [C] -> Economy configuration (curve M)
-Wall Upgrade         [W] -> Structure / health configuration (HP x1.2; shield only via research)
-Tower Upgrade        [T] -> Structure / combat configuration (damage x1.2 per level)
+Wall Upgrade         [W] -> Structure / health configuration (HP table; shield only via research)
+Tower Upgrade        [T] -> Structure / combat configuration (damage x1.3 per level)
 Heal Tower Upgrade   [H] -> Structure / heal configuration (heal x1.2 per level, one target)
 ```
 

@@ -4,7 +4,12 @@ extends StaticBody2D
 ## Footprint is 3x3 build cells (ConstructionManager.CELL_SIZE).
 
 const FOOTPRINT := Vector2i(3, 3)
-const CAST_RANGE := 48.0
+## Largest gap (px) between a unit's body and the footprint at which the unit can trade.
+## Measured edge to edge (in_reach), so every side AND every corner of the shop works, however
+## big the unit is.
+const CAST_RANGE := 90.0
+## Clicks this close (px) around the footprint still mean the shop.
+const CLICK_MARGIN := 12.0
 ## WP-39 sanctuary: inside this radius around the shop centre the Hunter regenerates
 ## RoleConfig.sanctuary_regen_multiplier × faster while out of combat, and nothing can be
 ## built. 300 px keeps it off the cliff band / plateau 4 rim north of ShopSpot (≈ 270 / 335 px).
@@ -106,6 +111,23 @@ func _draw() -> void:
 	draw_arc(Vector2.ZERO, SANCTUARY_RADIUS, 0.0, TAU, 96, SANCTUARY_EDGE, 3.0, true)
 
 
+## True when a click at `world_pos` means the shop: its square footprint plus a small margin.
+func is_hit(world_pos: Vector2) -> bool:
+	return world_rect().grow(CLICK_MARGIN).has_point(world_pos)
+
+
+## True when a unit with `body_radius` at `point` can trade: the gap between its body and the
+## footprint is at most CAST_RANGE (docs/controls.README.md §1.5.1).
+func in_reach(point: Vector2, body_radius: float, slack := 0.0) -> bool:
+	return BuildOrder.gap_to_rect(point, body_radius, world_rect()) <= CAST_RANGE + slack
+
+
+## Where a unit walks to trade: next to the footprint on its own side, well inside the reach.
+func approach_point(point: Vector2, body_radius: float) -> Vector2:
+	return BuildOrder.approach_point(point, body_radius, world_rect())
+
+
+## Distance from the shop centre that is in reach on every side for a unit of any size.
 static func interaction_reach() -> float:
 	var cell := ConstructionManager.CELL_SIZE
 	var half := maxf(FOOTPRINT.x, FOOTPRINT.y) * cell * 0.5

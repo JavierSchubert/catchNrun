@@ -22,6 +22,8 @@ const BEAM_COLOR := Color(0.12, 0.77, 0.94, 0.95)
 const DIG_COLOR := Color(0.72, 0.4, 1.0, 0.95)
 const BEAM_HEIGHT := 0.5
 const BEAM_START := 0.24
+## A cliff jump: how far (cells) he rises above the straight line from edge to edge.
+const HOP_HEIGHT := 1.0
 
 var unit: Unit
 ## The skin this model shows; EntityModels replaces it when the player picks another one.
@@ -43,6 +45,10 @@ var _work: StructureModel
 var _dig: MineralDeposit
 var _beam_clock := 0.0
 var _fallen := -1.0
+## Runner: the cliff he is jumping over, and how long it still takes.
+var _hop_from := Vector2.ZERO
+var _hop_to := Vector2.ZERO
+var _hop_left := 0.0
 var _was_shown := false
 var _outline_color := Color(0, 0, 0, 0)
 
@@ -83,6 +89,7 @@ func setup(p_entity: Node2D, p_model: StringName, size := 1.0) -> void:
 		beam.start_glow = 0.1
 		beam.end_glow = 0.2
 		add_child(beam)
+		unit.jumped.connect(_on_jumped)
 	view.play(&"idle")
 
 
@@ -110,6 +117,9 @@ func follow(delta: float, on_screen: bool) -> void:
 	if delta > 0.0:
 		_velocity = _velocity.lerp(step / delta, 1.0 - exp(-14.0 * delta))
 	place_at(place)
+	if _hop_left > 0.0:
+		_hop_left -= delta
+		position.y = _hop_height(place)
 	var speed := _velocity.length()
 	if speed > STANDING_SPEED and (_busy <= 0.0 or not _is_attacking()):
 		_wanted_yaw = yaw_to(_velocity)
@@ -240,6 +250,26 @@ func _follow_beam(delta: float) -> void:
 
 func _is_attacking() -> bool:
 	return view.current_animation() in [&"attack_a", &"attack_b"]
+
+
+## The dodge roll doubles as the somersault over the edge.
+func _on_jumped(from: Vector2, to: Vector2, seconds: float) -> void:
+	if not visible or not unit.is_alive():
+		return
+	_hop_from = from
+	_hop_to = to
+	## A client's model follows a little later than the host's position.
+	_hop_left = seconds + 0.15
+	_wanted_yaw = yaw_to(to - from)
+	play_once(&"dodge", view.length_of(&"dodge") / maxf(seconds, 0.05))
+
+
+## An arc from edge to edge by how far he has come, never inside the cliff.
+func _hop_height(place: Vector2) -> float:
+	var way := _hop_to - _hop_from
+	var share := clampf((place - _hop_from).dot(way) / maxf(way.length_squared(), 1.0), 0.0, 1.0)
+	return maxf(lerpf(WorldView.height_at(_hop_from), WorldView.height_at(_hop_to), share), position.y) \
+		+ HOP_HEIGHT * 4.0 * share * (1.0 - share)
 
 
 func _on_swung(target: Vector2, _duration: float) -> void:

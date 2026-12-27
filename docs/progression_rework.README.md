@@ -43,7 +43,7 @@ The Hunter has **four slots Q / W / E / R** and picks them from a **pool of six 
 | Basic | **Sprint**: movement burst | 5 | Speed +40 / 45 / 50 / 55 / 60 % · Duration 2.0 / 2.25 / 2.5 / 2.75 / 3.0 s · Cooldown 16 / 15 / 14 / 13 / 12 s |
 | Basic | **Breaker**: the next hit is a heavy strike | 5 | Damage ×1.5 / 1.75 / 2.0 / 2.25 / 2.5, against structures **×2 more** · Cooldown 10 / 9 / 8 / 7 / 6 s |
 | Basic | **Plunder**: more Crystals while farming | 5 | Crystals from damage ×2 / 2.25 / 2.5 / 2.75 / 3 · Duration 6 / 7 / 8 / 9 / 10 s · Cooldown 45 / 42 / 39 / 36 / 33 s |
-| Ultimate | **Frenzy**: attack frenzy | 3, from Lv 6 / 11 / 16 | Duration 6 / 8 / 10 s · Attack speed +40 / 60 / 80 % · Lifesteal chance +30 / 40 / 50 %, amount +4 / 6 / 8 · Cooldown 90 / 75 / 60 s |
+| Ultimate | **Frenzy**: attack frenzy | 3, from Lv 6 / 11 / 16 | Duration 6 / 8 / 10 s · Attack speed +60 / 120 / 200 % (2026-12-27) · Lifesteal chance +30 / 40 / 50 %, amount +4 / 6 / 8 · Cooldown 90 / 75 / 60 s |
 | Ultimate | **Phase**: escape | 3, from Lv 6 / 11 / 16 | Invulnerable for 2 / 2.5 / 3 s; can move, **cannot attack**; drawn see-through · Cooldown 60 / 50 / 40 s |
 
 | ID | Requirement |
@@ -65,7 +65,7 @@ The Hunter has **four slots Q / W / E / R** and picks them from a **pool of six 
 
 ### 3.3 Item shop
 
-> **Since 2026-12-27:** eight items (new: Swift Claws = attack speed, Keen Eye = crit chance) with ten cheaper levels each; the current table is in `economy.README.md` §4.1. Below is the first version.
+> **Since 2026-12-27:** nine items (new: Swift Claws = attack speed, Keen Eye = crit chance, Executioner = crit damage) with ten cheaper, growing levels each and an inventory of six slots; the current table is in `economy.README.md` §4.1. Below is the first version.
 
 | Item | Per level (3 levels) | Price Lv 1 / 2 / 3 |
 | --- | --- | --- |

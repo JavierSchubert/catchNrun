@@ -39,7 +39,7 @@ def test_unit_grants_xp_on_hunter_melee() -> None:
     assert "func xp_fill_ratio" in unit
     ## WP-32: XP per damage depends on the target (structures pay less than Runners).
     assert "grant_xp(XpProgress.xp_for_damage(applied, false))" in unit
-    assert "grant_xp(XpProgress.xp_for_damage(applied, structure))" in unit
+    assert "grant_xp(XpProgress.xp_for_damage(worth, structure))" in unit
     sync = _read("src/units/unit/unit.tscn")
     assert 'NodePath(".:level")' in sync
     assert 'NodePath(".:xp")' in sync

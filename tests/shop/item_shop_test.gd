@@ -28,11 +28,16 @@ func _ready() -> void:
 	await _test_levels_and_cap()
 	await _test_two_stat_items()
 	await _test_sell_last_level()
+	await _test_inventory_slots()
+	await _test_growing_levels()
+	await _test_tough_structures_pay_their_worth()
 	await _test_siege_hammer_on_structures()
 	await _test_sanctuary_regen()
 	await _test_dealing_damage_pauses_regen()
 	_test_sanctuary_blocks_building()
 	await _test_right_click_intent_on_the_shop()
+	await _test_reach_and_clicks()
+	await _test_walks_to_the_shop_and_opens_it()
 	if _failures.is_empty():
 		print("PASS: item shop")
 		get_tree().quit(0)
@@ -55,7 +60,7 @@ func _test_levels_and_cap() -> void:
 		hunter._server_shop_buy("shop_siege_hammer")
 		_near(before - GameManager.crystals_for(HUNTER_PEER), expected_price, "Siege Hammer level costs %d" % expected_price)
 	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_siege_hammer"), top, "every level bought")
-	_near(hunter.structure_damage_multiplier(), 1.0 + float(hammer.value) * top, "every level adds damage against structures")
+	_near(hunter.structure_damage_multiplier(), 1.0 + float(ShopCatalog.total_bonuses(hammer, top)[0].value), "every level adds damage against structures")
 	var before_cap := GameManager.crystals_for(HUNTER_PEER)
 	hunter._server_shop_buy("shop_siege_hammer")
 	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_siege_hammer"), top, "no level above the top")
@@ -112,11 +117,84 @@ func _test_sell_last_level() -> void:
 	_near(GameManager.crystals_for(HUNTER_PEER) - before, ShopCatalog.cost_for(ShopCatalog.item_by_id("shop_armor"), 1),
 		"selling Armor Lv 2 refunds the Lv 2 price")
 	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_armor"), 1, "Armor drops to Lv 1")
-	_near(hunter.stats.final_value(StatBlock.Stat.DEFENSE), defense - float(ShopCatalog.item_by_id("shop_armor").value), "one level of Defense is gone")
+	_near(hunter.stats.final_value(StatBlock.Stat.DEFENSE), defense - float(ShopCatalog.bonuses(ShopCatalog.item_by_id("shop_armor"), 1)[0].value), "one level of Defense is gone")
 	_set_crystals(10000.0)
 	hunter._server_shop_buy("shop_armor")
 	hunter._server_shop_sell(hunter.shop_inventory.rfind("shop_armor"))
 	_near(GameManager.crystals_for(HUNTER_PEER), 10000.0, "buy -> sell is neutral")
+	hunter.free()
+
+
+## One slot per item, whatever its level; a full inventory takes no new item until one is sold.
+func _test_inventory_slots() -> void:
+	var hunter := await _spawn()
+	_set_crystals(BUDGET)
+	var items := ShopCatalog.items_for_role(RoleConfig.Role.HUNTER)
+	var slots := ShopCatalog.slots_for_role(RoleConfig.Role.HUNTER)
+	_check(items.size() > slots, "the shop sells more items than the inventory holds")
+	for i in slots:
+		hunter._server_shop_buy(str(items[i].id))
+	_eq(ShopCatalog.slot_items(hunter.shop_inventory).size(), slots, "every slot holds an item")
+	var extra := str(items[slots].id)
+	var before := GameManager.crystals_for(HUNTER_PEER)
+	hunter._server_shop_buy(extra)
+	_eq(ShopCatalog.level_of(hunter.shop_inventory, extra), 0, "a full inventory takes no new item")
+	_near(GameManager.crystals_for(HUNTER_PEER), before, "and charges nothing for it")
+	var first := str(items[0].id)
+	hunter._server_shop_buy(first)
+	_eq(ShopCatalog.level_of(hunter.shop_inventory, first), 2, "an owned item still levels up")
+	before = GameManager.crystals_for(HUNTER_PEER)
+	hunter._server_shop_sell_item(first)
+	_eq(ShopCatalog.level_of(hunter.shop_inventory, first), 0, "selling the item sells all of its levels")
+	_near(GameManager.crystals_for(HUNTER_PEER) - before, ShopCatalog.cost_for(items[0], 0) + ShopCatalog.cost_for(items[0], 1),
+		"for the price of all of them")
+	hunter._server_shop_buy(extra)
+	_eq(ShopCatalog.level_of(hunter.shop_inventory, extra), 1, "the free slot takes the new item")
+	hunter.free()
+
+
+## Later levels add more (value_growth), and buying one by one equals the rebuild of a client.
+func _test_growing_levels() -> void:
+	var hunter := await _spawn()
+	_set_crystals(BUDGET)
+	var claws := ShopCatalog.item_by_id("shop_attack_speed")
+	var top := ShopCatalog.max_level_of(claws)
+	_check(float(ShopCatalog.bonuses(claws, top - 1)[0].value) > float(ShopCatalog.bonuses(claws, 0)[0].value),
+		"the last level of Swift Claws adds more than the first")
+	var base := hunter.stats.final_value(StatBlock.Stat.ATTACK_SPEED)
+	for level in top:
+		hunter._server_shop_buy("shop_attack_speed")
+	var expected := base * (1.0 + float(ShopCatalog.total_bonuses(claws, top)[0].value))
+	_near(hunter.stats.final_value(StatBlock.Stat.ATTACK_SPEED), expected, "every level counts with its own bonus")
+	hunter._rebuild_shop_modifiers_from_inventory()
+	_near(hunter.stats.final_value(StatBlock.Stat.ATTACK_SPEED), expected, "a client rebuilds the same total")
+	## Many swings a second keep their exact rate although the game ticks 60 times a second.
+	hunter.attack._cooldown = 0.0
+	var swings := 0
+	for frame in 600:
+		hunter.attack.tick(1.0 / 60.0)
+		if hunter.attack.can_swing():
+			hunter.attack.mark_swung()
+			swings += 1
+	_check(absf(swings - expected * 10.0) <= 2.0, "10 s at %.1f swings/s are %d swings" % [expected, swings])
+	hunter.free()
+
+
+## A late Wall holds far more HP than its price: damage on it pays the Hunter its worth only.
+func _test_tough_structures_pay_their_worth() -> void:
+	var hunter := await _spawn()
+	_set_crystals(0.0)
+	var wall := _wall("ToughWall")
+	wall.level = wall.def.max_level
+	wall.max_health = wall.def.hp_for_level(wall.level)
+	wall.health.current = wall.max_health
+	_check(wall.toughness() > 1.0, "the last Wall level is tougher than its price")
+	var before := wall.health.current
+	hunter._perform_melee_on_building(wall)
+	var dealt := before - wall.health.current
+	_near(GameManager.crystals_for(HUNTER_PEER), dealt / wall.toughness() * GameManager.economy_config.hunter_crystals_per_damage,
+		"the hit pays damage / toughness")
+	wall.free()
 	hunter.free()
 
 
@@ -265,8 +343,8 @@ func _set_crystals(amount: float) -> void:
 	GameManager.players[HUNTER_PEER] = entry
 
 
-## Cursor / RMB (docs/controls.README.md §6): the shop in reach opens (coin pouch), out of
-## reach it is the greyed pouch and the click walks there.
+## Cursor / RMB (docs/controls.README.md §6): the shop is always the coin pouch; in reach the click
+## opens it, from afar he walks there first.
 func _test_right_click_intent_on_the_shop() -> void:
 	var shop := SHOP_SCENE.instantiate() as ItemShop
 	_world.add_child(shop)
@@ -279,10 +357,77 @@ func _test_right_click_intent_on_the_shop() -> void:
 	hunter.global_position = shop.global_position + Vector2(ItemShop.interaction_reach() + 200.0, 0.0)
 	var far := hunter.rmb_intent_at(shop.global_position)
 	_eq(far["kind"], RmbIntent.Kind.SHOP, "out of reach the cursor still names the shop")
-	_eq(far["enabled"], false, "but greyed: the click walks there instead")
+	_eq(far["enabled"], true, "and the click works: he walks there and trades")
 	_eq(hunter.rmb_intent_at(shop.global_position, true)["kind"], RmbIntent.Kind.MOVE,
 		"Shift + RMB only queues moves / attacks, never the shop")
 	_eq(CursorManager.cursor_for(near), "shop", "the shop intent shows the shop cursor")
+	hunter.free()
+	shop.free()
+
+
+## The reach runs around the square shop: sides and corners work, whatever the unit's size.
+func _test_reach_and_clicks() -> void:
+	var shop := SHOP_SCENE.instantiate() as ItemShop
+	_world.add_child(shop)
+	shop.global_position = Vector2(8000.0, 0.0)
+	var hunter := await _spawn()
+	var rect := shop.world_rect()
+	var body := hunter.config.body_radius
+	for side: Vector2 in [Vector2(1, 0), Vector2(1, 1), Vector2(-1, 1), Vector2(0, -1), Vector2(-1, -1)]:
+		## Touching: the body rests against the side or the corner.
+		hunter.global_position = shop.global_position + side * rect.size * 0.5 + side.normalized() * body
+		_check(hunter.in_shop_range(shop), "touching the shop at %s is in reach" % side)
+		hunter.global_position += side.normalized() * (ItemShop.CAST_RANGE + 20.0)
+		_check(not hunter.in_shop_range(shop), "too far away at %s" % side)
+		_check(shop.in_reach(shop.approach_point(hunter.global_position, body), body), "he walks into reach from %s" % side)
+	for corner: Vector2 in [rect.position, rect.end]:
+		_eq(hunter._item_shop_at(corner), shop, "the corners of the shop are the shop")
+	_eq(hunter._item_shop_at(rect.end + Vector2(80, 0)), null, "the ground next to it is not")
+	## The host sells nothing to someone far away.
+	_set_crystals(BUDGET)
+	hunter.global_position = shop.global_position + Vector2(1500.0, 0.0)
+	hunter._server_shop_buy("shop_blade")
+	_eq(hunter.shop_inventory.size(), 0, "no purchase from across the map")
+	hunter.free()
+	shop.free()
+
+
+## Stands in for the shop panel: remembers whether the shop was opened.
+class FakeShopUi extends Node:
+	var opened := false
+
+	func open_shop() -> void:
+		opened = true
+
+	func is_open() -> bool:
+		return opened
+
+
+func _test_walks_to_the_shop_and_opens_it() -> void:
+	var shop := SHOP_SCENE.instantiate() as ItemShop
+	_world.add_child(shop)
+	shop.global_position = Vector2(1000.0, 0.0)
+	var ui := FakeShopUi.new()
+	ui.add_to_group("item_shop_ui")
+	add_child(ui)
+	var hunter := await _spawn()
+	hunter.set_physics_process(true)
+	hunter.global_position = shop.global_position + Vector2(500.0, 500.0)
+	hunter._visit_item_shop(shop)
+	_check(not ui.opened, "from afar the shop does not open at once")
+	for frame in 240:
+		if ui.opened:
+			break
+		await get_tree().physics_frame
+	_check(ui.opened, "he walks to the shop and it opens on arrival")
+	ui.opened = false
+	hunter.global_position = shop.global_position + Vector2(500.0, 500.0)
+	hunter._visit_item_shop(shop)
+	hunter.issue_move(shop.global_position + Vector2(130.0, 200.0))
+	for frame in 240:
+		await get_tree().physics_frame
+	_check(not ui.opened, "another command on the way drops the visit")
+	ui.free()
 	hunter.free()
 	shop.free()
 

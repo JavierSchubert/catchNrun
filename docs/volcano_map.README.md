@@ -61,7 +61,7 @@ Keep `Plateau1…N` in order: plateau *i* is vision level *i*, and its ramp is r
 | `ShopSpot` | Marker2D | Item Shop centre, south of the lava spire |
 | `Deposits/Deposit*` | Marker2D | places for mineral deposits (`economy.README.md` §2.3); free lowland |
 
-Units collide with `obstacle | building`, and `PlacementValidator` rejects footprints on `obstacle`, so nothing walks or builds on cliffs, bands, rails, lava or the spire. **Building is allowed everywhere else**, in the lowland and on the plateaus (decision 2026-12-02).
+Units collide with `obstacle | building`, and `PlacementValidator` rejects footprints on `obstacle`, so nothing walks or builds on cliffs, bands, rails, lava or the spire (Runners jump over cliffs, bands and rails, `controls.README.md` §4.1). **Building is allowed everywhere else**, in the lowland and on the plateaus (decision 2026-12-02).
 
 To change a plateau's shape, edit its `Top` / `Ramp` polygons in the part scene (a ramp's mouth edge must use two plateau vertices), then run `python tools/map_terrain.py` (idempotent, ~5 s), rebuild the 3D map and look at the overlay. The tool refuses a ramp whose open stairs are too narrow for the Hunter or whose gate would not work. Ramp 4 was re-traced on 2026-12-02: the delivered polygon covered only the upper half of the stairs.
 
@@ -119,6 +119,6 @@ Mouse wheel zooms between **0.5×** (far out: a whole plateau with its surroundi
 
 ## 8. Open
 
-- **Pathfinding** (WP-26): `NavigationMap` leads every unit over the ramps and through doors its body fits through; `arena_maps_test` compares it with the flood fill for open, walled and half-open ramps.
+- **Pathfinding** (WP-26): `NavigationMap` leads every unit over the ramps and through doors its body fits through, and Runners also straight over the cliffs (closing a ramp keeps out the Hunter, not another Runner); `arena_maps_test` compares it with the flood fill for open, walled and half-open ramps.
 - **No high-ground vision:** plateaus do not change vision ranges.
 - **Hunter sanctuary** around the shop (WP-39).

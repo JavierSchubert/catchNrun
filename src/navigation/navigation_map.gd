@@ -7,6 +7,9 @@ extends Node
 ## measured once with the real collision shapes; structures and deposits are compared with the
 ## grid at every search, so nothing has to report that it was built or destroyed.
 ##
+## Runners jump up and down cliffs (climbing_way): they search a second grid in which the cliffs
+## can be crossed at CLIMB_COST; lava, props, the border and structures stay in the way.
+##
 ## One per map (child of the ArenaMap, made on first use). Without a map there are no detours.
 
 const NODE_NAME := "NavigationMap"
@@ -21,6 +24,9 @@ const BIG_BODY := 30.0
 const SNAP_RINGS := 14
 ## Terrain is measured in blocks of so many points first; a free block is done with one query.
 const BLOCK := 8
+## A step across a cliff counts as so many steps on the ground: he takes a ramp that is right
+## there, and jumps everywhere else.
+const CLIMB_COST := 1.2
 const TERRAIN := PhysicsLayers.OBSTACLE
 const SOLID := PhysicsLayers.OBSTACLE | PhysicsLayers.BUILDING
 
@@ -30,6 +36,8 @@ class Grid:
 	## Per point: 1 = the body cannot stand there, 0 = free.
 	var solid := PackedByteArray()
 	var terrain := PackedByteArray()
+	## Climbing grid only: 1 = a cliff, to be jumped over; nobody stands there.
+	var cliff := PackedByteArray()
 	## Structures and deposits on each point (they overlap).
 	var covers := PackedByteArray()
 	## Obstacle instance id -> the points it covers.
@@ -73,9 +81,10 @@ func _physics_process(_delta: float) -> void:
 	_frames += 1
 	if _frames < SETTLE_FRAMES:
 		return
-	var file: String = ["runner", "hunter"][_frames - SETTLE_FRAMES]
-	_grid((load("res://balance/units/%s.tres" % file) as RoleConfig).body_radius)
-	set_physics_process(_frames == SETTLE_FRAMES)
+	var step := _frames - SETTLE_FRAMES
+	var config := load("res://balance/units/%s.tres" % ("hunter" if step == 1 else "runner")) as RoleConfig
+	_grid(config.body_radius, step == 2 and config.cliff_jump_speed > 0.0)
+	set_physics_process(step < 2)
 
 
 ## Waypoints from `from` to `to`, never empty. An unreachable target ends at the nearest point
@@ -100,6 +109,72 @@ func way(from: Vector2, to: Vector2, radius: float) -> PackedVector2Array:
 	if _is_free_line(points[-1], to, radius):
 		points.append(to)
 	return _pull_tight(points, radius)
+
+
+static func walk_only(points: PackedVector2Array) -> Dictionary:
+	var jumps := PackedByteArray()
+	jumps.resize(points.size())
+	return {"points": points, "jumps": jumps}
+
+
+## way() for a unit that can jump cliffs. Returns {points, jumps} (NavigationPaths.climbing).
+func climbing_way(from: Vector2, to: Vector2, radius: float) -> Dictionary:
+	if _frames < SETTLE_FRAMES or _is_free_line(from, to, radius):
+		return walk_only(PackedVector2Array([to]))
+	var grid := _grid(radius, true)
+	_update_obstacles(grid)
+	var start := _nearest_free(grid, _cell(from))
+	if start.x < 0:
+		return walk_only(PackedVector2Array([to]))
+	## A click onto the cliff itself means the nearest ground next to it.
+	var target := _cell(to)
+	if grid.cliff[_index(target)] == 1:
+		var beside := _nearest_free(grid, target)
+		target = beside if beside.x >= 0 else target
+	var cells := grid.astar.get_id_path(start, _nearest_reachable(grid, start, target))
+	while not cells.is_empty() and grid.cliff[_index(cells[-1])] == 1:
+		cells.pop_back()
+	if cells.is_empty():
+		return walk_only(PackedVector2Array([from]))
+	var points := PackedVector2Array()
+	var jumps := PackedByteArray()
+	var walk := PackedVector2Array([from])
+	var over_cliff := false
+	for cell in cells:
+		if grid.cliff[_index(cell)] == 1:
+			over_cliff = true
+			continue
+		if over_cliff:
+			over_cliff = false
+			_append_walk(points, jumps, walk, radius)
+			points.append(_point(cell))
+			jumps.append(1)
+			walk = PackedVector2Array()
+		walk.append(_point(cell))
+	if _is_free_line(walk[-1], to, radius):
+		walk.append(to)
+	_append_walk(points, jumps, walk, radius)
+	return {"points": points, "jumps": jumps}
+
+
+## Adds a stretch on foot (it starts where the last one ended) without its needless corners.
+func _append_walk(points: PackedVector2Array, jumps: PackedByteArray, walk: PackedVector2Array, radius: float) -> void:
+	for point in _pull_tight(_corners(walk), radius):
+		points.append(point)
+		jumps.append(0)
+
+
+static func _corners(line: PackedVector2Array) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for i in line.size():
+		if i == 0 or i == line.size() - 1 or not (line[i] - line[i - 1]).is_equal_approx(line[i + 1] - line[i]):
+			result.append(line[i])
+	return result
+
+
+## True when nothing solid stands where a body wants to be (the landing point of a jump).
+func can_stand(at: Vector2, radius: float) -> bool:
+	return _is_free_line(at, at, radius)
 
 
 ## Leaves out every corner the body can skip.
@@ -158,8 +233,12 @@ func _point(cell: Vector2i) -> Vector2:
 func _is_open(grid: Grid, cell: Vector2i) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= _size.x or cell.y >= _size.y:
 		return false
-	var i := cell.y * _size.x + cell.x
-	return grid.solid[i] == 0
+	var i := _index(cell)
+	return grid.solid[i] == 0 and (grid.cliff.is_empty() or grid.cliff[i] == 0)
+
+
+func _index(cell: Vector2i) -> int:
+	return cell.y * _size.x + cell.x
 
 
 ## The free point closest to `cell`, (-1, -1) without one nearby.
@@ -242,8 +321,8 @@ static func _root(parent: PackedInt32Array, run: int) -> int:
 
 # --- Grid ----------------------------------------------------------------------------
 
-func _grid(radius: float) -> Grid:
-	var key := roundi(radius)
+func _grid(radius: float, climbing := false) -> Grid:
+	var key := Vector2i(roundi(radius), int(climbing))
 	if _grids.has(key):
 		return _grids[key]
 	var grid := Grid.new()
@@ -256,12 +335,28 @@ func _grid(radius: float) -> Grid:
 	grid.terrain.resize(_size.x * _size.y)
 	grid.covers.resize(_size.x * _size.y)
 	grid.solid.resize(_size.x * _size.y)
-	_measure_terrain(grid)
+	var cliffs: Array[RID] = []
+	if climbing:
+		for body in (get_parent() as ArenaMap).cliff_bodies():
+			cliffs.append(body.get_rid())
+	_measure_terrain(grid, cliffs)
+	if climbing:
+		_mark_cliffs(grid, _grid(radius))
 	_grids[key] = grid
 	return grid
 
 
-func _measure_terrain(grid: Grid) -> void:
+## Cliffs = what blocks somebody on foot but not in the grid measured without them.
+func _mark_cliffs(grid: Grid, on_foot: Grid) -> void:
+	grid.cliff.resize(grid.terrain.size())
+	for i in grid.terrain.size():
+		if on_foot.terrain[i] == 1 and grid.terrain[i] == 0:
+			grid.cliff[i] = 1
+			@warning_ignore("integer_division")
+			grid.astar.set_point_weight_scale(Vector2i(i % _size.x, i / _size.x), CLIMB_COST)
+
+
+func _measure_terrain(grid: Grid, ignored: Array[RID] = []) -> void:
 	var space := _space()
 	var reach := grid.radius - _squeeze(grid.radius)
 	var point := _circle(reach, TERRAIN)
@@ -270,7 +365,6 @@ func _measure_terrain(grid: Grid) -> void:
 	block.shape = box
 	block.collision_mask = TERRAIN
 	## Deposits come and go: they are obstacles like structures.
-	var ignored: Array[RID] = []
 	for node in get_tree().get_nodes_in_group(MineralDeposit.GROUP):
 		ignored.append((node as CollisionObject2D).get_rid())
 	point.exclude = ignored

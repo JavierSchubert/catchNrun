@@ -48,6 +48,8 @@ const LABELS := {
 	"melee_damage_per_level": "Melee damage / level",
 	"regen_per_level": "Regen / level",
 	"tower_projectile_speed": "Projectile speed",
+	"cliff_jump_speed": "Cliff jump px/s (0 = none)",
+	"toughness_growth": "Toughness growth / level",
 }
 
 ## Formula fields a filled table replaces (BuildingDef.hp_for_level & co. read the table first).

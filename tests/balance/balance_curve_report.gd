@@ -15,8 +15,10 @@ extends Node
 ##        and destroyed the Tower.
 ##   X-1  (2026-12-26) every Extractor tier earns its price back later than the tier before, and
 ##        never in less than four minutes: the Mine comes first.
-##   H-1  (2026-12-26) a Hunter who hits something a third of the time buys his first shop level
-##        within 4 min, has every item once after 10 min, and not everything after 30 min.
+##   H-1  (2026-12-27) a Hunter who hits something a third of the time buys his first shop level
+##        within 3 min, has filled every slot after 10 min, and not everything after 30 min.
+##   H-2  (2026-12-27) Swift Claws alone give 5x attack speed at their top level, about 10x with
+##        Frenzy.
 ## A-3 is a deterministic time step simulation (no crits, no randomness) fed from
 ## balance/units/hunter.tres and balance/buildings/{wall,tower}.tres. The numbers are printed so
 ## a balance change is visible in the log.
@@ -31,6 +33,8 @@ const EXTRACTOR_DEF: BuildingDef = preload("res://balance/buildings/crystal_extr
 const ECONOMY: EconomyConfig = preload("res://balance/rules/economy.tres")
 const STEP := 0.01
 const MAX_SECONDS := 120.0
+## Share of what the Runner puts into defences that the Hunter destroys over a match (H-1).
+const LOST_SHARE := 0.6
 const MIN_SURVIVAL := 12.0
 
 var _failures: PackedStringArray = PackedStringArray()
@@ -45,6 +49,7 @@ func _ready() -> void:
 	_test_early_tower_vs_hunter()
 	_test_extractors()
 	_test_hunter_income_vs_shop()
+	_test_late_attack_speed()
 	if _failures.is_empty():
 		print("REPORT: balance curve meets every design goal")
 	else:
@@ -74,10 +79,14 @@ func _test_curves_follow_the_spec() -> void:
 	_near(MINE_DEF.mine_output_for_level(MINE_DEF.max_level) / MINE_DEF.mine_interval, 270.0,
 		"R-1: a max-level Mine yields 270 Crystals per second")
 	for level in range(2, WALL_DEF.max_level + 1):
-		_near(WALL_DEF.hp_for_level(level) / WALL_DEF.hp_for_level(level - 1), 1.25,
-			"R-2: wall HP x1.25 into Lv %d" % level, 0.06)
-	_near(TOWER_DEF.tower_damage_multiplier(2), 1.2, "R-3: tower damage +20 % per level")
-	_near(WALL_DEF.hp_for_level(1), 250.0, "R-2: a Lv 1 wall has 250 HP")
+		## The toughness on top of it follows the Hunter's shop (2026-12-27), see H-1.
+		_near(_worth(WALL_DEF, level) / _worth(WALL_DEF, level - 1), 1.25,
+			"R-2: what a Wall is worth in HP grows x1.25 into Lv %d" % level, 0.06)
+	_near(TOWER_DEF.tower_damage_multiplier(2), 1.3, "R-3: tower damage +30 % per level")
+
+
+func _worth(def: BuildingDef, level: int) -> float:
+	return def.hp_for_level(level) / def.toughness_for_level(level)
 
 
 ## E-1: greedy timeline. The Runner starts with runner_starting_crystals, builds a Lv 1 Mine and
@@ -204,34 +213,49 @@ func _test_extractors() -> void:
 ## He starts after a minute, hits `uptime` of the time, destroys what he hits (every fourth a
 ## Tower), and always buys the cheapest next shop level.
 func _test_hunter_income_vs_shop() -> void:
+	var slots := ShopCatalog.slots_for_role(RoleConfig.Role.HUNTER)
 	for uptime in [0.35, 0.5]:
 		var run := _hunter_run(uptime)
-		var line: PackedStringArray = []
-		for minute in [5, 10, 15, 20, 30]:
-			line.append("%d min: %.0f earned, %d/%d levels" % [minute, run.earned[minute], run.levels[minute], _all_levels()])
-		print("[balance] H-1 Hunter, %d %% hitting: %s (%.0f %% bounty)" % [int(uptime * 100.0), "; ".join(line), run.bounty_share * 100.0])
+		for minute in [5, 10, 15, 20, 25, 30]:
+			print("[balance] H-1 Hunter, %d %% hitting, %d min: %.0f earned, %d/%d levels in %d slots, %.1f swings/s, own Wall level falls in %.1f s" % [
+				int(uptime * 100.0), minute, run.earned[minute], run.levels[minute], _full_inventory_levels(),
+				run.slots[minute], run.swings[minute], run.wall_seconds[minute]])
+		print("[balance] H-1 %.0f %% of it bounty" % (run.bounty_share * 100.0))
 		if uptime > 0.4:
 			continue
-		_check(run.levels[4] >= 1, "H-1: the first shop level within 4 min")
-		_check(run.levels[10] >= 6, "H-1: every item once after 10 min (%d levels)" % run.levels[10])
-		_check(run.levels[30] < _all_levels(), "H-1: something is left to buy after 30 min")
+		_check(run.levels[3] >= 1, "H-1: the first shop level within 3 min")
+		_check(run.slots[10] == slots, "H-1: every slot holds an item after 10 min (%d)" % run.slots[10])
+		_check(run.levels[30] < _full_inventory_levels(), "H-1: something is left to buy after 30 min")
 
 
-## Levels the whole shop sells.
-func _all_levels() -> int:
-	var count := 0
+## H-2: how fast the late Hunter swings: Swift Claws at the top, and with Frenzy on top of it.
+func _test_late_attack_speed() -> void:
+	var claws := ShopCatalog.item_by_id("shop_attack_speed")
+	var inventory: PackedStringArray = []
+	for level in ShopCatalog.max_level_of(claws):
+		inventory.append("shop_attack_speed")
+	var sheet := _hunter_sheet(inventory, XpProgress.max_level())
+	var bought := sheet.final_value(StatBlock.Stat.ATTACK_SPEED) / HUNTER_CONFIG.base_stats.attack_speed
+	var frenzy := HunterSkills.def(HunterSkills.Index.FRENZY)
+	var frenzied := bought + frenzy.value_at(frenzy.max_rank)
+	print("[balance] H-2 attack speed at the end: x%.1f bought, x%.1f with Frenzy" % [bought, frenzied])
+	_check(bought >= 5.0 and frenzied <= 12.0, "H-2: 5x to 10x attack speed at the end (x%.1f, x%.1f)" % [bought, frenzied])
+
+
+## Levels a full inventory can hold.
+func _full_inventory_levels() -> int:
+	var tops: Array[int] = []
 	for item in ShopCatalog.items_for_role(RoleConfig.Role.HUNTER):
-		count += ShopCatalog.max_level_of(item)
-	return count
+		tops.append(ShopCatalog.max_level_of(item))
+	tops.sort()
+	tops.reverse()
+	return tops.slice(0, ShopCatalog.slots_for_role(RoleConfig.Role.HUNTER)).reduce(func(a: int, b: int) -> int: return a + b, 0)
 
 
 func _hunter_run(uptime: float) -> Dictionary:
 	var items := ShopCatalog.items_for_role(RoleConfig.Role.HUNTER)
-	var owned: Array[int] = []
-	owned.resize(items.size())
-	owned.fill(0)
-	var base := HUNTER_CONFIG.base_stats
-	var run := {"earned": {}, "levels": {}, "bounty_share": 0.0}
+	var inventory: PackedStringArray = []
+	var run := {"earned": {}, "levels": {}, "slots": {}, "wall_seconds": {}, "swings": {}, "bounty_share": 0.0}
 	var bank := 0.0
 	var mine_level := 1
 	var elsewhere := 0.0
@@ -239,9 +263,12 @@ func _hunter_run(uptime: float) -> Dictionary:
 	var earned := 0.0
 	var bounty := 0.0
 	var kills := 0
+	var lost := 0.0
 	var hp := 0.0
 	var target: BuildingDef
 	var level := 1
+	var hunter_level := 1
+	var xp := 0.0
 	for second in range(1, 30 * 60 + 1):
 		var income := MINE_DEF.income_for_level(mine_level) / MINE_DEF.mine_interval
 		bank += income * 0.7
@@ -251,37 +278,71 @@ func _hunter_run(uptime: float) -> Dictionary:
 			mine_level += 1
 		while level < WALL_DEF.max_level and 8.0 * _total_cost(WALL_DEF, level + 1) + 3.0 * _total_cost(TOWER_DEF, level + 1) < elsewhere + 1200.0:
 			level += 1
+		var sheet := _hunter_sheet(inventory, hunter_level)
+		var dps := _structure_dps(sheet)
+		var reward := 0.0
 		if second > 60:
-			if hp <= 0.0:
-				kills += 1
-				target = TOWER_DEF if kills % 4 == 0 else WALL_DEF
-				hp = target.hp_for_level(level)
-			var damage := base.melee_damage
-			for i in items.size():
-				if StatBlock.Stat.STRUCTURE_DAMAGE == int(items[i].get("stat", -1)) or StatBlock.Stat.MELEE_DAMAGE == int(items[i].get("stat", -1)):
-					damage *= 1.0 + float(items[i].get("value", 0.0)) * owned[i]
-			var dealt := damage * base.attack_speed * uptime
-			hp -= dealt
-			var paid := dealt * ECONOMY.hunter_crystals_per_damage
-			if hp <= 0.0:
-				var reward := ECONOMY.hunter_structure_bounty_base + ECONOMY.hunter_structure_bounty_share * _total_cost(target, level)
-				bounty += reward
-				paid += reward
+			## The Runner can only lose what he built: with nothing left to destroy the Hunter hits
+			## something that is being repaired as fast as he hits it.
+			var left := dps * uptime
+			var worth := 0.0
+			while left > 0.0:
+				if hp <= 0.0:
+					target = TOWER_DEF if (kills + 1) % 4 == 0 else WALL_DEF
+					if lost + _total_cost(target, level) > LOST_SHARE * (elsewhere + 1200.0):
+						worth += minf(left / target.toughness_for_level(level), RepairSkill.DEF.value_per_second * uptime)
+						break
+					kills += 1
+					hp = target.hp_for_level(level)
+				var dealt := minf(left, hp)
+				hp -= dealt
+				left -= dealt
+				worth += dealt / target.toughness_for_level(level)
+				if hp <= 0.0:
+					lost += _total_cost(target, level)
+					reward += ECONOMY.hunter_structure_bounty_base + ECONOMY.hunter_structure_bounty_share * _total_cost(target, level)
+			var paid := worth * ECONOMY.hunter_crystals_per_damage + reward
+			bounty += reward
+			var gained := XpProgress.apply_gain(hunter_level, xp, XpProgress.xp_for_damage(worth, true))
+			hunter_level = gained.level
+			xp = gained.xp
 			purse += paid
 			earned += paid
-		var cheapest := -1
-		for i in items.size():
-			if owned[i] < ShopCatalog.max_level_of(items[i]) and (cheapest < 0 \
-					or ShopCatalog.cost_for(items[i], owned[i]) < ShopCatalog.cost_for(items[cheapest], owned[cheapest])):
-				cheapest = i
-		if cheapest >= 0 and purse >= ShopCatalog.cost_for(items[cheapest], owned[cheapest]):
-			purse -= ShopCatalog.cost_for(items[cheapest], owned[cheapest])
-			owned[cheapest] += 1
+		var pick := HunterBotBrain.next_purchase(items, inventory, purse)
+		if not pick.is_empty():
+			purse -= ShopCatalog.cost_for(ShopCatalog.item_by_id(pick), ShopCatalog.level_of(inventory, pick))
+			inventory.append(pick)
 		if second % 60 == 0:
 			run.earned[second / 60] = earned
-			run.levels[second / 60] = owned.reduce(func(a: int, b: int) -> int: return a + b, 0)
+			run.levels[second / 60] = inventory.size()
+			run.slots[second / 60] = ShopCatalog.slot_items(inventory).size()
+			run.wall_seconds[second / 60] = WALL_DEF.hp_for_level(level) / dps
+			run.swings[second / 60] = sheet.final_value(StatBlock.Stat.ATTACK_SPEED)
 	run.bounty_share = bounty / maxf(earned, 1.0)
 	return run
+
+
+func _hunter_sheet(inventory: PackedStringArray, hunter_level: int) -> StatSheet:
+	var sheet := StatSheet.new()
+	sheet.set_base(HUNTER_CONFIG.base_stats)
+	var growth := StatModifier.new()
+	growth.kind = StatModifier.Kind.FLAT
+	growth.stat = StatBlock.Stat.MELEE_DAMAGE
+	growth.value = HUNTER_CONFIG.melee_damage_per_level * (hunter_level - 1)
+	sheet.add_modifier(growth)
+	for id in ShopCatalog.slot_items(inventory):
+		for owned in ShopCatalog.level_of(inventory, id):
+			for modifier in ShopCatalog.make_modifiers(ShopCatalog.item_by_id(id), owned):
+				sheet.add_modifier(modifier)
+	return sheet
+
+
+## Average damage per second against a structure, crits included.
+func _structure_dps(sheet: StatSheet) -> float:
+	var crit := clampf(sheet.final_value(StatBlock.Stat.CRITICAL_CHANCE), 0.0, 1.0)
+	return sheet.final_value(StatBlock.Stat.MELEE_DAMAGE) * sheet.final_value(StatBlock.Stat.ATTACK_SPEED) \
+		* (1.0 + sheet.final_value(StatBlock.Stat.STRUCTURE_DAMAGE)) \
+		* (1.0 + crit * (sheet.final_value(StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER) - 1.0))
 
 
 func _total_cost(def: BuildingDef, level: int) -> float:

@@ -39,7 +39,9 @@ func begin_attack_move(destination: Vector2) -> void:
 
 
 func tick(delta: float) -> void:
-	_cooldown = maxf(_cooldown - delta, 0.0)
+	## Down to one frame below zero: mark_swung carries that rest over, so a fast attacker keeps
+	## its exact rate instead of losing up to a frame per swing.
+	_cooldown = maxf(_cooldown - delta, -delta)
 
 
 func can_swing() -> bool:
@@ -47,7 +49,7 @@ func can_swing() -> bool:
 
 
 func mark_swung() -> void:
-	_cooldown = attack_interval
+	_cooldown = attack_interval + minf(_cooldown, 0.0)
 
 
 func in_attack_range(from: Vector2, target: Node2D) -> bool:

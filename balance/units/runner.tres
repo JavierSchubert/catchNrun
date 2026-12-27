@@ -23,3 +23,4 @@ base_stats = SubResource("Resource_stats")
 body_radius = 22.0
 acquisition_range = 400.0
 vision_range = 560.0
+cliff_jump_speed = 320.0

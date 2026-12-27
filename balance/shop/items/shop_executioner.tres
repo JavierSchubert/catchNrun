@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ShopItemDef" format=3]
+
+[ext_resource type="Script" path="res://src/shop/shop_item_def.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = "shop_executioner"
+display_name = "Executioner"
+stat = 8
+value = 0.15
+value_growth = 1.1
+percent = false
+secondary_stat = -1
+secondary_value = 0.0
+secondary_percent = false
+max_level = 10
+level_costs = PackedFloat64Array(120, 200, 320, 520, 850, 1350, 2100, 3200, 4600, 6800)

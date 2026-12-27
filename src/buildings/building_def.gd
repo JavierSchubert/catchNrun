@@ -48,6 +48,13 @@ enum TowerSpec { FOCUS, FROST, WOUND, WARDEN }
 @export var cost_per_level: PackedFloat64Array
 ## Max HP at each level.
 @export var hp_per_level: PackedFloat64Array
+## The late Hunter hits 50x harder than the first one, so late levels hold far more HP than their
+## price alone would buy. How many times more: toughness × toughness_growth^(level - 1).
+## hp_per_level already contains it. A Hunter's Crystals and XP from hitting the structure are
+## divided by it, repairs and Heal Tower pulses on it are multiplied by it, so a tougher Wall
+## neither feeds the Hunter nor takes longer to mend (docs/economy.README.md §2.6).
+@export var toughness := 1.0
+@export var toughness_growth := 1.0
 ## Seconds the build / upgrade into each level takes.
 @export var build_seconds_per_level: PackedFloat64Array
 ## Minerals (docs/economy.README.md §2.3) each level costs on top of the Crystals; 0 or a missing
@@ -208,6 +215,10 @@ func hp_for_level(level: int) -> float:
 	if clamped <= hp_per_level.size():
 		return hp_per_level[clamped - 1]
 	return base_hp * pow(hp_growth, clamped - 1)
+
+
+func toughness_for_level(level: int) -> float:
+	return maxf(toughness * pow(toughness_growth, maxi(level, 1) - 1), 0.01)
 
 
 func build_seconds_for_level(level: int) -> float:

@@ -157,7 +157,7 @@ def test_tick_heal_host_only_via_repair() -> None:
     assert "current_heal_interval()" in heal and "current_heal_amount()" in heal
     assert "while _heal_pulse_timer >= interval" in heal
     pulse = _func_body(src, "_heal_pulse")
-    assert ".repair(amount)" in pulse
+    assert ".repair(amount * structure.toughness())" in pulse
     assert "heal_per_second" not in src and "_flush_heal_numbers" not in src
     targets = _func_body(src, "heal_targets")
     for snippet in (

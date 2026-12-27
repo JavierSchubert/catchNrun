@@ -10,8 +10,10 @@
 [ext_resource type="Resource" path="res://balance/shop/items/shop_vitality.tres" id="7_shop_vitality"]
 [ext_resource type="Resource" path="res://balance/shop/items/shop_attack_speed.tres" id="8_shop_attack_speed"]
 [ext_resource type="Resource" path="res://balance/shop/items/shop_crit.tres" id="9_shop_crit"]
+[ext_resource type="Resource" path="res://balance/shop/items/shop_executioner.tres" id="10_shop_executioner"]
 
 [resource]
 script = ExtResource("1_catalog")
 role = 0
-items = Array[ExtResource("1_item")]([ExtResource("2_shop_siege_hammer"), ExtResource("3_shop_blade"), ExtResource("8_shop_attack_speed"), ExtResource("9_shop_crit"), ExtResource("4_shop_armor"), ExtResource("5_shop_bloodthirst"), ExtResource("6_shop_boots"), ExtResource("7_shop_vitality")])
+items = Array[ExtResource("1_item")]([ExtResource("3_shop_blade"), ExtResource("8_shop_attack_speed"), ExtResource("2_shop_siege_hammer"), ExtResource("9_shop_crit"), ExtResource("7_shop_vitality"), ExtResource("4_shop_armor"), ExtResource("10_shop_executioner"), ExtResource("5_shop_bloodthirst"), ExtResource("6_shop_boots")])
+slots = 6

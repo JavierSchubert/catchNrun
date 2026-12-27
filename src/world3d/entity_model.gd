@@ -16,6 +16,8 @@ var entity: Node2D
 var view: ModelView
 ## Height of the model (cells) as shown.
 var top := 1.0
+## Share of the model's width that reacts to the mouse.
+var pick_width := PICK_WIDTH
 ## All StructureModels of the match (filled by EntityModels): what a beam may run to.
 var structures: Array = []
 
@@ -124,4 +126,4 @@ func hit_distance(from: Vector3, direction: Vector3) -> float:
 
 func _pick_half_width() -> float:
 	var size := view.box().size * view.scale.x
-	return minf(size.x, size.z) * 0.5 * PICK_WIDTH
+	return minf(size.x, size.z) * 0.5 * pick_width

@@ -30,6 +30,8 @@ const HUNTER_STATUS_SCRIPT := preload("res://src/units/status/hunter_status.gd")
 
 ## A melee strike starts, on every peer: the 3D model attacks. Never decides damage or timing.
 signal swung(target_global: Vector2, duration: float)
+## A Runner jumps over a cliff, on every peer. Only for show: the host moves the unit.
+signal jumped(from: Vector2, to: Vector2, seconds: float)
 
 @export var config: RoleConfig
 
@@ -174,6 +176,8 @@ func _ready() -> void:
 	attack.attack_range = config.attack_range
 	attack.acquisition_range = config.acquisition_range
 	_apply_derived_stats()
+	movement.jump_speed = config.cliff_jump_speed
+	movement.jumped.connect(_on_movement_jumped)
 	health.died.connect(_on_died)
 	health.health_changed.connect(_on_health_changed_for_regen)
 	if health_bar != null:
@@ -860,6 +864,7 @@ func issue_move(destination: Vector2) -> void:
 	## Player move: cancels attack / attack-move / chain and shows the blue ground marker.
 	if not _can_issue_commands():
 		return
+	_shop_visit = null
 	_clear_chain_visual()
 	_request_move(destination)
 	_show_move_click_marker(destination)
@@ -890,6 +895,7 @@ func issue_attack_chain_append(destination: Vector2) -> void:
 func issue_attack_move(destination: Vector2) -> void:
 	if not _can_issue_commands() or not can_attack():
 		return
+	_shop_visit = null
 	_clear_chain_visual()
 	_request_attack_move(destination)
 	_show_attack_click_marker_at(destination)
@@ -944,6 +950,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	## One decision for the click and the cursor (RmbIntent, CursorManager).
 	var intent := RmbIntent.under_mouse(get_viewport(), world_pos, rmb_intent_at.bind(chain_modifier_held))
 	var target: Node = intent["target"]
+	## Every new command drops a walk to the shop.
+	_shop_visit = null
 	if chain_modifier_held:
 		if RmbIntent.performs(intent, RmbIntent.Kind.ATTACK):
 			issue_chain_attack(target as Node2D)
@@ -952,7 +960,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if RmbIntent.performs(intent, RmbIntent.Kind.SHOP):
-		_open_item_shop()
+		_visit_item_shop(target as ItemShop)
 	elif RmbIntent.performs(intent, RmbIntent.Kind.ATTACK) and target is Unit:
 		## Attack only — cancels any active move chain.
 		_clear_chain_visual()
@@ -985,9 +993,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## What a right-click at `world_pos` does for this unit (RmbIntent). The click handler above and
 ## CursorManager both read it, so the cursor always shows what the click will do.
-## Priority: shop in reach > enemy (if this unit can attack) > repair > research > greyed
-## variants (shop out of reach, own structure that needs no repair, unfinished Research
-## Center) > mineral deposit > move. With the chain modifier only attack or move apply (Shift/Ctrl + RMB queues).
+## Priority: shop in reach > enemy (if this unit can attack) > repair > research > shop out of
+## reach (walks there and opens it) > greyed variants (own structure that needs no repair,
+## unfinished Research Center) > mineral deposit > move. With the chain modifier only attack or move apply (Shift/Ctrl + RMB queues).
 func rmb_intent_at(world_pos: Vector2, chain := false) -> Dictionary:
 	var attacker := can_attack()
 	if chain:
@@ -999,7 +1007,7 @@ func rmb_intent_at(world_pos: Vector2, chain := false) -> Dictionary:
 				return RmbIntent.make(RmbIntent.Kind.ATTACK, chain_enemy)
 		return RmbIntent.move()
 	var shop := _item_shop_at(world_pos)
-	if shop != null and _in_shop_range(shop):
+	if shop != null and in_shop_range(shop):
 		return RmbIntent.make(RmbIntent.Kind.SHOP, shop)
 	var target := _clickable_enemy_at(world_pos)
 	if attacker and target != null:
@@ -1017,7 +1025,7 @@ func rmb_intent_at(world_pos: Vector2, chain := false) -> Dictionary:
 	if own != null and own.is_research_center():
 		return RmbIntent.make(RmbIntent.Kind.RESEARCH, own, own.state != Building.State.UNDER_CONSTRUCTION)
 	if shop != null:
-		return RmbIntent.make(RmbIntent.Kind.SHOP, shop, false)
+		return RmbIntent.make(RmbIntent.Kind.SHOP, shop)
 	if own != null:
 		return RmbIntent.make(RmbIntent.Kind.REPAIR, own, false)
 	if role() == RoleConfig.Role.RUNNER:
@@ -1041,8 +1049,10 @@ func _physics_process(delta: float) -> void:
 
 	if peer_id == _local_unique_id() and not LaunchOptions.bot_role.is_empty():
 		_bot_tick()
+	_tick_shop_visit()
 
 	if _is_net_server():
+		_tick_hit_numbers(delta)
 		if not _movement_allowed() or not is_alive():
 			_intent = Vector2.ZERO
 			movement.clear_order()
@@ -1079,12 +1089,15 @@ func _tick_attack_flash(delta: float) -> void:
 
 ## Hunter bot decisions (WP-32): preloaded so unit.gd does not depend on the class cache.
 const HUNTER_BOT_BRAIN := preload("res://src/units/bot/hunter_bot_brain.gd")
-## Bot only: how far inside the shop's interaction reach the bot stops.
-const BOT_SHOP_ARRIVE_SLACK := 12.0
 ## Bot only: distance the Hunter bot runs away while Phase is active.
 const BOT_PHASE_RETREAT := 320.0
 
 var _bot_brain: HUNTER_BOT_BRAIN
+
+## Own unit only: the shop it walks to after a right-click on it; the shop opens on arrival.
+var _shop_visit: ItemShop = null
+## Extra gap (px) the host allows beyond the shop's reach when it checks a purchase.
+const SHOP_TRADE_SLACK := 60.0
 
 
 func _bot_tick() -> void:
@@ -1229,7 +1242,7 @@ func _bot_shop_tick() -> void:
 	if shop == null or _bot_brain.shop_timed_out() or _bot_brain.recently_damaged():
 		_bot_brain.finish_shopping()
 		return
-	if _in_shop_range(shop):
+	if in_shop_range(shop):
 		var item_id := HUNTER_BOT_BRAIN.next_purchase(
 			ShopCatalog.items_for_role(role()), shop_inventory, GameManager.crystals_for(peer_id)
 		)
@@ -1244,16 +1257,7 @@ func _bot_shop_tick() -> void:
 	if _bot_repath_in > 0.0:
 		return
 	_bot_repath_in = 1.0
-	_bot_move_to(_bot_shop_approach_point(shop))
-
-
-## A point inside the shop's interaction reach, on the bot's side of the 3x3 footprint.
-func _bot_shop_approach_point(shop: ItemShop) -> Vector2:
-	var away := global_position - shop.global_position
-	if away.length() < 1.0:
-		away = Vector2.RIGHT
-	var reach := ItemShop.interaction_reach() - BOT_SHOP_ARRIVE_SLACK
-	return shop.global_position + away.normalized() * reach
+	_bot_move_to(shop.approach_point(global_position, _body_radius()))
 
 
 func _bot_item_shop() -> ItemShop:
@@ -1386,7 +1390,7 @@ func _perform_melee_on_unit(target: Unit) -> void:
 	)
 	if applied > 0.0:
 		var kind := FloatingNumber.Kind.CRIT if result.critical else FloatingNumber.Kind.DAMAGE
-		_spawn_floating_number_on(target, applied, kind)
+		_show_hit_number(target, applied, kind)
 	if result.lifesteal > 0.0:
 		var own_max := stats.final_value(StatBlock.Stat.MAX_HEALTH)
 		## heal() is void — measure applied amount so full-HP swings do not fake a green popup.
@@ -1395,7 +1399,7 @@ func _perform_melee_on_unit(target: Unit) -> void:
 		sync_health = health.current
 		var healed := health.current - before
 		if healed > 0.0:
-			_spawn_floating_number_on(self, healed, FloatingNumber.Kind.LIFESTEAL)
+			_show_hit_number(self, healed, FloatingNumber.Kind.LIFESTEAL)
 
 
 ## A structure, or a Collector drone (which takes no bonus damage against structures).
@@ -1412,8 +1416,10 @@ func _perform_melee_on_building(target: Node2D) -> void:
 	var applied: float = target.call(&"apply_damage", raw, peer_id if role() == RoleConfig.Role.HUNTER else -1)
 	_mark_in_combat()
 	if role() == RoleConfig.Role.HUNTER:
-		_award_hunter_crystals(applied)
-		grant_xp(XpProgress.xp_for_damage(applied, structure))
+		## Late structures hold far more HP than they are worth: only their worth pays.
+		var worth := applied / (target as Building).toughness() if structure else applied
+		_award_hunter_crystals(worth)
+		grant_xp(XpProgress.xp_for_damage(worth, structure))
 	GameLog.info(
 		"COMBAT",
 		"%s hit building %s for %.1f%s" % [
@@ -1425,7 +1431,7 @@ func _perform_melee_on_building(target: Node2D) -> void:
 	)
 	if applied > 0.0:
 		var kind := FloatingNumber.Kind.CRIT if critical else FloatingNumber.Kind.DAMAGE
-		_spawn_floating_number_on(target, applied, kind)
+		_show_hit_number(target, applied, kind)
 	var lifesteal := CombatDamage.roll_lifesteal(stats) if applied > 0.0 else 0.0
 	if lifesteal > 0.0:
 		var own_max := stats.final_value(StatBlock.Stat.MAX_HEALTH)
@@ -1434,7 +1440,7 @@ func _perform_melee_on_building(target: Node2D) -> void:
 		sync_health = health.current
 		var healed := health.current - before
 		if healed > 0.0:
-			_spawn_floating_number_on(self, healed, FloatingNumber.Kind.LIFESTEAL)
+			_show_hit_number(self, healed, FloatingNumber.Kind.LIFESTEAL)
 
 
 func _on_health_changed_for_regen(current: float, _maximum: float) -> void:
@@ -1509,7 +1515,7 @@ func can_dodge() -> bool:
 		return false
 	if DodgeRoll.level_of(peer_id) <= 0:
 		return false
-	return _dodge_cooldown_left <= 0.0 and _dodge_time_left <= 0.0
+	return _dodge_cooldown_left <= 0.0 and _dodge_time_left <= 0.0 and not movement.is_jumping()
 
 
 ## Owner: Space. `direction` is only used when the Runner is standing still (the host rolls
@@ -1659,6 +1665,7 @@ func server_repair_tick(delta: float) -> void:
 	## Repair Efficiency research (WP-27) speeds the channel up.
 	_repair_target.repair(
 		RepairSkill.DEF.value_per_second * delta * RunnerResearchEffects.repair_multiplier(peer_id)
+		* _repair_target.toughness()
 	)
 
 
@@ -1945,6 +1952,10 @@ func _can_issue_commands() -> bool:
 	if manager == null:
 		# Headless / isolated unit tests have no selection manager.
 		return true
+	## The shop is a place, not something to command: while it is selected, right-clicks and
+	## hotkeys still go to the own unit.
+	if manager.selected is ItemShop:
+		return is_local_controllable(_local_unique_id())
 	return manager.selected == self and manager.is_controllable_selected()
 
 
@@ -2177,6 +2188,44 @@ func _combat_approach_point(target: Node2D) -> Vector2:
 	return target.global_position
 
 
+## Numbers of hits that follow each other faster than HIT_NUMBER_GAP are added up: a late Hunter
+## swings ten times a second and nobody can read ten popups.
+const HIT_NUMBER_GAP := 0.25
+## target -> {kind -> sum}, shown together when _hit_numbers_left runs out.
+var _hit_numbers := {}
+var _hit_numbers_left := 0.0
+
+
+func _show_hit_number(target: Node2D, value: float, kind: FloatingNumber.Kind) -> void:
+	if attack.attack_interval >= HIT_NUMBER_GAP:
+		_spawn_floating_number_on(target, value, kind)
+		return
+	if _hit_numbers.is_empty():
+		_hit_numbers_left = HIT_NUMBER_GAP
+	var sums: Dictionary = _hit_numbers.get_or_add(target, {})
+	sums[kind] = float(sums.get(kind, 0.0)) + value
+	## The hit that ends the target still shows.
+	if target.has_method("is_alive") and not bool(target.call("is_alive")):
+		_flush_hit_numbers()
+
+
+func _tick_hit_numbers(delta: float) -> void:
+	if _hit_numbers.is_empty():
+		return
+	_hit_numbers_left -= delta
+	if _hit_numbers_left <= 0.0:
+		_flush_hit_numbers()
+
+
+func _flush_hit_numbers() -> void:
+	for target: Variant in _hit_numbers:
+		if not is_instance_valid(target):
+			continue
+		for kind: FloatingNumber.Kind in _hit_numbers[target]:
+			_spawn_floating_number_on(target as Node2D, float(_hit_numbers[target][kind]), kind)
+	_hit_numbers.clear()
+
+
 func _spawn_floating_number_on(target: Node2D, value: float, kind: FloatingNumber.Kind) -> void:
 	## Host applies damage; broadcast visuals so clients see the same popups.
 	FloatingNumber.spawn_replicated(self, target, value, kind)
@@ -2205,6 +2254,21 @@ func _rpc_play_swing(target_pos: Vector2, duration: float) -> void:
 	if multiplayer.is_server():
 		return
 	swung.emit(target_pos, duration)
+
+
+## Host. A jump over a cliff started: every peer shows the hop (UnitModel), like a swing.
+func _on_movement_jumped(from: Vector2, to: Vector2, seconds: float) -> void:
+	jumped.emit(from, to, seconds)
+	if not is_inside_tree() or multiplayer.multiplayer_peer == null:
+		return
+	if multiplayer.is_server() and not multiplayer.get_peers().is_empty():
+		_rpc_cliff_jump.rpc(from, to, seconds)
+
+
+@rpc("authority", "unreliable")
+func _rpc_cliff_jump(from: Vector2, to: Vector2, seconds: float) -> void:
+	if not multiplayer.is_server():
+		jumped.emit(from, to, seconds)
 
 
 func _resume_attack_move_if_needed() -> void:
@@ -2292,6 +2356,28 @@ func request_shop_sell(inventory_index: int) -> void:
 		rpc_id(1, "_submit_shop_sell", inventory_index)
 
 
+## Sells every level of an item at once and frees its inventory slot.
+func request_shop_sell_item(item_id: String) -> void:
+	if not is_inside_tree() or item_id.is_empty():
+		return
+	if _is_net_server():
+		_server_shop_sell_item(item_id)
+	else:
+		rpc_id(1, "_submit_shop_sell_item", item_id)
+
+
+@rpc("any_peer", "reliable")
+func _submit_shop_sell_item(item_id: String) -> void:
+	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
+		return
+	_server_shop_sell_item(item_id)
+
+
+func _server_shop_sell_item(item_id: String) -> void:
+	for level in ShopCatalog.level_of(shop_inventory, item_id):
+		_server_shop_sell(shop_inventory.rfind(item_id))
+
+
 @rpc("any_peer", "reliable")
 func _submit_shop_buy(item_id: String) -> void:
 	if not _is_net_server() or GameManager.sender_id(multiplayer) != peer_id:
@@ -2312,7 +2398,7 @@ func _server_shop_buy(item_id: String) -> void:
 	if role() != RoleConfig.Role.HUNTER:
 		return
 	var entry := ShopCatalog.item_by_id(item_id)
-	if entry.is_empty():
+	if entry.is_empty() or not _at_a_shop() or not ShopCatalog.has_room(shop_inventory, item_id):
 		return
 	## Items have a few levels (WP-32 H-15); level = copies already owned.
 	if ShopCatalog.is_max_level(entry, ShopCatalog.level_of(shop_inventory, item_id)):
@@ -2320,8 +2406,9 @@ func _server_shop_buy(item_id: String) -> void:
 	var cost := ShopCatalog.cost_for(entry, ShopCatalog.level_of(shop_inventory, item_id))
 	if not GameManager.try_spend_crystals(peer_id, cost):
 		return
+	var owned := ShopCatalog.level_of(shop_inventory, item_id)
 	shop_inventory.append(item_id)
-	for modifier in ShopCatalog.make_modifiers(entry):
+	for modifier in ShopCatalog.make_modifiers(entry, owned):
 		_shop_modifiers.append(modifier)
 		stats.add_modifier(modifier)
 		## Bought Health arrives filled, not as an empty part of the bar.
@@ -2335,7 +2422,7 @@ func _server_shop_buy(item_id: String) -> void:
 			name_label.text if name_label else str(peer_id),
 			ShopCatalog.display_name(entry),
 			ShopCatalog.level_of(shop_inventory, item_id),
-			ShopCatalog.format_bonus(entry),
+			ShopCatalog.format_bonus(entry, owned),
 			int(cost),
 		]
 	)
@@ -2344,7 +2431,7 @@ func _server_shop_buy(item_id: String) -> void:
 func _server_shop_sell(inventory_index: int) -> void:
 	if not _is_net_server() or not is_alive():
 		return
-	if inventory_index < 0 or inventory_index >= shop_inventory.size():
+	if inventory_index < 0 or inventory_index >= shop_inventory.size() or not _at_a_shop():
 		return
 	var item_id := str(shop_inventory[inventory_index])
 	var entry := ShopCatalog.item_by_id(item_id)
@@ -2371,11 +2458,14 @@ func _rebuild_shop_modifiers_from_inventory() -> void:
 	for modifier in _shop_modifiers:
 		stats.remove_modifier(modifier)
 	_shop_modifiers.clear()
+	var owned := {}
 	for item_id in shop_inventory:
 		var entry := ShopCatalog.item_by_id(str(item_id))
 		if entry.is_empty():
 			continue
-		for modifier in ShopCatalog.make_modifiers(entry):
+		var level := int(owned.get(item_id, 0))
+		owned[item_id] = level + 1
+		for modifier in ShopCatalog.make_modifiers(entry, level):
 			_shop_modifiers.append(modifier)
 			stats.add_modifier(modifier)
 	_applied_shop_inventory = shop_inventory.duplicate()
@@ -2388,23 +2478,55 @@ func _apply_synced_shop_inventory() -> void:
 
 
 func _item_shop_at(world_pos: Vector2) -> ItemShop:
-	var best: ItemShop = null
-	var best_distance := INF
 	for node in get_tree().get_nodes_in_group("item_shop"):
-		if not node is ItemShop:
-			continue
 		var shop := node as ItemShop
-		var distance := world_pos.distance_to(shop.global_position)
-		if distance <= shop.selection_hit_radius() and distance < best_distance:
-			best_distance = distance
-			best = shop
-	return best
+		if shop != null and shop.is_hit(world_pos):
+			return shop
+	return null
 
 
-func _in_shop_range(shop: ItemShop) -> bool:
-	if shop == null:
+## True when this unit stands close enough to `shop` to trade (edge to edge, ItemShop.in_reach).
+func in_shop_range(shop: ItemShop, slack := 0.0) -> bool:
+	return shop != null and shop.in_reach(global_position, _body_radius(), slack)
+
+
+## Host: buying and selling only work at a shop. A world without a shop (tests) has no such place.
+func _at_a_shop() -> bool:
+	var shops := get_tree().get_nodes_in_group("item_shop")
+	if shops.is_empty():
+		return true
+	for node in shops:
+		## The slack covers a client whose own position runs a little ahead of the host's.
+		if in_shop_range(node as ItemShop, SHOP_TRADE_SLACK):
+			return true
+	return false
+
+
+## Own unit: opens `shop` when it stands there. False when it is too far away.
+func open_shop_if_near(shop: ItemShop) -> bool:
+	if not is_alive() or not in_shop_range(shop):
 		return false
-	return global_position.distance_to(shop.global_position) <= ItemShop.interaction_reach()
+	_open_item_shop()
+	return true
+
+
+## RMB on the shop: open it, or walk there and open it on arrival (_tick_shop_visit).
+func _visit_item_shop(shop: ItemShop) -> void:
+	if open_shop_if_near(shop):
+		return
+	_clear_chain_visual()
+	_request_move(shop.approach_point(global_position, _body_radius()))
+	_shop_visit = shop
+	MoveClickMarker.spawn_on(shop, MoveClickMarker.MOVE_COLOR)
+
+
+func _tick_shop_visit() -> void:
+	if _shop_visit == null:
+		return
+	if not is_instance_valid(_shop_visit) or not is_alive() or peer_id != _local_unique_id():
+		_shop_visit = null
+	elif open_shop_if_near(_shop_visit):
+		_shop_visit = null
 
 
 func _open_item_shop() -> void:

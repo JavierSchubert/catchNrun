@@ -125,6 +125,12 @@ func _test_shop_choice() -> void:
 		maxed.append(pick)
 	if top > 0:
 		_check(Brain.next_purchase([ShopCatalog.item_by_id(pick)], maxed, 1.0e9) == "", "a maxed item is never picked")
+	## Every slot taken: it levels what it owns, however cheap a new item would be.
+	var full := PackedStringArray()
+	for i in ShopCatalog.slots_for_role(RoleConfig.Role.HUNTER):
+		for level in 2:
+			full.append(str(items[i]["id"]))
+	_check(full.has(Brain.next_purchase(items, full, 1.0e9)), "with a full inventory it only levels its own items")
 
 
 func _test_brain_state() -> void:
@@ -211,8 +217,8 @@ func _test_bot_shops() -> void:
 	hunter._bot_shop_tick()
 	_check(hunter.movement.has_order(), "it walks towards the shop")
 	_check(hunter.shop_inventory.is_empty(), "nothing is bought from afar")
-	hunter.global_position = hunter._bot_shop_approach_point(shop)
-	_check(hunter._in_shop_range(shop), "the approach point is inside the shop's reach")
+	hunter.global_position = shop.approach_point(hunter.global_position, hunter.config.body_radius)
+	_check(hunter.in_shop_range(shop), "the approach point is inside the shop's reach")
 	hunter._bot_shop_tick()
 	_eq(hunter.shop_inventory.size(), 1, "at the shop it buys a level")
 	for i in 3:
