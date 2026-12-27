@@ -47,8 +47,8 @@ var _was_shown := false
 var beam: EnergyBeam
 var _healed: StructureModel
 var _heal_look := 0.0
-## Collector Hub only: its drone came home with a load.
-var _drone_loaded := false
+## Collector Hub only: loads its drones had brought when it was last looked at.
+var _deliveries := 0
 
 
 static func create(p_building: Building) -> StructureModel:
@@ -136,6 +136,15 @@ func is_being_repaired() -> bool:
 	return _gain_left > 0.0
 
 
+func is_calm() -> bool:
+	return _busy <= 0.0 and (building == null or building.state == Building.State.UNDER_CONSTRUCTION or not _is_working())
+
+
+## A beam or a turning gun needs every frame.
+func _is_working() -> bool:
+	return (beam != null and beam.visible) or (building.is_tower() and _target != null)
+
+
 func follow(delta: float, on_screen: bool) -> void:
 	super(delta, on_screen)
 	if building == null:
@@ -201,10 +210,10 @@ func _watch_health(delta: float) -> void:
 ## Mines and Heal Towers pulse in their own rhythm; the host does not announce the pulses.
 func _work(delta: float) -> void:
 	if building.is_collector_hub():
-		var loaded := building.drone().cargo > 0.0
-		if _drone_loaded and not loaded and building.drone().state != CollectorDrone.State.LOST:
+		var deliveries := building.drone_factory().deliveries
+		if deliveries > _deliveries:
 			play_once(&"income")
-		_drone_loaded = loaded
+		_deliveries = deliveries
 		return
 	var interval := building.def.income_interval()
 	if building.is_heal_tower():

@@ -10,6 +10,7 @@ extends Control
 ## structure ghosts, units, Seek reveal ring (Hunter skill, caster only), camera frustum.
 
 const DOT_SIZE := 4.0
+const DRONE_RADIUS := 1.6
 const VIEW_RECT_COLOR := Color(1.0, 1.0, 1.0, 0.55)
 ## The camera frame is drawn at this share of the real view, centred on the camera: at full
 ## size it covered about half of the small volcano map and hid the dots under it (user
@@ -65,6 +66,7 @@ func _draw() -> void:
 	_draw_minerals(minimap, tree)
 	_draw_structures(minimap, tree, vision, local_id)
 	_draw_last_known_structures(minimap, vision)
+	_draw_drones(minimap, tree, local_id)
 	_draw_units(minimap, tree, vision, local_id)
 	_draw_seek_reveal(minimap)
 	_draw_camera_view(minimap)
@@ -278,6 +280,13 @@ func _draw_units(
 		var point := minimap.world_to_minimap(unit.global_position)
 		var color := unit.minimap_marker_color(local_id)
 		draw_rect(Rect2(point - Vector2(half, half), Vector2(DOT_SIZE, DOT_SIZE)), color, true)
+
+
+## Smaller dots than the players'.
+func _draw_drones(minimap: MatchMinimap, tree: SceneTree, local_id: int) -> void:
+	for drone: CollectorDrone in tree.get_nodes_in_group(CollectorDrone.GROUP):
+		if drone.is_visible_here():
+			draw_circle(minimap.world_to_minimap(drone.global_position), DRONE_RADIUS, drone.marker_color(local_id))
 
 
 # --- Hunter Seek reveal ------------------------------------------------------------------------

@@ -52,8 +52,8 @@ static func _issue(tree: SceneTree, method: StringName, world: Vector2, disarm: 
 	var selection := manager(tree)
 	if disarm and selection != null and selection.attack_move_armed:
 		selection.attack_move_armed = false
-	var unit := selected_controllable(tree)
-	if unit == null:
+	if selection == null or not selection.is_controllable_selected():
 		return
-	if unit.has_method(method):
-		unit.call(method, world)
+	var entity := selection.selected
+	if entity.has_method(method):
+		entity.call(method, world)

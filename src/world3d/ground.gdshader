@@ -1,11 +1,11 @@
 shader_type spatial;
 // Map surfaces. Vertex colour = square root of tint and shading, alpha = how much the image glows.
-render_mode cull_disabled;
+render_mode cull_back;
 stencil_mode write, compare_always, 0;
 // overlay_image: the 2D world (fog, grid, rings, ...) seen from above, colours premultiplied by alpha.
 
-uniform sampler2D color_image : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_image : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D color_image : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D normal_image : hint_normal, repeat_enable, filter_linear_mipmap;
 uniform sampler2D overlay_image : filter_linear, repeat_disable, hint_default_transparent;
 // Part of the 2D world the overlay shows: corner, size (game px). Zero size = no overlay.
 uniform vec4 overlay_rect = vec4(0.0);

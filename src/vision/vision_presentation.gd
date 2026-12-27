@@ -8,8 +8,8 @@ extends RefCounted
 ## visible, so code paths that have no match around them behave exactly as before fog.
 
 
-## True when the local team may see `entity` this frame. Only Units and finished-def
-## Buildings are fogged; any other node is always visible.
+## True when the local team may see `entity` this frame. Only Units, drones and
+## finished-def Buildings are fogged; any other node is always visible.
 static func can_local_see(entity: Node) -> bool:
 	if entity == null or not is_instance_valid(entity):
 		return false
@@ -32,6 +32,10 @@ static func can_see_with(vision: VisionSystem, entity: Node) -> bool:
 		if building.def == null:
 			return true
 		return vision.can_see_building(building)
+	if entity is CollectorDrone:
+		var drone := entity as CollectorDrone
+		return not vision.fog_enabled or drone.team_role() == vision.viewer_role() \
+			or vision.is_world_visible(drone.global_position)
 	return true
 
 

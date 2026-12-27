@@ -21,6 +21,7 @@ const GROUND_SHADER := preload("res://src/world3d/ground.gdshader")
 var model := &""
 
 var _player: AnimationPlayer
+var _animated := true
 var _tiers: Array[MeshInstance3D] = []
 var _skeleton: Skeleton3D
 ## Shader values of this view, and its own copy of the material that holds them.
@@ -113,6 +114,9 @@ func set_tier(tier: int) -> void:
 func play(animation: StringName, speed := 1.0, restart := false) -> void:
 	if _player == null or not _player.has_animation(animation):
 		return
+	if not restart and _player.assigned_animation == animation and _player.is_playing() \
+			and is_equal_approx(_player.get_playing_speed(), speed):
+		return
 	if restart and _player.current_animation == animation:
 		_player.stop(true)
 	_player.play(animation, BLEND_SECONDS, speed)
@@ -144,8 +148,19 @@ func aim_bone(bone_name: String, yaw: float) -> void:
 
 ## Animation costs time even off the screen: switch it off there.
 func set_animated(on: bool) -> void:
-	if _player != null and _player.active != on:
-		_player.active = on
+	_animated = on
+
+
+## From now on the animation only moves with advance().
+func drive_by_hand() -> void:
+	if _player != null:
+		_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+
+
+## Moves the animation on. The owner decides how often: a calm structure needs few pictures per second.
+func advance(delta: float) -> void:
+	if _animated and delta > 0.0 and _player != null and _player.is_playing():
+		_player.advance(delta)
 
 
 ## A value for this view only. Not an instance uniform: in web builds only the first 16 meshes that

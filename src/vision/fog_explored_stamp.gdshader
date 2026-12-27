@@ -5,6 +5,6 @@ shader_type canvas_item;
 #include "res://src/vision/fog_vision.gdshaderinc"
 
 void fragment() {
-	float vis = fog_vision_at(fog_world_pos(UV), fog_level_at(UV));
+	float vis = fog_light_at(UV);
 	COLOR = vec4(1.0, 1.0, 1.0, step(0.5, vis));
 }

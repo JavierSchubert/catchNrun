@@ -9,7 +9,19 @@ const SCREEN_MARGIN := 220.0
 ## Damage numbers rise beside the health bar of a unit, not over it (canvas px from its middle).
 const NUMBER_SIDE := 84.0
 
+## Seconds between two looks at a model at rest: a standing wall needs no 60 pictures per second.
+const CALM_SECONDS := 1.0 / 15.0
+## Seconds between two looks for new units and structures while their number stays the same.
+const SCAN_SECONDS := 0.5
+const GROUPS: Array[StringName] = [&"units", &"buildings", MineralDeposit.GROUP, CollectorDrone.GROUP, &"item_shop"]
+
 var _models := {}
+## All StructureModels in _models, shared with every model.
+var _structures: Array = []
+## Seconds since the last refresh of each calm model (its instance id).
+var _waited := {}
+var _known_nodes := -1
+var _scan_wait := 0.0
 var _ghosts := {}
 ## Projectile id -> ShotModel; landed shots flash in _flashes.
 var _shots := {}
@@ -67,7 +79,14 @@ func preview() -> StructureModel:
 func refresh(delta: float) -> void:
 	_frames += 1
 	_drop_changed_skins()
-	_add_new()
+	_scan_wait -= delta
+	var nodes := 0
+	for group in GROUPS:
+		nodes += get_tree().get_node_count_in_group(group)
+	if nodes != _known_nodes or _scan_wait <= 0.0:
+		_known_nodes = nodes
+		_scan_wait = SCAN_SECONDS
+		_add_new()
 	_remove_gone()
 	_refresh_ghosts()
 	var viewport := get_viewport()
@@ -76,17 +95,16 @@ func refresh(delta: float) -> void:
 	if camera != null:
 		area = MatchView3D.visible_ground(viewport.get_visible_rect().size, camera.zoom.x).grow(SCREEN_MARGIN)
 		area.position += camera.global_position
-	var structures: Array = _models.values().filter(func(m: EntityModel) -> bool: return m is StructureModel)
-	for model: EntityModel in _models.values():
-		model.structures = structures
-		if model is StructureModel:
-			model.shade(_light_at(model as StructureModel), (model as StructureModel)._tint, delta if _frames > 1 else 1.0)
-		elif model is DroneModel:
-			## Its own team always sees it, an enemy only where he has sight.
-			model.shade(1.0, Color.WHITE, delta if _frames > 1 else 1.0)
-		elif model is MineralModel:
-			model.shade(_ground_light(model.entity.global_position), Color.WHITE, delta if _frames > 1 else 1.0)
-		model.follow(delta, camera == null or area.has_point(model.entity.global_position))
+	for id: int in _models:
+		var model: EntityModel = _models[id]
+		var waited: float = _waited[id] + delta
+		if delta > 0.0 and waited < CALM_SECONDS and model.is_calm():
+			_waited[id] = waited
+			if camera != null:
+				model.place_chrome(viewport, camera)
+			continue
+		_waited[id] = 0.0
+		_refresh_model(model, waited, camera == null or area.has_point(model.entity.global_position))
 		if camera != null:
 			model.place_chrome(viewport, camera)
 	_watch_shop()
@@ -94,6 +112,18 @@ func refresh(delta: float) -> void:
 	_follow_preview()
 	if camera != null:
 		_place_numbers(viewport, camera)
+
+
+func _refresh_model(model: EntityModel, delta: float, on_screen: bool) -> void:
+	var fade := delta if _frames > 1 else 1.0
+	if model is StructureModel:
+		model.shade(_light_at(model as StructureModel), (model as StructureModel)._tint, fade)
+	elif model is DroneModel:
+		## Its own team always sees it, an enemy only where he has sight.
+		model.shade(1.0, Color.WHITE, fade)
+	elif model is MineralModel:
+		model.shade(_ground_light(model.entity.global_position), Color.WHITE, fade)
+	model.follow(delta, on_screen)
 
 
 func pick(from: Vector3, direction: Vector3) -> Node2D:
@@ -151,6 +181,11 @@ func _add_new() -> void:
 
 func _add(entity: Node2D, model: EntityModel) -> void:
 	_models[entity.get_instance_id()] = model
+	## Spread out, so that a large base is not refreshed all in the same frame.
+	_waited[entity.get_instance_id()] = CALM_SECONDS * fmod(_models.size() * 0.618, 1.0)
+	model.structures = _structures
+	if model is StructureModel:
+		_structures.append(model)
 	add_child(model)
 
 
@@ -161,6 +196,8 @@ func _remove_gone() -> void:
 			continue
 		var model := _models[id] as EntityModel
 		_models.erase(id)
+		_waited.erase(id)
+		_structures.erase(model)
 		## A structure that fell or was torn down in view sinks into the ground first.
 		if model is StructureModel and model.visible:
 			model.play_once(&"destroy")

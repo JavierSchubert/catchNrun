@@ -1,6 +1,6 @@
 shader_type spatial;
 // Units: like structures, but they can turn see-through (Phase) and leave stencil 1.
-render_mode cull_disabled;
+render_mode cull_back;
 stencil_mode write, compare_always, 1;
 
 #include "res://src/world3d/model_surface.gdshaderinc"

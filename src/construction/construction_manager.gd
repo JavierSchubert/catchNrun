@@ -12,6 +12,8 @@ const RESEARCH_CENTER_SCENE := preload("res://src/buildings/research_center.tscn
 const EXTRACTOR_SCENE := preload("res://src/buildings/crystal_extractor.tscn")
 const COLLECTOR_HUB_SCENE := preload("res://src/buildings/collector_hub.tscn")
 
+const DRONE_SCENE := preload("res://src/economy/minerals/collector_drone.tscn")
+
 const WALL_DEF: BuildingDef = preload("res://balance/buildings/wall.tres")
 const TOWER_DEF: BuildingDef = preload("res://balance/buildings/tower.tres")
 const MINE_DEF: BuildingDef = preload("res://balance/buildings/crystal_mine.tres")
@@ -22,6 +24,8 @@ const COLLECTOR_HUB_DEF: BuildingDef = preload("res://balance/buildings/collecto
 
 const EXTRACTOR := "crystal_extractor"
 const COLLECTOR_HUB := "collector_hub"
+## Spawn key of the drones a Collector Hub builds; they live beside the structures.
+const COLLECTOR_DRONE := "collector_drone"
 
 ## 64 px since the 2026-12-02 rescale (was 48): a ramp gate takes 2–3 Walls.
 const CELL_SIZE := 64.0
@@ -376,6 +380,13 @@ func _has_queued(peer_id: int, building_key: String) -> bool:
 
 
 func _spawn_building(data: Dictionary) -> Node:
+	if str(data.key) == COLLECTOR_DRONE:
+		var drone := DRONE_SCENE.instantiate() as CollectorDrone
+		drone.name = "D%d" % int(data.id)
+		drone.def = COLLECTOR_HUB_DEF
+		drone.owner_peer_id = int(data.owner_peer_id)
+		drone.position = data.position
+		return drone
 	var scene := scene_for(str(data.key))
 	if scene == null:
 		return null
@@ -422,6 +433,44 @@ func _server_upgrade(peer_id: int, building_name: String) -> void:
 	var next_level := building.level + 1
 	building.begin_upgrade()
 	GameLog.info("CONSTRUCTION", "peer %d upgraded %s to level %d" % [peer_id, building_name, next_level])
+
+
+## Orders one drone from an own Collector Hub (DroneFactory).
+func request_drone(hub_name: String) -> void:
+	if _is_net_server():
+		_server_drone(_local_peer_id(), hub_name)
+	else:
+		_rpc_request_drone.rpc_id(1, hub_name)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_drone(hub_name: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_drone(GameManager.sender_id(multiplayer), hub_name)
+
+
+## Host. Returns true when the drone was paid for and queued.
+func _server_drone(peer_id: int, hub_name: String) -> bool:
+	if not multiplayer.is_server() or not _can_build(peer_id):
+		return false
+	var hub := buildings_root.get_node_or_null(hub_name) as Building
+	if hub == null or hub.owner_peer_id != peer_id or not hub.is_collector_hub():
+		return false
+	return hub.drone_factory().server_order()
+
+
+## Host. A finished drone leaves its Hub.
+func spawn_drone(hub: Building) -> CollectorDrone:
+	var id := _next_building_id
+	_next_building_id += 1
+	GameLog.info("CONSTRUCTION", "%s finished a drone for peer %d" % [hub.name, hub.owner_peer_id])
+	return building_spawner.spawn({
+		"id": id,
+		"key": COLLECTOR_DRONE,
+		"owner_peer_id": hub.owner_peer_id,
+		"position": hub.global_position + Vector2.DOWN * CollectorDrone.UNLOAD_DISTANCE,
+	}) as CollectorDrone
 
 
 ## Tower specialization (WP-27 U-5): once per Tower, free, never switched; needs the matching

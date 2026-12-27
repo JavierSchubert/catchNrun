@@ -359,6 +359,16 @@ icon_px = 28
 min_height = 56.0
 art_key = "research"
 
+[node name="DroneButton" parent="Margin/VBox/Content/SelectedSection/ActionsFooter" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+hotkey = "V"
+action_name = "Build drone"
+icon_px = 36
+min_height = 72.0
+
 [node name="UpgradeArea" type="VBoxContainer" parent="Margin/VBox/Content/SelectedSection/ActionsFooter"]
 unique_name_in_owner = true
 layout_mode = 2

@@ -35,6 +35,9 @@ static func resolve(selected: Node, local_peer_id: int, active_runner: bool) -> 
 		if building.def != null and building.owner_peer_id == local_peer_id:
 			return Mode.BUILDING_MANAGE
 		return Mode.NONE
+	## A drone only flies; the Runner builds.
+	if selected is CollectorDrone:
+		return Mode.NONE
 	if selected.has_method("is_local_controllable") \
 			and bool(selected.call("is_local_controllable", local_peer_id)):
 		return Mode.UNIT_BUILD

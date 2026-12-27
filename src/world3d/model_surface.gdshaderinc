@@ -1,6 +1,6 @@
 // Shared look of units and structures (assets/models, built by art/game/build.mjs).
-uniform sampler2D color_image : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_image : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D color_image : source_color, filter_linear_mipmap;
+uniform sampler2D normal_image : hint_normal, filter_linear_mipmap;
 // red = self-lit part, green = roughness, blue = metal
 uniform sampler2D surface_image : filter_linear_mipmap;
 uniform float glow = 1.1;

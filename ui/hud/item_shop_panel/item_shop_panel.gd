@@ -137,7 +137,7 @@ func _refresh(force: bool) -> void:
 		if role != RoleConfig.Role.HUNTER:
 			_hint.text = "Hunter upgrades only — Runner catalog coming later"
 		else:
-			_hint.text = "Click to buy the next level (3 levels each); green = affordable"
+			_hint.text = "Click to buy the next level; green = affordable"
 		if force or not is_equal_approx(crystals, _last_crystals) or inventory_sig != _last_inventory_sig:
 			_rebuild_buy(role, crystals, unit)
 			_last_crystals = crystals
@@ -202,7 +202,7 @@ func _make_buy_card(entry: Dictionary, level: int, crystals: float) -> Button:
 		card.clear_cost()
 	else:
 		card.set_cost(cost, affordable)
-	card.set_level(level)
+	card.set_level(level, ShopCatalog.max_level_of(entry))
 	var owned := "Owned: %s" % ShopCatalog.format_total(entry, level) if level > 0 else "Not owned yet"
 	var next := "Max level reached" if maxed else "Lv %d → %d: %s for %s" % [
 		level, level + 1, ShopCatalog.format_bonus(entry), _cost_line(cost)

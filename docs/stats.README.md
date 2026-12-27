@@ -122,7 +122,7 @@ xp_to_next(level) = 200 * 1.2^(level - 1)        # balance/progression/xp_curve.
 xp per damage     = 1.0 against Runners, 0.15 against structures
 ```
 
-> **WP-32 (current, docs/progression_rework.README.md §3):** levels grant fixed growth (+22 Health, +1.8 melee damage, +0.25 regeneration per level, `RoleConfig.*_per_level`) and **one skill point** each for the four skill slots Q / W / E / R (`HunterSkills`). The random reward cards, rarity and Luck described below (WP-14 / WP-22) are **removed**; the level-up popup now shows one compact card per skill slot. The Item Shop has six items with three levels each (`economy.README.md` §4.1). The bullets below are kept as history where they say otherwise.
+> **WP-32 (current, docs/progression_rework.README.md §3):** levels grant fixed growth (+22 Health, +1.8 melee damage, +0.25 regeneration per level, `RoleConfig.*_per_level`) and **one skill point** each for the four skill slots Q / W / E / R (`HunterSkills`). The random reward cards, rarity and Luck described below (WP-14 / WP-22) are **removed**; the level-up popup now shows one compact card per skill slot. The Item Shop has eight items with ten levels each (`economy.README.md` §4.1). The bullets below are kept as history where they say otherwise.
 
 - **Hunter:** gains XP for the melee damage he applies (rates above). Filling the portrait XP ring levels up; overflow XP carries into the next level; at the max level the ring stays full.
 - **Hunter recovery (WP-39, 2026-12-02, current):**

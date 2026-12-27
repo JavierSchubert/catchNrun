@@ -126,7 +126,7 @@ def test_shop_panel_uses_card() -> None:
     assert "UpgradeRowScript.new()" in body
     assert "ShopCatalog.cost_for(entry, level)" in body
     assert "card.set_cost(cost, affordable)" in body
-    assert "card.set_level(level)" in body
+    assert "card.set_level(level" in body
     ## WP-32 H-15: a card is also disabled at the item's top level ("Max").
     assert "card.disabled = maxed or not affordable" in body
     assert "ShopCatalog.is_max_level(entry, level)" in body

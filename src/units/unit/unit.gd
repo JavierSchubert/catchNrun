@@ -961,7 +961,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif RmbIntent.performs(intent, RmbIntent.Kind.ATTACK):
 		## Hunter RMB on a structure: explicit target (same combat path as A-move acquire).
 		_clear_chain_visual()
-		_request_attack_building(target as Building)
+		_request_attack_building(target as Node2D)
 		_show_attack_click_marker_on(target as Node2D)
 	elif RmbIntent.performs(intent, RmbIntent.Kind.REPAIR):
 		## Runner RMB on an own damaged structure = repair (RepairSkill).
@@ -1145,7 +1145,7 @@ func _hunter_bot_chase() -> void:
 func _bot_submit_attack(target: Node2D) -> void:
 	if target is Unit:
 		_submit_attack_target.rpc_id(1, (target as Unit).peer_id)
-	elif target is Building:
+	else:
 		_submit_attack_building.rpc_id(1, target.get_path())
 
 
@@ -1356,8 +1356,8 @@ func _perform_melee(target: Node2D) -> void:
 	_broadcast_swing(target.global_position)
 	if target is Unit:
 		_perform_melee_on_unit(target as Unit)
-	elif target is Building:
-		_perform_melee_on_building(target as Building)
+	elif target is Building or target is CollectorDrone:
+		_perform_melee_on_building(target)
 	else:
 		attack.mark_swung()
 
@@ -1398,20 +1398,22 @@ func _perform_melee_on_unit(target: Unit) -> void:
 			_spawn_floating_number_on(self, healed, FloatingNumber.Kind.LIFESTEAL)
 
 
-func _perform_melee_on_building(target: Building) -> void:
+## A structure, or a Collector drone (which takes no bonus damage against structures).
+func _perform_melee_on_building(target: Node2D) -> void:
 	attack.mark_swung()
+	var structure := target is Building
 	## Structures have no StatSheet: CombatDamage resolves crit against defense 0.
 	var result := CombatDamage.resolve_melee_vs_structure(stats)
-	var raw := float(result.damage) * _consume_breaker(true) * structure_damage_multiplier()
+	var raw := float(result.damage) * _consume_breaker(structure) * (structure_damage_multiplier() if structure else 1.0)
 	if raw <= 0.0:
 		return
 	var critical := bool(result.critical)
 	## The Hunter is remembered as the attacker: destroying it pays his bounty (H-22).
-	var applied := target.apply_damage(raw, peer_id if role() == RoleConfig.Role.HUNTER else -1)
+	var applied: float = target.call(&"apply_damage", raw, peer_id if role() == RoleConfig.Role.HUNTER else -1)
 	_mark_in_combat()
 	if role() == RoleConfig.Role.HUNTER:
 		_award_hunter_crystals(applied)
-		grant_xp(XpProgress.xp_for_damage(applied, true))
+		grant_xp(XpProgress.xp_for_damage(applied, structure))
 	GameLog.info(
 		"COMBAT",
 		"%s hit building %s for %.1f%s" % [
@@ -2100,7 +2102,7 @@ func _submit_chain_attack(target_path: NodePath) -> void:
 	if not is_alive() or not _movement_allowed():
 		return
 	var target := get_node_or_null(target_path)
-	if target is Unit or target is Building:
+	if target is Unit or target is Building or target is CollectorDrone:
 		_server_chain_attack(target as Node2D)
 
 
@@ -2252,7 +2254,7 @@ func _request_attack(target: Unit) -> void:
 		_submit_attack_target.rpc_id(1, target.peer_id)
 
 
-func _request_attack_building(target: Building) -> void:
+func _request_attack_building(target: Node2D) -> void:
 	if not _multiplayer_ready() or target == null:
 		return
 	if _is_net_server():
@@ -2261,8 +2263,9 @@ func _request_attack_building(target: Building) -> void:
 		_submit_attack_building.rpc_id(1, target.get_path())
 
 
-func _server_attack_building(target: Building) -> void:
-	if target == null or not is_instance_valid(target) or not target.is_attackable():
+## A structure or a Collector drone.
+func _server_attack_building(target: Node2D) -> void:
+	if not _is_attackable_target(target):
 		return
 	_clear_command_queue()
 	_stop_channels()
@@ -2680,25 +2683,25 @@ func _clickable_enemy_at(world_pos: Vector2) -> Unit:
 	return best
 
 
-func _clickable_enemy_building_at(world_pos: Vector2) -> Building:
-	var best: Building = null
+## Structure or Collector drone.
+func _clickable_enemy_building_at(world_pos: Vector2) -> Node2D:
+	var best: Node2D = null
 	var best_distance := INF
 	for node in _enemy_candidates():
-		if not node is Building:
-			continue
-		var building := node as Building
-		if not building.is_attackable():
+		if not node is Building and not node is CollectorDrone:
 			continue
 		## Fog of war: only structures the team currently sees can be clicked (ghosts cannot).
-		if not VisionPresentation.can_local_see(building):
+		if not VisionPresentation.can_local_see(node):
 			continue
 		## Same floor as unit clicks so 1×1 walls stay easy to RMB.
-		var hit_radius := maxf(building.selection_hit_radius(), building.selection_circle_radius() * 1.15)
+		var hit_radius: float = node.call(&"selection_hit_radius")
+		if node is Building:
+			hit_radius = maxf(hit_radius, (node as Building).selection_circle_radius() * 1.15)
 		hit_radius = maxf(hit_radius, 56.0)
-		var distance := world_pos.distance_to(building.global_position)
+		var distance := world_pos.distance_to(node.global_position)
 		if distance <= hit_radius and distance < best_distance:
 			best_distance = distance
-			best = building
+			best = node
 	return best
 
 
@@ -2716,8 +2719,8 @@ func _enemy_candidates() -> Array[Node2D]:
 			continue
 		result.append(other)
 	if config.role == RoleConfig.Role.HUNTER:
-		## Runner structures (src/buildings/) are also valid Hunter targets.
-		for node in get_tree().get_nodes_in_group("buildings"):
+		## Runner structures (src/buildings/) and drones are also valid Hunter targets.
+		for node in get_tree().get_nodes_in_group("buildings") + get_tree().get_nodes_in_group(CollectorDrone.GROUP):
 			if node is Node2D and node.has_method("is_attackable") and bool(node.call("is_attackable")):
 				result.append(node as Node2D)
 	return result
@@ -2827,8 +2830,9 @@ func _submit_attack_building(building_path: NodePath) -> void:
 		return
 	if stats.final_value(StatBlock.Stat.MELEE_DAMAGE) <= 0.0:
 		return
-	var target := get_node_or_null(building_path) as Building
-	_server_attack_building(target)
+	var target := get_node_or_null(building_path)
+	if target is Building or target is CollectorDrone:
+		_server_attack_building(target as Node2D)
 
 
 @rpc("any_peer", "reliable")

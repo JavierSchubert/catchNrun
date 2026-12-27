@@ -154,6 +154,27 @@ func _collect_sources(tree: SceneTree, role: int) -> void:
 
 ## Every vision source of `role` right now: Vector4(center.x, center.y, radius, sight_mask).
 func _gather_sources(tree: SceneTree, role: int) -> Array[Vector4]:
+	var result := _moving_sources(tree, role)
+	result.append_array(_standing_sources(tree, role))
+	return result
+
+
+## Structures: they never move, so the fog draws their light only when one of them changes.
+func _standing_sources(tree: SceneTree, role: int) -> Array[Vector4]:
+	var result: Array[Vector4] = []
+	for node in tree.get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building == null or building.team_role() != role or not building.provides_vision():
+			continue
+		var radius := building.get_vision_range()
+		if radius > 0.0:
+			var pos := building.global_position
+			result.append(Vector4(pos.x, pos.y, radius, sight_mask(level_mask_at(pos))))
+	return result
+
+
+## Units (and the Hunter's Seek reveal).
+func _moving_sources(tree: SceneTree, role: int) -> Array[Vector4]:
 	var result: Array[Vector4] = []
 	for node in tree.get_nodes_in_group("units"):
 		var unit := node as Unit
@@ -163,14 +184,11 @@ func _gather_sources(tree: SceneTree, role: int) -> Array[Vector4]:
 		if radius > 0.0:
 			var pos := unit.global_position
 			result.append(Vector4(pos.x, pos.y, radius, sight_mask(level_mask_at(pos))))
-	for node in tree.get_nodes_in_group("buildings"):
-		var building := node as Building
-		if building == null or building.team_role() != role or not building.provides_vision():
-			continue
-		var radius := building.get_vision_range()
-		if radius > 0.0:
-			var pos := building.global_position
-			result.append(Vector4(pos.x, pos.y, radius, sight_mask(level_mask_at(pos))))
+	for drone: CollectorDrone in tree.get_nodes_in_group(CollectorDrone.GROUP):
+		var reach := drone.get_vision_range()
+		if reach > 0.0 and drone.team_role() == role and drone.is_alive():
+			var at := drone.global_position
+			result.append(Vector4(at.x, at.y, reach, sight_mask(level_mask_at(at))))
 	## WP-43 Seek: the casting Hunter's temporary reveal. Level 0 = it ignores cliffs (it is
 	## meant to scout plateau tops from below). Only the caster's machine has one.
 	if role == RoleConfig.Role.HUNTER and SeekPresentation.reveal_visible_for_local_peer():
@@ -399,6 +417,19 @@ func live_vision_sources() -> Array[Vector4]:
 	if not fog_enabled or tree == null or viewer_role() != _knowledge_role:
 		return []
 	return _gather_sources(tree, _knowledge_role)
+
+
+## The part of live_vision_sources() that moves / that stands still.
+func live_moving_sources() -> Array[Vector4]:
+	if not fog_enabled or not is_inside_tree() or viewer_role() != _knowledge_role:
+		return []
+	return _moving_sources(get_tree(), _knowledge_role)
+
+
+func live_standing_sources() -> Array[Vector4]:
+	if not fog_enabled or not is_inside_tree() or viewer_role() != _knowledge_role:
+		return []
+	return _standing_sources(get_tree(), _knowledge_role)
 
 
 ## Terrain level areas [{mask, polygon}] in lookup order (ramps first); empty = flat map.

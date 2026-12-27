@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/world3d/real_match_benchmark_playground.gd" id="1"]
+
+[node name="RealMatchBenchmark" type="Node"]
+script = ExtResource("1")

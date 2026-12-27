@@ -596,7 +596,7 @@ func _test_presentation_follows_vision() -> void:
 	_world.add_child(presenter)
 
 	_vision.update_vision()
-	presenter._process(0.0)
+	presenter._process(EntityVisionPresenter.BUILDING_SECONDS)
 	_check(runner.visible, "presenter: an enemy unit in view is shown")
 	_check(wall.visible, "presenter: an enemy structure in view is shown")
 	_check(hunter.visible, "presenter: own units are shown")
@@ -604,7 +604,7 @@ func _test_presentation_follows_vision() -> void:
 
 	_place(hunter, Vector2(_far_distance(reach), 0.0))
 	_vision.update_vision()
-	presenter._process(0.0)
+	presenter._process(EntityVisionPresenter.BUILDING_SECONDS)
 	_check(not runner.visible, "presenter: an enemy unit out of view is hidden")
 	_check(not wall.visible, "presenter: an enemy structure out of view is hidden")
 	_check(hunter.visible, "presenter: own units stay shown")
@@ -612,7 +612,7 @@ func _test_presentation_follows_vision() -> void:
 
 	_place(hunter, Vector2.ZERO)
 	_vision.update_vision()
-	presenter._process(0.0)
+	presenter._process(EntityVisionPresenter.BUILDING_SECONDS)
 	_check(runner.visible and wall.visible, "presenter: entities return when they re-enter vision")
 	_end()
 

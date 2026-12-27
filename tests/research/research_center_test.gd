@@ -132,10 +132,36 @@ func _test_collector_rules() -> void:
 	_eq(_place(ConstructionManager.COLLECTOR_HUB, 1), ConstructionManager.PlaceResult.REJECTED, "but not two")
 	GameManager.set_research_level(OWNER, ResearchCatalog.MINERAL_COLLECTORS, 2)
 	_eq(_place(ConstructionManager.COLLECTOR_HUB, 1), ConstructionManager.PlaceResult.PLACED, "level 2 allows the second")
+	_test_drone_production(def)
 	_clear_placed()
 	GameManager.set_research_level(OWNER, ResearchCatalog.MINERAL_COLLECTORS, 0)
 	GameManager.set_research_level(OWNER, ResearchCatalog.CRYSTAL_EXTRACTORS, 0)
 	_set_crystals(BUDGET)
+
+
+## The Hub builds drones for Crystals, one after the other, up to a limit per finished Hub.
+func _test_drone_production(def: BuildingDef) -> void:
+	var hub := _placed(BuildingDef.Kind.COLLECTOR_HUB)
+	hub.process_mode = Node.PROCESS_MODE_DISABLED
+	_set_crystals(def.collector_drone_cost * (def.collector_drone_limit + 2))
+	_check(not _construction._server_drone(OWNER, hub.name), "no drones while the Hub is being built")
+	hub.server_tick(def.build_seconds_for_level(1))
+	_check(not _construction._server_drone(OWNER + 1, hub.name), "nor for somebody else")
+	var before := GameManager.crystals_for(OWNER)
+	for i in def.collector_drone_limit:
+		_check(_construction._server_drone(OWNER, hub.name), "drone %d is ordered" % (i + 1))
+	_near(before - GameManager.crystals_for(OWNER), def.collector_drone_cost * def.collector_drone_limit, "each costs its price")
+	_check(not _construction._server_drone(OWNER, hub.name), "not more than the limit")
+	hub.server_tick(def.collector_drone_seconds * 0.5)
+	_eq(get_tree().get_node_count_in_group(CollectorDrone.GROUP), 0, "a drone takes its time")
+	hub.server_tick(def.collector_drone_seconds * 0.5)
+	_eq(get_tree().get_node_count_in_group(CollectorDrone.GROUP), 1, "then it leaves the Hub")
+	var drone := get_tree().get_first_node_in_group(CollectorDrone.GROUP) as CollectorDrone
+	_eq(drone.owner_peer_id, OWNER, "and belongs to the player")
+	_eq(hub.drone_factory().queued, def.collector_drone_limit - 1, "the next one is in work")
+	_eq(HudMode.resolve(drone, OWNER, true), HudMode.Mode.NONE, "a selected drone builds nothing")
+	drone.free()
+	_check(hub.drone_factory().has_room(), "a lost drone makes room for a new one")
 
 
 func _place(key: String, slot: int) -> ConstructionManager.PlaceResult:
@@ -143,8 +169,9 @@ func _place(key: String, slot: int) -> ConstructionManager.PlaceResult:
 
 
 func _placed(kind: BuildingDef.Kind) -> Building:
-	for building: Building in _construction.buildings_root.get_children():
-		if building.def.kind == kind and not building.is_queued_for_deletion():
+	for node in _construction.buildings_root.get_children():
+		var building := node as Building
+		if building != null and building.def.kind == kind and not building.is_queued_for_deletion():
 			return building
 	return null
 
@@ -459,7 +486,7 @@ func _select(building: Building) -> void:
 
 
 func _refresh() -> void:
-	_panel._process(0.0)
+	_panel._process(BuildingPanel.REFRESH_SECONDS)
 
 
 func _unhandled_key(code: Key) -> void:

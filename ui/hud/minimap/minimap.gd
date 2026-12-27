@@ -6,6 +6,10 @@ extends Control
 ## LMB recenters the camera. RMB issues a move. A-armed LMB issues attack-move.
 
 const MAP_INSET := 3.0
+## Seconds between two drawings of the dots and the fog.
+const REDRAW_SECONDS := 1.0 / 15.0
+
+var _wait := 0.0
 
 @export var map_bounds: Rect2 = PlateauMap.world_bounds()
 ## The picture of the map that is played; set in the scene only for the editor.
@@ -38,8 +42,10 @@ func _ready() -> void:
 	set_process(true)
 
 
-func _process(_delta: float) -> void:
-	if _dots != null:
+func _process(delta: float) -> void:
+	_wait -= delta
+	if _dots != null and _wait <= 0.0:
+		_wait = REDRAW_SECONDS
 		_dots.queue_redraw()
 
 

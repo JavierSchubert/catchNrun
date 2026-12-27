@@ -109,16 +109,18 @@ More income after the one Crystal Mine (user request 2026-12-26): slim pumps on 
 Second currency of the Runners (`GameManager.players[peer]["minerals"]`), needed for the high structure levels (`construction.README.md` §7.1). Runners have to leave the base for it.
 
 - **Unlock:** the research Mineral Mining (Base tab), itself locked until 2 research levels are finished. Its level sets the load: 2 / 3 / 4 Minerals.
-- **Deposits:** violet crystal outcrops in the lowland (`MineralField`, `src/economy/minerals/`). The Volcano map marks 8 places (`Deposits/Deposit*`), 4 of them hold 16 Minerals at a time; bigger maps have more of both (`maps.README.md`), and on the winter map the deposits are presents. A dry one comes back at another free place after 45 s. They show in the world and on the minimap once seen.
+- **Deposits:** violet crystal outcrops in the lowland (`MineralField`, `src/economy/minerals/`). The Volcano map marks 8 places (`Deposits/Deposit*`), 4 of them hold 1000 Minerals at a time; bigger maps have more of both (`maps.README.md`), and on the winter map the deposits are presents. A dry one comes back at another free place after 45 s. They show in the world and on the minimap once seen.
 - **Digging:** right-click a deposit. The Runner walks there and digs one load every 4 s, until the deposit is dry. Any other command or any damage stops it. Rules: `MineralMining`; host tick: `Unit.server_mine_tick`.
 - The Minerals go to the Runner who dug them. `GameManager.try_spend(peer, crystals, minerals)` takes both prices or nothing.
 
 ### 2.4. Collectors
 
-Late-game help (user request 2026-12-26): a **Collector Hub** (2 × 2, 10000 Crystals, 600 HP) sends a drone to the deposits, so its owner no longer has to leave the base. Research **Mineral Collectors** (Research Center Lv 3, needs Mineral Mining); its level is the number of Hubs a player may own (1 / 2 / 3). Data: `collector_*` in `balance/buildings/collector_hub.tres`; code: `CollectorDrone` (`src/economy/minerals/`), ticked by the host from `Building.server_tick`.
+Late-game help (user requests 2026-12-26 and 2026-12-27): a **Collector Hub** (2 × 2, 10000 Crystals, 600 HP) builds drones that fetch Minerals, so its owner no longer has to leave the base. Research **Mineral Collectors** (Research Center Lv 3, needs Mineral Mining); its level is the number of Hubs a player may own (1 / 2 / 3). Data: `collector_*` in `balance/buildings/collector_hub.tres`.
 
-- The drone hovers straight to the nearest deposit (walls and ledges do not stop it), digs 6 s, brings 4 Minerals home at 150 px/s. Digging yourself stays faster: a load of 2–4 every 4 s without the flight. Several drones pick different deposits.
-- **Hunter:** he sees the drone only where he has sight. Within 90 px he knocks it out: the load is lost, he gets 400 Crystals, and the Hub needs 30 s for a new drone. Following it leads him to the base; the Hub itself pays the usual bounty.
+- **Building drones:** select the Hub, `V`: 1000 Crystals, 12 s each, one after the other; at most 3 per finished Hub. Code: `DroneFactory` (part of the Hub), order: `ConstructionManager.request_drone`.
+- **Working:** without an order a drone flies to the nearest deposit (walls and ledges do not stop it), digs 6 s, brings 4 Minerals to the nearest Hub at 150 px/s, and starts again. Several drones pick different deposits. Digging yourself stays faster: a load of 2–4 every 4 s without the flight. Code: `CollectorDrone` (`src/economy/minerals/`).
+- **Orders:** a drone is selected like a unit; a double click or a drag takes several. Right-click a deposit = dig there from now on, an own Hub = bring the load home, anywhere else = fly there and wait. The minimap works too. A drone has a small sight of its own (260 px).
+- **Hunter:** he sees a drone only where he has sight. He attacks it like anything else: 120 HP, faster than it. He gets the usual Crystals per damage and 400 for the kill, and the load is lost. A drone survives the loss of its Hub, but needs another one to unload.
 
 ### 2.5. Runner Spending
 
@@ -214,27 +216,35 @@ Purchases apply `StatModifier`s via `ShopCatalog` (`src/shop/shop_catalog.gd`). 
 
 ### 4.1. Items and levels (WP-32 H-15, replaces the WP-23 stackable items)
 
-Six distinct items with **three levels** each. Every level adds the same bonus for its own price:
+Eight distinct items with **ten levels** each. Every level adds the same bonus for its own price:
 
 ```text
 level          = ShopCatalog.level_of(shop_inventory, id)     # levels (copies) already owned
-next price     = ShopCatalog.cost_for(entry, level) = level_costs[level]   # 1000 / 5000 / 25000
-top level      = ShopCatalog.is_max_level(entry, level)       # level >= max_level (3)
+next price     = ShopCatalog.cost_for(entry, level) = level_costs[level]
+top level      = ShopCatalog.is_max_level(entry, level)       # level >= max_level
 sell refund    = ShopCatalog.refund_for(entry, level) = cost_for(entry, level - 1)
 ```
 
 Data: `balance/shop/items/<id>.tres` (`ShopItemDef`: main bonus, optional second bonus, `max_level`, `level_costs`). An item without `level_costs` falls back to the WP-23 rule `cost_for(entry, level) = round(cost * cost_growth^level)`. The host checks the level cap and charges the price in `Unit._server_shop_buy`; the client only displays it. Selling removes the **last** level and refunds its price, so buying and then selling is always Crystal-neutral.
 
-| Item | Per level | Lv 1 | Lv 2 | Lv 3 |
-| --- | --- | ---: | ---: | ---: |
-| `shop_siege_hammer` Siege Hammer | +20 % Damage vs Structures (`STRUCTURE_DAMAGE`, only the Hunter's melee on a structure) | 1000 | 5000 | 25000 |
-| `shop_blade` Blade | +10 % Damage | 1000 | 5000 | 25000 |
-| `shop_armor` Armor | +10 Defense | 1000 | 5000 | 25000 |
-| `shop_bloodthirst` Bloodthirst | +10 % Lifesteal Chance, +3 Lifesteal Amount | 1000 | 5000 | 25000 |
-| `shop_boots` Boots | +5 % Movement Speed | 1000 | 5000 | 25000 |
-| `shop_vitality` Vitality | +60 Health (arrives filled), +1 HP Regen | 1000 | 5000 | 25000 |
+Every item has **10 levels**, and all items cost the same (user request 2026-12-27: the old 1000 / 5000 / 25000 were out of reach, and three levels too few):
 
-The shop is a slim **left dock** (WP-41, like the League of Legends shop; `ui/hud/widgets/hud_dock.gd`). Buy rows (`ui/hud/widgets/upgrade_row.gd`, 340×48) show the item name, what the next level adds, the price (green / red) and the owned level (`Lv N`); at level 3 the row reads **Max** and is disabled. The inventory shows one row per item with its level and the refund for its last level.
+| Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Crystals | 250 | 400 | 600 | 900 | 1400 | 2100 | 3200 | 4800 | 7200 | 11000 |
+
+| Item | Per level |
+| --- | --- |
+| `shop_siege_hammer` Siege Hammer | +15 % Damage vs Structures (`STRUCTURE_DAMAGE`, only the Hunter's melee on a structure) |
+| `shop_blade` Blade | +8 % Damage |
+| `shop_attack_speed` Swift Claws | +6 % Attack Speed |
+| `shop_crit` Keen Eye | +5 % Crit Chance |
+| `shop_armor` Armor | +8 Defense |
+| `shop_bloodthirst` Bloodthirst | +5 % Lifesteal Chance, +2 Lifesteal Amount |
+| `shop_boots` Boots | +3 % Movement Speed |
+| `shop_vitality` Vitality | +40 Health (arrives filled), +0.5 HP Regen |
+
+The shop is a slim **left dock** (WP-41, like the League of Legends shop; `ui/hud/widgets/hud_dock.gd`). Buy rows (`ui/hud/widgets/upgrade_row.gd`, 340×48) show the item name, what the next level adds, the price (green / red) and the owned level (`Lv N / 10`); at the last level the row reads **Max** and is disabled. The inventory shows one row per item with its level and the refund for its last level.
 
 Crystal costs in the shop (and elsewhere) use the painted currency icon `crystal_currency_128.png` via `BuildingIcons.crystal_icon()`.
 
@@ -251,9 +261,9 @@ RMB Item Shop (in range)
 
 The shop must use the Stats system instead of implementing separate stat calculations. XP level-up rewards remain separate.
 
-### 4.2. Income against prices (2026-12-26)
+### 4.2. Income against prices (2026-12-27)
 
-Model in `tests/balance/balance_curve_report` (H-1): one Runner who puts 30 % of his income into Walls and Towers, a Hunter who hits something 35 % of the time and always buys the cheapest next level. **All 18 shop levels cost 186000.** The goals: first level within 4 min, every item once after 10 min, not everything after 30 min. Run the report for the current numbers.
+Model in `tests/balance/balance_curve_report` (H-1): one Runner who puts 30 % of his income into Walls and Towers, a Hunter who hits something 35 % of the time and always buys the cheapest next level. **All 80 shop levels cost 254800** (2026-12-27: about 16 levels after 5 min, 30 after 10 min, 59 after 30 min). The goals: first level within 4 min, every item once after 10 min, not everything after 30 min. Run the report for the current numbers.
 
 ## 5. Economy Configuration
 
@@ -275,7 +285,7 @@ balance/buildings/<name>.tres cost_per_level / hp_per_level (+ base_cost, cost_g
                         shield_recharge_* (wall, once researched),
                         tower_damage_growth + tower_base_stats (tower),
                         heal_radius, heal_amount, heal_interval, heal_amount_growth (heal tower)
-balance/shop/items/<id>.tres  shop item bonuses, max_level, level_costs (1000 / 5000 / 25000)
+balance/shop/items/<id>.tres  shop item bonuses, max_level, level_costs
 not implemented yet     hunter_passive_crystal_income, hunter_passive_income_interval
 ```
 

@@ -22,6 +22,9 @@ int fog_level_at(vec2 uv) {
 	return int(texture(level_tex, uv).r * 255.0 + 0.5);
 }
 
+// Light of everything that stands still (structures), drawn once when it changes (fog_lit.gdshader).
+uniform sampler2D lit_tex : filter_linear, repeat_disable, hint_default_black;
+
 // 1.0 = fully lit, 0.0 = outside every circle a source on a matching level casts.
 float fog_vision_at(vec2 world, int level) {
 	float vis = 0.0;
@@ -38,4 +41,9 @@ float fog_vision_at(vec2 world, int level) {
 		vis = max(vis, 1.0 - smoothstep(s.z - edge_feather, s.z, d));
 	}
 	return vis;
+}
+
+// The moving sources drawn live over the light of the structures.
+float fog_light_at(vec2 uv) {
+	return max(fog_vision_at(fog_world_pos(uv), fog_level_at(uv)), texture(lit_tex, uv).r);
 }

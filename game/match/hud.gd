@@ -36,6 +36,11 @@ const STATUS_LEFT := 488.0
 @onready var _hunter_upgrade_panel: Control = %HunterUpgradePanel
 @onready var _resource_bar: Control = %ResourceBar
 
+## Seconds between two refreshes of the texts and the selection panel; a new selection shows at once.
+const REFRESH_SECONDS := 1.0 / 15.0
+
+var _refresh_wait := 0.0
+var _refreshed_for: Variant = null
 var _winner := ""
 var _layout_signature := ""
 
@@ -54,7 +59,14 @@ func _ready() -> void:
 	_refresh()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_refresh_wait -= delta
+	var manager := SelectionQueries.manager(get_tree())
+	var selected: Node = manager.selected if manager != null else null
+	if _refresh_wait > 0.0 and selected == _refreshed_for:
+		return
+	_refresh_wait = REFRESH_SECONDS
+	_refreshed_for = selected
 	_refresh()
 	## Layout only when role / upgrade visibility / size signature changes.
 	_layout_chrome(false)

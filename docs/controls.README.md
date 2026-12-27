@@ -72,7 +72,11 @@ Own-group green takes priority over the Hunter red when the local player is the 
 
 #### Double-click type select (own buildings)
 
-Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy actions apply to the whole group. Upgrade with the kind's build key (**W** wall, **T** tower, **C** mine, **H** heal tower; WP-33 — no stat picks). Press **D** to destroy (inline "Are you sure?" — **D** / Enter confirms, **N** / Esc cancels). Single-click and drag-box selection remain single-entity.
+Double-clicking one of the local player's own structures selects every owned structure of the same kind (`BuildingDef.Kind`). All selected buildings show selection circles; the BuildingPanel Upgrade / Destroy actions apply to the whole group. Upgrade with the kind's build key (**W** wall, **T** tower, **C** mine, **H** heal tower; WP-33 — no stat picks). Press **D** to destroy (inline "Are you sure?" — **D** / Enter confirms, **N** / Esc cancels). Single-click selection remains single-entity.
+
+#### Collector drones
+
+Own drones (`economy.README.md` §2.4) are selected with a click; a double click takes all of them, a drag box all in it (unless the own Runner stands in the box: then he may be selected instead). With drones selected, right-click a mineral deposit = dig there, an own Collector Hub = bring the load home, anywhere else = fly there; also on the minimap.
 
 #### Drag-box selection
 
@@ -318,7 +322,7 @@ While the local Runner has their unit selected (`UNIT_BUILD`) — build grid (2 
 | `C` | `[C] Mine` | Arm / toggle Crystal Mine placement |
 | `H` | `[H] Heal Tower` | Arm / toggle Heal Tower placement (WP-24) |
 | `R` | `[R] Research` | Arm / toggle **Research Center** placement (WP-27; one per player, like the Crystal Mine) |
-| `V` | `[V] Collector` | Arm / toggle **Collector Hub** placement (needs the research Mineral Collectors) |
+| `V` | `[V] Collector` | Arm / toggle **Collector Hub** placement (needs the research Mineral Collectors); with a Collector Hub selected: build a drone |
 | `E` | `[E] Extractor` | Arm / toggle **Crystal Extractor** placement (needs the research Crystal Extractors) |
 | `1`–`6` | `+32` … `+640` | Pick the Extractor tier and arm it (researched tiers only) |
 

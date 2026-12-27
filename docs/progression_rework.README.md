@@ -65,6 +65,8 @@ The Hunter has **four slots Q / W / E / R** and picks them from a **pool of six 
 
 ### 3.3 Item shop
 
+> **Since 2026-12-27:** eight items (new: Swift Claws = attack speed, Keen Eye = crit chance) with ten cheaper levels each; the current table is in `economy.README.md` §4.1. Below is the first version.
+
 | Item | Per level (3 levels) | Price Lv 1 / 2 / 3 |
 | --- | --- | --- |
 | Siege Hammer | +20 % damage against structures | 1000 / 5000 / 25000 |
