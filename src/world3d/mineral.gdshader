@@ -3,7 +3,7 @@ shader_type spatial;
 // Alpha of the vertex colour = self-lit share. Stencil 0 as in model.gdshader.
 stencil_mode write, compare_always, 0;
 
-instance uniform vec4 tint : instance_index(0) = vec4(1.0);
+uniform vec4 tint = vec4(1.0);
 
 void fragment() {
 	float lit = COLOR.a;

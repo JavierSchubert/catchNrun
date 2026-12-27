@@ -20,6 +20,7 @@ var _failed := 0
 func _ready() -> void:
 	_test_catalog()
 	_test_models()
+	_test_shader_values()
 	_test_world_position()
 	_test_ground_height()
 	_test_screen_conversion()
@@ -97,6 +98,28 @@ func _brightness(picture: Image) -> float:
 
 func _file(texture: Texture2D) -> String:
 	return texture.resource_path.get_file().get_basename()
+
+
+## Web builds draw only 16 meshes with instance uniforms, so no shader may have one; two models of
+## one kind still have values of their own, also after a change of skin.
+func _test_shader_values() -> void:
+	for folder in ["res://src/world3d/", "res://src/vision/"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension() in ["gdshader", "gdshaderinc"]:
+				for line in FileAccess.get_file_as_string(folder + file).split("\n"):
+					_check(not line.begins_with("instance uniform"), "%s has no instance uniform" % file)
+	var red := ModelView.create(&"runner_core")
+	var plain := ModelView.create(&"runner_core")
+	red.set_shader_value(&"tint", Color.RED)
+	red.set_shader_value(&"team_color", Color.BLUE)
+	red.wear(&"dark")
+	var meshes := [red, plain].map(func(view: ModelView) -> ShaderMaterial:
+		return (view.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override)
+	_check(meshes[0].get_shader_parameter("tint") == Color.RED and meshes[1].get_shader_parameter("tint") != Color.RED,
+		"a value belongs to one model")
+	_check((meshes[0].next_pass as ShaderMaterial).get_shader_parameter("team_color") == Color.BLUE, "the outline gets its value too")
+	red.free()
+	plain.free()
 
 
 func _test_models() -> void:
@@ -582,8 +605,7 @@ func _test_effects(models: EntityModels, camera: Camera2D, runner: Unit, hunter:
 
 
 func _shader_value(model: EntityModel, parameter: StringName) -> Color:
-	var mesh := model.view.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	return mesh.get_instance_shader_parameter(parameter)
+	return model.view.shader_value(parameter)
 
 
 func _frames(count: int) -> void:

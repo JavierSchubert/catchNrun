@@ -4,11 +4,11 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, blend_premul_alpha, shadows_disabled, depth_draw_never, fog_disabled;
 
 // Alpha = strength.
-instance uniform vec4 color : source_color, instance_index(0) = vec4(0.12, 0.77, 0.94, 1.0);
+uniform vec4 color : source_color = vec4(0.12, 0.77, 0.94, 1.0);
 // Cells: x = half width, y = radius of the glow at the start, z = at the end; w = 1: pointed start (a shot).
-instance uniform vec4 shape : instance_index(1) = vec4(0.05, 0.1, 0.15, 0.0);
+uniform vec4 shape = vec4(0.05, 0.1, 0.15, 0.0);
 // How much the beam waves and flows, and an offset so that beams differ.
-instance uniform vec2 motion : instance_index(2) = vec2(1.0, 0.0);
+uniform vec2 motion = vec2(1.0, 0.0);
 
 // Drawn a little in front of its place, so that the glow is not cut off by the surface it hits.
 const float LIFT = 0.3;
