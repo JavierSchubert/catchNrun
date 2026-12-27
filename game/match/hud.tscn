@@ -64,6 +64,7 @@ offset_top = -162.0
 offset_right = 236.0
 offset_bottom = -16.0
 grow_vertical = 0
+map_bounds = Rect2(-2304, -1536, 4608, 3072)
 
 [node name="MatchTimer" parent="Root" unique_id=1595046475 instance=ExtResource("9_timer")]
 unique_name_in_owner = true
