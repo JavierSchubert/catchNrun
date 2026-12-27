@@ -410,6 +410,11 @@ func apply_damage(amount: float, hunter_peer := -1) -> float:
 	return applied
 
 
+## How much more HP this level has than its price is worth (BuildingDef.toughness).
+func toughness() -> float:
+	return def.toughness_for_level(level) if def != null else 1.0
+
+
 ## Host-only. Restores health, never the shield (that recharges on its own). A structure
 ## still under its first construction cannot be repaired; an upgrading one can.
 func repair(amount: float) -> float:
@@ -571,12 +576,12 @@ func _tick_emergency_heal(delta: float) -> void:
 func _heal_pulse(amount: float) -> void:
 	var shield_share := BaseResearchEffects.shield_restore_share(owner_peer_id)
 	for structure in heal_pulse_targets():
-		var healed := structure.repair(amount)
+		var healed := structure.repair(amount * structure.toughness())
 		if healed >= 1.0:
 			_spawn_floating_number_on(structure, healed, FloatingNumber.Kind.REGEN)
 		## Shield Restore research (WP-27): the pulse also refills the shield.
 		if shield_share > 0.0 and structure.shield.has_shield():
-			structure.shield.restore(amount * shield_share)
+			structure.shield.restore(amount * structure.toughness() * shield_share)
 			structure.sync_current_shield = structure.shield.current
 
 
@@ -837,7 +842,7 @@ func _apply_derived_stats() -> void:
 
 ## Rebuilds the tower's modifiers from its level: ranged damage x def.tower_damage_multiplier
 ## (1.15^(level-1), WP-33 R-3). The multiplier is applied as one PERCENT modifier, so the
-## level growth compounds (x1.15 per level) instead of summing. Only RANGED_DAMAGE, not
+## level growth compounds (tower_damage_growth) instead of summing. Only RANGED_DAMAGE, not
 ## StatModifier.Scope.ALL_DAMAGE: a tower never swings melee and CombatDamage.resolve_ranged()
 ## reads this one stat.
 func _rebuild_tower_stats() -> void:

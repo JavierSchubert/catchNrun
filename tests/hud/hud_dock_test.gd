@@ -18,6 +18,7 @@ const SHOP_PANEL_SCENE := preload("res://ui/hud/item_shop_panel/item_shop_panel.
 const RESEARCH_PANEL_SCENE := preload("res://ui/hud/research_panel/research_panel.tscn")
 const SELECTION_SCRIPT := preload("res://src/selection/selection_manager.gd")
 const HudDock := preload("res://ui/hud/widgets/hud_dock.gd")
+const INVENTORY_SCRIPT := preload("res://ui/hud/hunter_inventory_panel.gd")
 const LOCAL_PEER := 1
 
 var _failures: PackedStringArray = PackedStringArray()
@@ -25,6 +26,7 @@ var _world: Node2D
 var _selection: SelectionManager
 var _shop_panel: ItemShopPanel
 var _research_panel: ResearchPanel
+var _inventory: Panel
 var _hunter: Unit
 var _shop: ItemShop
 
@@ -42,6 +44,7 @@ func _ready() -> void:
 	await _test_shop_world_rmb_closes_and_moves()
 	await _test_shop_world_lmb_closes()
 	await _test_shop_dock_clicks()
+	await _test_inventory_sells()
 	await _test_shop_escape()
 	await _test_shop_walk_away()
 	await _test_research_follows_selection()
@@ -68,12 +71,16 @@ func _build_scene() -> void:
 	_shop = SHOP_SCENE.instantiate() as ItemShop
 	_shop.name = "DockShop"
 	_world.add_child(_shop)
-	_shop.global_position = Vector2(2000, 2000)
+	_shop.global_position = Vector2(1200, 900) ## Inside the map: units are clamped to it.
 	_hunter = HUNTER_SCENE.instantiate() as Unit
 	_hunter.name = str(LOCAL_PEER) ## Unit reads its peer id from the node name.
 	_world.add_child(_hunter)
 	var ui := CanvasLayer.new()
 	add_child(ui)
+	_inventory = INVENTORY_SCRIPT.new()
+	_inventory.position = Vector2(700, 800)
+	_inventory.size = Vector2(134, 200)
+	ui.add_child(_inventory)
 	_shop_panel = SHOP_PANEL_SCENE.instantiate() as ItemShopPanel
 	ui.add_child(_shop_panel)
 	_research_panel = RESEARCH_PANEL_SCENE.instantiate() as ResearchPanel
@@ -127,6 +134,32 @@ func _test_shop_dock_clicks() -> void:
 	await get_tree().process_frame
 	_check(not _shop_panel.is_open(), "RMB on the dock closes the shop")
 	_eq(_hunter.movement.has_order(), had_order, "RMB on the dock is not a move command")
+
+
+## The HUD inventory: one slot per item; with the shop open a click sells a level and the shop
+## stays open, without it a click does nothing.
+func _test_inventory_sells() -> void:
+	await _stand_at_shop()
+	_hunter.shop_inventory = PackedStringArray()
+	for id in ["shop_blade", "shop_blade", "shop_armor"]:
+		_hunter._server_shop_buy(id)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_inventory.visible, "the Hunter sees his inventory")
+	_eq(_inventory.slot_count(), ShopCatalog.slots_for_role(RoleConfig.Role.HUNTER), "it has every slot")
+	var slot := _inventory.find_child("Slot1", true, false) as Button
+	_eq((slot.get_node("Level") as Label).text, "2", "the first slot shows the Blade's level")
+	_click(MOUSE_BUTTON_LEFT, slot.get_global_rect().get_center())
+	await get_tree().process_frame
+	_eq(_hunter.shop_inventory.size(), 3, "away from the shop dock a click sells nothing")
+	_shop_panel.open_shop()
+	_click(MOUSE_BUTTON_LEFT, slot.get_global_rect().get_center())
+	await get_tree().process_frame
+	_eq(ShopCatalog.level_of(_hunter.shop_inventory, "shop_blade"), 1, "with the shop open the click sells a level")
+	_check(_shop_panel.is_open(), "and the shop stays open")
+	_shop_panel.close_shop()
+	_hunter._server_shop_sell_item("shop_blade")
+	_hunter._server_shop_sell_item("shop_armor")
 
 
 func _test_shop_escape() -> void:

@@ -55,6 +55,7 @@ const DISPLAY_NAMES := {
 
 ## Stats whose flat value is a fraction and reads as a percentage.
 const _CHANCE_STATS := {
+	StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER: true,
 	StatBlock.Stat.CRITICAL_CHANCE: true,
 	StatBlock.Stat.LIFESTEAL_CHANCE: true,
 	StatBlock.Stat.LUCK: true,

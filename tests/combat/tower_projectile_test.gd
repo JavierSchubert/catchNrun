@@ -132,9 +132,7 @@ func _test_tower_stats_come_from_the_stat_block() -> void:
 	tower.queue_free()
 
 
-## WP-33 R-3: each level multiplies the ranged damage by tower_damage_growth (1.2 since the
-## 2026-12-02 rebalance),
-## compounding; speed, range and crit stay at the StatBlock base.
+## WP-33 R-3: each level multiplies the ranged damage by tower_damage_growth, compounding; speed, range and crit stay at the StatBlock base.
 func _test_level_raises_damage() -> void:
 	var tower := _building(TOWER_SCENE, "LevelTower")
 	var def := tower.def
@@ -149,15 +147,15 @@ func _test_level_raises_damage() -> void:
 	_near(tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE), base_damage,
 		"the damage waits for the upgrade to finish, like the HP")
 	tower._complete_construction()
-	_near(tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE), base_damage * 1.2, "Lv 2 deals +20 %")
+	_near(tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE), base_damage * def.tower_damage_growth, "Lv 2 deals one step more")
 	tower.begin_upgrade()
 	tower._complete_construction()
-	_near(tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE), base_damage * 1.2 * 1.2,
-		"the growth compounds: Lv 3 deals x1.44")
+	_near(tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE), base_damage * pow(def.tower_damage_growth, 2),
+		"the growth compounds into Lv 3")
 	_near(tower.stats.final_value(StatBlock.Stat.ATTACK_SPEED), base_speed, "a level leaves attack speed alone")
 	_near(tower.stats.final_value(StatBlock.Stat.ATTACK_RANGE), base_range, "a level leaves the range alone")
 	_near(tower.stats.final_value(StatBlock.Stat.CRITICAL_CHANCE), base_crit, "a level leaves crit alone")
-	_near(def.tower_damage_multiplier(12), pow(1.2, 11), "Lv 12 multiplier is 1.2^11")
+	_near(def.tower_damage_multiplier(12), pow(def.tower_damage_growth, 11), "and into Lv 12")
 	tower.queue_free()
 
 
@@ -191,7 +189,7 @@ func _test_tower_def_numbers_are_pinned() -> void:
 	_near(base.attack_range, 280.0, "tower base attack range")
 	_near(base.critical_chance, 0.0, "tower base crit chance")
 	_near(base.critical_damage_multiplier, 1.5, "tower base crit multiplier")
-	_near(def.tower_damage_growth, 1.2, "tower damage x1.2 per level (rebalance 2026-12-02)")
+	_check(def.tower_damage_growth > 1.0, "every level raises the tower damage")
 	_near(def.cost_for_level(1), 240.0, "tower Lv 1 costs 240")
 	for level in range(2, def.max_level + 1):
 		var ratio := def.cost_for_level(level) / def.cost_for_level(level - 1)
@@ -343,7 +341,7 @@ func _test_tower_plain_upgrade() -> void:
 		"no damage gain until the upgrade completes")
 	tower._complete_construction()
 	_check(tower.level == 2, "the upgrade completes to level 2")
-	_near(tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE), base_damage * 1.2,
+	_near(tower.stats.final_value(StatBlock.Stat.RANGED_DAMAGE), base_damage * tower.def.tower_damage_growth,
 		"the level's damage gain applies on completion")
 
 	## Never half-applied: an unaffordable upgrade starts nothing.

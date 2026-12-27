@@ -191,6 +191,14 @@ func obstacle_bodies() -> Array[StaticBody2D]:
 	return bodies
 
 
+## The bodies around the plateaus that a Runner jumps over (NavigationMap): cliff rims, the bands
+## below them and the rails beside the ramps. Lava, water, props and the border stay in the way.
+func cliff_bodies() -> Array[StaticBody2D]:
+	return obstacle_bodies().filter(func(body: StaticBody2D) -> bool:
+		var id := str(body.name)
+		return id.begins_with("Cliff") or id.begins_with("Band") or id.begins_with("Rail"))
+
+
 ## The ArenaMap in the tree (null in tests without a map).
 static func find_in(tree: SceneTree) -> ArenaMap:
 	if tree == null:

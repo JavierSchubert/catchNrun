@@ -46,6 +46,26 @@ static func level_of(inventory: PackedStringArray, item_id: String) -> int:
 	return level
 
 
+## The items in the inventory in the order they were first bought: one slot each.
+static func slot_items(inventory: PackedStringArray) -> PackedStringArray:
+	var result: PackedStringArray = []
+	for owned in inventory:
+		if not result.has(str(owned)):
+			result.append(str(owned))
+	return result
+
+
+## Inventory slots of the role (0 = it has no inventory).
+static func slots_for_role(role: int) -> int:
+	return HUNTER_CATALOG.slots if HUNTER_CATALOG != null and role == HUNTER_CATALOG.role else 0
+
+
+## True when `item_id` can go into the inventory: it is there already or a slot is free.
+static func has_room(inventory: PackedStringArray, item_id: String) -> bool:
+	var used := slot_items(inventory)
+	return used.has(item_id) or HUNTER_CATALOG == null or used.size() < HUNTER_CATALOG.slots
+
+
 ## Highest level of the item (0 = no limit).
 static func max_level_of(entry: Dictionary) -> int:
 	return int(entry.get("max_level", 0))
@@ -79,24 +99,65 @@ static func refund_for(entry: Dictionary, level: int) -> float:
 	return cost_for(entry, level - 1)
 
 
-## The stat bonuses one level adds: [{stat, value, percent}, ...] (main bonus first).
-static func bonuses(entry: Dictionary) -> Array[Dictionary]:
+## Refund for selling the whole item: the prices of all its levels.
+static func refund_all(entry: Dictionary, level: int) -> float:
+	var total := 0.0
+	for owned in range(1, level + 1):
+		total += refund_for(entry, owned)
+	return total
+
+
+## The stat bonuses the next level adds when `owned` levels are already there:
+## [{stat, value, percent}, ...] (main bonus first).
+static func bonuses(entry: Dictionary, owned := 0) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	if entry.is_empty():
 		return list
 	list.append({
 		"stat": int(entry.get("stat", 0)),
-		"value": float(entry.get("value", 0.0)),
+		"value": _grown(entry, "value", "value_growth", "percent", owned),
 		"percent": bool(entry.get("percent", false)),
 	})
 	var second := int(entry.get("secondary_stat", -1))
 	if second >= 0:
 		list.append({
 			"stat": second,
-			"value": float(entry.get("secondary_value", 0.0)),
+			"value": _grown(entry, "secondary_value", "secondary_growth", "secondary_percent", owned),
 			"percent": bool(entry.get("secondary_percent", false)),
 		})
 	return list
+
+
+static func icon_of(entry: Dictionary) -> Texture2D:
+	return StatIcons.icon_large(int(entry.get("stat", 0)))
+
+
+## Crit Chance and Crit Damage share one picture; the second item wears it in red.
+static func icon_tint(entry: Dictionary) -> Color:
+	return Color(1.0, 0.45, 0.4) if int(entry.get("stat", -1)) == StatBlock.Stat.CRITICAL_DAMAGE_MULTIPLIER else Color.WHITE
+
+
+## What `level` levels add together, in the shape of bonuses().
+static func total_bonuses(entry: Dictionary, level: int) -> Array[Dictionary]:
+	var totals := bonuses(entry)
+	for bonus in totals:
+		bonus.value = 0.0
+	for owned in level:
+		var step := bonuses(entry, owned)
+		for i in totals.size():
+			totals[i].value += step[i].value
+	return totals
+
+
+## The first level adds exactly the value of the .tres; later ones are rounded to readable steps
+## (whole percent, half points).
+static func _grown(entry: Dictionary, value_key: String, growth_key: String, percent_key: String, owned: int) -> float:
+	var first := float(entry.get(value_key, 0.0))
+	var growth := float(entry.get(growth_key, 1.0))
+	if owned <= 0 or growth == 1.0:
+		return first
+	var fraction := bool(entry.get(percent_key, false)) or absf(first) < 0.5
+	return snappedf(first * pow(growth, owned), 0.01 if fraction else 0.5)
 
 
 static func display_name(entry: Dictionary) -> String:
@@ -104,10 +165,10 @@ static func display_name(entry: Dictionary) -> String:
 	return shown if not shown.is_empty() else str(entry.get("id", "?"))
 
 
-## "+10% Lifesteal Chance, +3 Lifesteal Amount" — what one level adds.
-static func format_bonus(entry: Dictionary) -> String:
+## "+10% Lifesteal Chance, +3 Lifesteal Amount" — what the next level adds.
+static func format_bonus(entry: Dictionary, owned := 0) -> String:
 	var parts: PackedStringArray = []
-	for bonus in bonuses(entry):
+	for bonus in bonuses(entry, owned):
 		parts.append(StatIcons.format_bonus(int(bonus.stat), float(bonus.value), bool(bonus.percent)))
 	return ", ".join(parts)
 
@@ -115,16 +176,16 @@ static func format_bonus(entry: Dictionary) -> String:
 ## What `level` levels add together ("+30% Damage vs Structures").
 static func format_total(entry: Dictionary, level: int) -> String:
 	var parts: PackedStringArray = []
-	for bonus in bonuses(entry):
-		parts.append(StatIcons.format_bonus(int(bonus.stat), float(bonus.value) * level, bool(bonus.percent)))
+	for bonus in total_bonuses(entry, level):
+		parts.append(StatIcons.format_bonus(int(bonus.stat), float(bonus.value), bool(bonus.percent)))
 	return ", ".join(parts)
 
 
-## One StatModifier per bonus of one level.
-static func make_modifiers(entry: Dictionary) -> Array[StatModifier]:
+## One StatModifier per bonus of the level bought when `owned` levels were already there.
+static func make_modifiers(entry: Dictionary, owned := 0) -> Array[StatModifier]:
 	var modifiers: Array[StatModifier] = []
 	var item_id := str(entry.get("id", ""))
-	for bonus in bonuses(entry):
+	for bonus in bonuses(entry, owned):
 		var modifier := StatModifier.new()
 		modifier.stat = int(bonus.stat) as StatBlock.Stat
 		modifier.value = float(bonus.value)

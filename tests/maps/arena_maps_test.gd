@@ -69,6 +69,7 @@ func _test_map(id: StringName) -> void:
 	_test_vision_levels()
 	_test_gate_cells_placeable()
 	_test_reachability("open map", [], true, true)
+	_test_cliff_jumps("open map")
 	await _build_gates(false)
 	_test_reachability("all gates built", [], null, false)
 	await _clear_walls()
@@ -79,6 +80,7 @@ func _test_map(id: StringName) -> void:
 	_test_ramp_slots_placeable()
 	await _build_ramp_tops(false)
 	_test_reachability("ramp tops walled", [], false, false)
+	_test_cliff_jumps("ramp tops walled")
 	await _clear_walls()
 	await _build_ramp_tops(true)
 	_test_reachability("ramp tops with their middle left free", [], true, false)
@@ -323,6 +325,36 @@ func _test_ways(label: String, radius: float, plateau: int, reachable: bool) -> 
 		"%s: a body of %d px %s plateau %d (ends at %s)" % [label, radius, "finds the way to" if reachable else "stops below", plateau, way[-1]])
 	for i in way.size():
 		_check(_free(way[i], radius - NavigationMap.SQUEEZE), "%s: waypoint %d to plateau %d is free" % [label, i, plateau])
+
+
+## A Runner gets onto every plateau and down again without needing the ramp. A jump starts and
+## lands on free ground, is as short as a cliff is wide and never crosses lava, water or props.
+func _test_cliff_jumps(label: String) -> void:
+	var radius := RUNNER_CONFIG.body_radius
+	var cliffs: Array[RID] = []
+	for body in _map.cliff_bodies():
+		cliffs.append(body.get_rid())
+	_check(cliffs.size() >= _map.ramp_count(), "the map names its cliffs")
+	var longest := 0.0
+	for plateau in range(1, _map.ramp_count() + 1):
+		var top := _map.plateau_point(plateau)
+		for way: Array in [[_map.shop_position(), top], [top, _map.shop_position()]]:
+			var route := NavigationPaths.climbing(way[0], way[1], _map, radius)
+			var points: PackedVector2Array = route.points
+			var jumps: PackedByteArray = route.jumps
+			_eq(jumps.size(), points.size(), "one jump mark per waypoint")
+			_check(points[-1].distance_to(way[1]) < 1.0, "%s: a Runner gets from %s to %s" % [label, way[0], way[1]])
+			for i in points.size():
+				_check(_free(points[i], radius - NavigationMap.SQUEEZE), "%s: he stands free at %s" % [label, points[i]])
+				if jumps[i] == 0:
+					continue
+				_check(i > 0, "a jump has a take-off point")
+				longest = maxf(longest, points[i].distance_to(points[i - 1]))
+				var over := PhysicsRayQueryParameters2D.create(points[i - 1], points[i], PhysicsLayers.OBSTACLE, cliffs)
+				_check(get_viewport().world_2d.direct_space_state.intersect_ray(over).is_empty(),
+					"%s: the jump %s -> %s crosses only cliffs" % [label, points[i - 1], points[i]])
+	print("[map] %s: longest cliff jump %.0f px" % [label, longest])
+	_check(longest < 420.0, "%s: jumps are as short as the cliffs (longest %.0f px)" % [label, longest])
 
 
 func _flood(start: Vector2, radius: float) -> Dictionary:

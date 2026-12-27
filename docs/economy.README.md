@@ -77,13 +77,13 @@ cost(level) = cost_per_level[level - 1]                     # ≈ base_cost * co
 | Heal Tower | 300 | ×1.35 | 12 |
 | Research Center | 800 | 800 / 4000 / 15000 | 3 |
 
-Why ×1.35 and max level 12 (2026-12-02): with ×1.6 per level but only +15–20 % value, Lv 20 was unreachable (Wall 161k, Tower 484k Crystals in total) and upgrading was 10–30× worse than spamming Lv 1 buildings. Now Lv 12 costs in total 8,130 (Wall), 24,435 (Tower) and 30,535 (Heal Tower), i.e. 30–113 s of a max-level Mine (E-2), and each level is worth more: Wall HP ×1.25, Tower damage ×1.2, Heal ×1.2 per level. Upgrading stays less efficient per Crystal than building new — the price of space (plateaus, ramp gates).
+Why ×1.35 and max level 12 (2026-12-02): with ×1.6 per level but only +15–20 % value, Lv 20 was unreachable (Wall 161k, Tower 484k Crystals in total) and upgrading was 10–30× worse than spamming Lv 1 buildings. Now Lv 12 costs in total 8,130 (Wall), 24,435 (Tower) and 30,535 (Heal Tower), i.e. 30–113 s of a max-level Mine (E-2), and each level is worth more: Wall HP ×1.25 (before the toughness of §2.6), Tower damage ×1.3, Heal ×1.2 per level. Upgrading stays less efficient per Crystal than building new — the price of space (plateaus, ramp gates).
 
 Upgrade-specific rules (WP-33; every kind upgrades with a plain **Upgrade** button, its build key `W` / `T` / `C` / `H` — the Tower / Heal Tower stat picks are gone):
 
-- **Wall** — HP ×1.2 per level (250 at Lv 1). **No shield** without the Runner's "Wall Shield" research (WP-27, `docs/progression_rework.README.md` §5); the old level-15 shield is removed. When a shield exists it absorbs damage first, waits `shield_recharge_delay` (6 s) after the last hit, then refills `shield_recharge_per_second` (5 %) of its maximum per second. Repair (Runner skill) restores HP only.
-- **Tower** — each level multiplies the ranged damage by `tower_damage_growth` (×1.2, compounding: Lv 3 = ×1.44, Lv 12 ≈ ×7.4); attack speed, range and crit stay at `tower_base_stats`. HP ×1.15 per level.
-- **Heal Tower** — each level multiplies the heal per pulse by `heal_amount_growth` (×1.2, compounding); the interval stays `heal_interval` (1 s). Every pulse heals **one** damaged own structure (Walls, Towers, Mines, other Heal Towers) within `heal_radius` (220 px): the focus set with RMB first, else the nearest (`construction.README.md` §5.1). 6 HP per pulse at Lv 1; several Heal Towers stack. HP only, never the shield.
+- **Wall** — HP table from 300 (Lv 1) to 117,500 (Lv 12), see §2.6. **No shield** without the Runner's "Wall Shield" research (WP-27, `docs/progression_rework.README.md` §5); the old level-15 shield is removed. When a shield exists it absorbs damage first, waits `shield_recharge_delay` (6 s) after the last hit, then refills `shield_recharge_per_second` (5 %) of its maximum per second. Repair (Runner skill) restores HP only.
+- **Tower** — each level multiplies the ranged damage by `tower_damage_growth` (×1.3 since 2026-12-27, compounding: Lv 3 = ×1.69, Lv 12 ≈ ×18); attack speed, range and crit stay at `tower_base_stats`. HP table see §2.6.
+- **Heal Tower** — each level multiplies the heal per pulse by `heal_amount_growth` (×1.2, compounding); the interval stays `heal_interval` (1 s). Every pulse heals **one** damaged own structure (Walls, Towers, Mines, other Heal Towers) within `heal_radius` (220 px): the focus set with RMB first, else the nearest (`construction.README.md` §5.1). 6 HP per pulse at Lv 1, times the toughness of the healed structure (§2.6); several Heal Towers stack. HP only, never the shield.
 
 Balance values must not be embedded into UI logic.
 
@@ -135,6 +135,27 @@ Runner Crystals can be spent on:
 
 This creates a trade-off between economy and immediate defense.
 
+### 2.6. Late structure HP (2026-12-27)
+
+The late Hunter hits up to about 100× harder than the first one (§4.1), so the HP of every structure grows with him. `hp_per_level` holds the real HP:
+
+| Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Wall | 300 | 435 | 765 | 1350 | 2350 | 4100 | 7200 | 12500 | 22000 | 38000 | 68000 | 117500 |
+| Tower | 50 | 105 | 775 | 1250 | 2000 | 3250 | 5250 | 8450 | 13500 | 21500 | 34500 | 56500 |
+| Heal Tower | 300 | 485 | 775 | 1250 | 2000 | 3250 | 5250 | 8450 | 13500 | 21500 | 34500 | 56500 |
+| Crystal Mine | 150 | 265 | 460 | 805 | 1400 | 2450 | 4300 | 7550 | 13000 | 23000 | 40500 | — |
+
+Research Center 400 / 2800 / 17500, Extractor tiers 300 … 47000, Collector Hub 6000.
+
+```text
+toughness(level) = toughness * toughness_growth^(level - 1)   # BuildingDef; Wall / Tower / Heal Tower / Mine x1.4 per level
+Hunter Crystals and XP for damage on a structure  ÷ toughness
+Repair, Heal Tower pulses, Shield Restore         × toughness
+```
+
+So a tougher Wall neither pays the Hunter more than before nor takes longer to repair. Change `hp_per_level` and `toughness_growth` together.
+
 ## 3. Hunter Crystal Economy
 
 ### 3.1. Damage-Based Income
@@ -151,7 +172,7 @@ hunter_crystals_per_damage = 1.0          # 0.05 until 2026-12-02 (x10 numbers, 
 Conceptually:
 
 ```text
-crystals_earned = damage_applied * hunter_crystals_per_damage * plunder_multiplier
+crystals_earned = damage_applied / toughness(structure level) * hunter_crystals_per_damage * plunder_multiplier
 ```
 
 `damage_applied` is what the hit actually removed (overkill does not pay). Against a shielded wall, damage absorbed by the shield counts as applied. The conversion lives in `GameManager.award_damage_crystals()`, never at the combat call site. `plunder_multiplier` is 1, or ×2 … ×3 while the Hunter's Plunder skill runs (WP-32).
@@ -210,49 +231,56 @@ Not implemented yet.
 
 ## 4. Hunter Shop and Spending
 
-A neutral **Item Shop** sits at map center (`ItemShop`, 3D model `item_shop`). Hunters and Runners open it with RMB in range. v1 sells **Hunter-only** stat upgrades for Crystals; Runners can open the UI but see an empty buy list.
+A neutral **Item Shop** sits at map center (`ItemShop`, 3D model `item_shop`). Hunters and Runners open it with RMB; from afar the unit walks there first (`controls.README.md` §1.5.1). v1 sells **Hunter-only** stat upgrades for Crystals; Runners can open the UI but see an empty buy list.
 
-Purchases apply `StatModifier`s via `ShopCatalog` (`src/shop/shop_catalog.gd`). Bought items appear in an inventory grid and can be sold back.
+Purchases apply `StatModifier`s via `ShopCatalog` (`src/shop/shop_catalog.gd`). Bought items go into the Hunter's inventory and can be sold back.
+
+**Inventory (2026-12-27):** the Hunter has **six slots** (`slots` in `balance/shop/hunter_shop.tres`) for nine items, so he has to choose. An item takes one slot, whatever its level. With every slot taken the shop only sells further levels of what he owns; selling a whole item frees its slot. The slots are always visible left of the selection panel (`ui/hud/hunter_inventory_panel.gd`), also away from the shop. While the shop is open a click on a slot sells the last level, `Shift` + click the whole item. The host checks slots and distance (`ShopCatalog.has_room`, `Unit._at_a_shop`).
 
 ### 4.1. Items and levels (WP-32 H-15, replaces the WP-23 stackable items)
 
-Eight distinct items with **ten levels** each. Every level adds the same bonus for its own price:
+Nine distinct items with **ten levels** each. Every level adds a bonus for its own price; most bonuses grow from level to level, so the last levels are the big ones:
 
 ```text
 level          = ShopCatalog.level_of(shop_inventory, id)     # levels (copies) already owned
 next price     = ShopCatalog.cost_for(entry, level) = level_costs[level]
 top level      = ShopCatalog.is_max_level(entry, level)       # level >= max_level
 sell refund    = ShopCatalog.refund_for(entry, level) = cost_for(entry, level - 1)
+whole item     = ShopCatalog.refund_all(entry, level)
+bonus of Lv L  = value * value_growth^(L - 1), rounded       # ShopCatalog.bonuses(entry, L - 1)
 ```
 
-Data: `balance/shop/items/<id>.tres` (`ShopItemDef`: main bonus, optional second bonus, `max_level`, `level_costs`). An item without `level_costs` falls back to the WP-23 rule `cost_for(entry, level) = round(cost * cost_growth^level)`. The host checks the level cap and charges the price in `Unit._server_shop_buy`; the client only displays it. Selling removes the **last** level and refunds its price, so buying and then selling is always Crystal-neutral.
+Data: `balance/shop/items/<id>.tres` (`ShopItemDef`: main bonus, optional second bonus, their growth, `max_level`, `level_costs`). An item without `level_costs` falls back to the WP-23 rule `cost_for(entry, level) = round(cost * cost_growth^level)`. The host checks the level cap and charges the price in `Unit._server_shop_buy`; the client only displays it. Selling removes the **last** level and refunds its price, so buying and then selling is always Crystal-neutral.
 
-Every item has **10 levels**, and all items cost the same (user request 2026-12-27: the old 1000 / 5000 / 25000 were out of reach, and three levels too few):
+Every item has **10 levels**, and all items cost the same (user request 2026-12-27: cheaper again, first 250 … 11000):
 
 | Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Crystals | 250 | 400 | 600 | 900 | 1400 | 2100 | 3200 | 4800 | 7200 | 11000 |
+| Crystals | 120 | 200 | 320 | 520 | 850 | 1350 | 2100 | 3200 | 4600 | 6800 |
 
-| Item | Per level |
-| --- | --- |
-| `shop_siege_hammer` Siege Hammer | +15 % Damage vs Structures (`STRUCTURE_DAMAGE`, only the Hunter's melee on a structure) |
-| `shop_blade` Blade | +8 % Damage |
-| `shop_attack_speed` Swift Claws | +6 % Attack Speed |
-| `shop_crit` Keen Eye | +5 % Crit Chance |
-| `shop_armor` Armor | +8 Defense |
-| `shop_bloodthirst` Bloodthirst | +5 % Lifesteal Chance, +2 Lifesteal Amount |
-| `shop_boots` Boots | +3 % Movement Speed |
-| `shop_vitality` Vitality | +40 Health (arrives filled), +0.5 HP Regen |
+| Item | Lv 1 | Lv 10 | All ten levels |
+| --- | --- | --- | --- |
+| `shop_blade` Blade | +10 % Damage | +106 % | +427 % |
+| `shop_attack_speed` Swift Claws | +10 % Attack Speed | +182 % | +633 % |
+| `shop_siege_hammer` Siege Hammer | +12 % Damage vs Structures (`STRUCTURE_DAMAGE`, only the Hunter's melee on a structure) | +72 % | +345 % |
+| `shop_crit` Keen Eye | +5 % Crit Chance | +12 % | +81 % |
+| `shop_executioner` Executioner | +15 % Crit Damage (base 150 %) | +35 % | +239 % |
+| `shop_vitality` Vitality | +40 Health (arrives filled), +0.5 HP Regen | +826.5, +2.5 | +2792.5, +12.5 |
+| `shop_armor` Armor | +8 Defense | +28 | +162 |
+| `shop_bloodthirst` Bloodthirst | +5 % Lifesteal Chance, +2 Lifesteal Amount | +5 %, +4.5 | +50 %, +31.5 |
+| `shop_boots` Boots | +3 % Movement Speed | +3 % | +30 % |
 
-The shop is a slim **left dock** (WP-41, like the League of Legends shop; `ui/hud/widgets/hud_dock.gd`). Buy rows (`ui/hud/widgets/upgrade_row.gd`, 340×48) show the item name, what the next level adds, the price (green / red) and the owned level (`Lv N / 10`); at the last level the row reads **Max** and is disabled. The inventory shows one row per item with its level and the refund for its last level.
+**Attack speed at the end:** Swift Claws at Lv 10 swing **×7.3** as fast (9.2 per second), with Frenzy Rank 3 (+200 %) **×9.3**. `AttackController` carries the rest of a frame over, so such rates are exact, and hits faster than four per second share one floating number (`Unit.HIT_NUMBER_GAP`).
+
+The shop is a slim **left dock** (WP-41, like the League of Legends shop; `ui/hud/widgets/hud_dock.gd`). Buy rows (`ui/hud/widgets/upgrade_row.gd`, 340×48) show the item name, what the next level adds, the price (green / red) and the owned level (`Lv N / 10`); at the last level the row reads **Max** and is disabled. The Sell tab shows one row per item with its level and the refund for its last level.
 
 Crystal costs in the shop (and elsewhere) use the painted currency icon `crystal_currency_128.png` via `BuildingIcons.crystal_icon()`.
 
 Conceptually:
 
 ```text
-RMB Item Shop (in range)
--> Shop UI (Upgrades / Inventory)
+RMB Item Shop (from afar: walk there first)
+-> Shop UI (Buy / Sell)
 -> Buy: spend Crystals → next item level (StatModifiers) + inventory entry
 -> Sell: remove the last level's modifiers → refund that level's price
 -> closes on any world click (RMB also moves / commands, LMB also selects), RMB on the dock,
@@ -263,7 +291,7 @@ The shop must use the Stats system instead of implementing separate stat calcula
 
 ### 4.2. Income against prices (2026-12-27)
 
-Model in `tests/balance/balance_curve_report` (H-1): one Runner who puts 30 % of his income into Walls and Towers, a Hunter who hits something 35 % of the time and always buys the cheapest next level. **All 80 shop levels cost 254800** (2026-12-27: about 16 levels after 5 min, 30 after 10 min, 59 after 30 min). The goals: first level within 4 min, every item once after 10 min, not everything after 30 min. Run the report for the current numbers.
+Model in `tests/balance/balance_curve_report` (H-1): one Runner who puts 30 % of his income into Walls and Towers and loses 60 % of it, a Hunter who hits something 35 % of the time and always buys the cheapest next level. A maxed item costs 20,060, six of them 120,360. In the model he owns about 24 levels after 5 min, 31 after 10 min and 48 of 60 after 30 min, and needs 3 s (early) to 14 s (late) for a Wall of the Runner's current level. Goals: first level within 3 min, every slot filled after 10 min, not everything after 30 min; 5× to 10× attack speed at the end (H-2). Run the report for the current numbers.
 
 ## 5. Economy Configuration
 
@@ -278,14 +306,15 @@ balance/rules/economy.tres runner_starting_crystals, hunter_starting_crystals,
                         hunter_crystals_per_damage,
                         hunter_structure_bounty_share, bounty_deny_window
 balance/buildings/<name>.tres cost_per_level / hp_per_level (+ base_cost, cost_growth,
-                        base_hp, hp_growth fallback), max_level,
+                        base_hp, hp_growth fallback), toughness, toughness_growth, max_level,
                         minerals_per_level, upgrade_requirements,
                         base_build_seconds, build_time_growth, max_build_seconds,
                         mine_output_per_level, mine_interval (mine),
                         shield_recharge_* (wall, once researched),
                         tower_damage_growth + tower_base_stats (tower),
                         heal_radius, heal_amount, heal_interval, heal_amount_growth (heal tower)
-balance/shop/items/<id>.tres  shop item bonuses, max_level, level_costs
+balance/shop/items/<id>.tres  shop item bonuses and their growth, max_level, level_costs
+balance/shop/hunter_shop.tres items on sale (order), inventory slots
 not implemented yet     hunter_passive_crystal_income, hunter_passive_income_interval
 ```
 

@@ -57,6 +57,10 @@ func set_entry(p_icon: Texture2D, title: String, headline: String, detail: Strin
 	_apply_style()
 
 
+func set_icon_tint(tint: Color) -> void:
+	_icon.modulate = tint
+
+
 ## Price on the right: green when affordable, red when not.
 func set_cost(cost: float, affordable: bool) -> void:
 	_cost_box.visible = true

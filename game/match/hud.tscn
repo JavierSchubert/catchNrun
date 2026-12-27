@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://ui/hud/match_timer/match_timer.tscn" id="9_timer"]
 [ext_resource type="PackedScene" path="res://ui/hud/hunter_loadout_panel.tscn" id="10_hunter_loadout"]
 [ext_resource type="PackedScene" path="res://ui/hud/research_panel/research_panel.tscn" id="11_research"]
+[ext_resource type="Script" path="res://ui/hud/hunter_inventory_panel.gd" id="12_inventory"]
 
 [node name="HUD" type="CanvasLayer" unique_id=502979574]
 script = ExtResource("1_hud")
@@ -123,6 +124,20 @@ offset_right = 408.0
 offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
+
+[node name="HunterInventoryPanel" type="Panel" parent="Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 494.0
+offset_top = -216.0
+offset_right = 628.0
+offset_bottom = -16.0
+grow_vertical = 0
+script = ExtResource("12_inventory")
 
 [node name="HunterUpgradePanel" parent="Root" unique_id=1407036735 instance=ExtResource("6_hunter_upgrades")]
 unique_name_in_owner = true

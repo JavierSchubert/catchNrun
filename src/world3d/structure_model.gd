@@ -72,6 +72,8 @@ static func create(p_building: Building) -> StructureModel:
 static func create_shop(shop: ItemShop) -> StructureModel:
 	var model := StructureModel.new()
 	model.setup(shop, SHOP)
+	## A big square house: all of what you see is the shop.
+	model.pick_width = 1.0
 	model.place_at(shop.global_position)
 	model.view.play(&"idle")
 	return model

@@ -7,7 +7,7 @@ extends RefCounted
 ## cursor can never promise an action the click does not do.
 ##
 ## An intent is a Dictionary {kind, enabled, target}: `enabled` false means "this action, but
-## not here" (a full structure for the wrench, a shop out of reach, a heal focus out of range);
+## not here" (a full structure for the wrench, a heal focus out of range);
 ## the cursor shows it greyed and the click falls back to a plain move.
 
 enum Kind {
@@ -16,7 +16,7 @@ enum Kind {
 	ATTACK_MOVE, ## Attack-move armed with A: the next left click attack-moves. Sword + crosshair.
 	REPAIR, ## Runner: an own structure RepairSkill accepts. Wrench.
 	HEAL, ## Heal Tower(s) selected: an own structure that becomes their heal focus. Green cross.
-	SHOP, ## The Item Shop, opened when the unit is in reach. Coin pouch.
+	SHOP, ## The Item Shop, opened in reach, from afar the unit walks there first. Coin pouch.
 	RESEARCH, ## Runner: an own built Research Center; opens its research. Test tube.
 	MINE, ## Runner: a mineral deposit; greyed until Mineral Mining is researched. Pickaxe.
 }

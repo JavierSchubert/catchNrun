@@ -5,3 +5,5 @@ extends Resource
 
 @export var role: RoleConfig.Role = RoleConfig.Role.HUNTER
 @export var items: Array[ShopItemDef] = []
+## Different items the inventory holds; each takes one slot, whatever its level.
+@export var slots := 6

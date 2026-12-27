@@ -101,6 +101,7 @@ def test_shop_catalog_hunter_items() -> None:
         "shop_vitality",
         "shop_attack_speed",
         "shop_crit",
+        "shop_executioner",
     ):
         assert f'path="res://balance/shop/items/{item_id}.tres"' in shop, item_id
         assert f'id = "{item_id}"' in _read(f"balance/shop/items/{item_id}.tres"), item_id

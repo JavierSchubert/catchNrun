@@ -7,16 +7,18 @@ extends Control
 ## Closing (WP-40 / WP-41, controls.README.md): the shop belongs to the place, so it closes on
 ## any world click — RMB also runs its move / command, LMB its selection — on RMB on the dock,
 ## on Esc, on the × button, and by itself once the own unit walks out of
-## ItemShop.interaction_reach().
+## the shop's reach (ItemShop.in_reach).
 ##
 ## Since WP-32 (H-15) every item has a few levels: a buy row shows the item name, what the next
 ## level adds, its price (green / red) + the owned level ("Max" at the top). The inventory shows
-## one row per item; a click sells its last level.
+## one row per item; a click sells its last level, Shift + click the whole item. The slots of the
+## HUD inventory (hunter_inventory_panel.gd) sell the same way while the shop is open.
 
 ## Preloaded so the panel does not depend on the global class cache.
 const UpgradeRowScript := preload("res://ui/hud/widgets/upgrade_row.gd")
 const HudDock := preload("res://ui/hud/widgets/hud_dock.gd")
-## Extra distance past ItemShop.interaction_reach() before walking away closes the shop.
+const InventoryPanel := preload("res://ui/hud/hunter_inventory_panel.gd")
+## Extra gap past the shop's reach (ItemShop.in_reach) before walking away closes the shop.
 const REACH_SLACK := 24.0
 
 @onready var _frame: Control = %Frame
@@ -94,6 +96,10 @@ func _input(event: InputEvent) -> void:
 			close_shop()
 			get_viewport().set_input_as_handled()
 		return
+	## The HUD inventory sells while the shop is open, so a click on it must not close the shop.
+	var inventory := get_tree().get_first_node_in_group(InventoryPanel.GROUP) as Control
+	if click.button_index == MOUSE_BUTTON_LEFT and HudDock.press_inside(inventory, click):
+		return
 	close_shop()
 
 
@@ -110,12 +116,12 @@ func _unhandled_input(event: InputEvent) -> void:
 ## True when the own unit is gone, dead, or has left the shop's reach.
 func _walked_away() -> bool:
 	var unit := _local_unit()
-	var shop := get_tree().get_first_node_in_group("item_shop") as Node2D
+	var shop := get_tree().get_first_node_in_group("item_shop") as ItemShop
 	if unit == null or shop == null:
 		return false
 	if not unit.is_alive():
 		return true
-	return unit.global_position.distance_to(shop.global_position) > ItemShop.interaction_reach() + REACH_SLACK
+	return not unit.in_shop_range(shop, REACH_SLACK)
 
 
 func _refresh(force: bool) -> void:
@@ -129,7 +135,7 @@ func _refresh(force: bool) -> void:
 	_buy_list.visible = not _showing_inventory
 	_inv_list.visible = _showing_inventory
 	if _showing_inventory:
-		_hint.text = "Click an item to sell its last level for the price of that level"
+		_hint.text = "Click: sell the last level · Shift + click: sell the item. You get back what you paid."
 		if force or inventory_sig != _last_inventory_sig:
 			_rebuild_inventory(unit)
 			_last_inventory_sig = inventory_sig
@@ -137,7 +143,10 @@ func _refresh(force: bool) -> void:
 		if role != RoleConfig.Role.HUNTER:
 			_hint.text = "Hunter upgrades only — Runner catalog coming later"
 		else:
-			_hint.text = "Click to buy the next level; green = affordable"
+			_hint.text = "Click to buy the next level · %d / %d inventory slots used" % [
+				ShopCatalog.slot_items(unit.shop_inventory).size() if unit != null else 0,
+				ShopCatalog.slots_for_role(role),
+			]
 		if force or not is_equal_approx(crystals, _last_crystals) or inventory_sig != _last_inventory_sig:
 			_rebuild_buy(role, crystals, unit)
 			_last_crystals = crystals
@@ -156,7 +165,7 @@ func _rebuild_buy(role: int, crystals: float, unit: Unit) -> void:
 	var inventory := unit.shop_inventory if unit != null else PackedStringArray()
 	for entry in entries:
 		var level := ShopCatalog.level_of(inventory, str(entry.get("id", "")))
-		_buy_list.add_child(_make_buy_card(entry, level, crystals))
+		_buy_list.add_child(_make_buy_card(entry, level, crystals, ShopCatalog.has_room(inventory, str(entry.get("id", "")))))
 
 
 func _rebuild_inventory(unit: Unit) -> void:
@@ -179,21 +188,24 @@ func _rebuild_inventory(unit: Unit) -> void:
 		_inv_list.add_child(_make_inv_card(entry, item_id, level, refund))
 
 
-func _make_buy_card(entry: Dictionary, level: int, crystals: float) -> Button:
+func _make_buy_card(entry: Dictionary, level: int, crystals: float, has_room: bool) -> Button:
 	## Display only — the host charges the same ShopCatalog.cost_for in _server_shop_buy.
 	var maxed := ShopCatalog.is_max_level(entry, level)
 	var cost := ShopCatalog.cost_for(entry, level)
 	var affordable := crystals >= cost
 	var card := UpgradeRowScript.new()
-	card.disabled = maxed or not affordable
-	var bonuses := ShopCatalog.bonuses(entry)
+	card.disabled = maxed or not affordable or not has_room
+	card.set_icon_tint(ShopCatalog.icon_tint(entry))
+	var bonuses := ShopCatalog.bonuses(entry, level)
 	var main: Dictionary = bonuses[0]
 	var detail := StatIcons.display_name(int(main.stat) as StatBlock.Stat)
 	if bonuses.size() > 1:
 		var extra: Dictionary = bonuses[1]
 		detail = StatIcons.format_bonus(int(extra.stat), float(extra.value), bool(extra.percent))
+	if not has_room:
+		detail = "No free slot"
 	card.set_entry(
-		StatIcons.icon_large(int(main.stat)),
+		ShopCatalog.icon_of(entry),
 		ShopCatalog.display_name(entry),
 		"Max" if maxed else StatIcons.format_amount(int(main.stat), float(main.value), bool(main.percent)),
 		detail,
@@ -205,8 +217,10 @@ func _make_buy_card(entry: Dictionary, level: int, crystals: float) -> Button:
 	card.set_level(level, ShopCatalog.max_level_of(entry))
 	var owned := "Owned: %s" % ShopCatalog.format_total(entry, level) if level > 0 else "Not owned yet"
 	var next := "Max level reached" if maxed else "Lv %d → %d: %s for %s" % [
-		level, level + 1, ShopCatalog.format_bonus(entry), _cost_line(cost)
+		level, level + 1, ShopCatalog.format_bonus(entry, level), _cost_line(cost)
 	]
+	if not has_room:
+		next = "Every inventory slot is taken: sell an item first"
 	card.set_custom_tooltip("%s\n%s\n%s" % [ShopCatalog.display_name(entry), next, owned])
 	var item_id := str(entry.get("id", ""))
 	card.pressed.connect(func() -> void: _buy(item_id))
@@ -219,18 +233,20 @@ func _make_inv_card(entry: Dictionary, item_id: String, level: int, refund: floa
 		card.disabled = true
 		card.set_entry(null, "?", "", "")
 		return card
+	card.set_icon_tint(ShopCatalog.icon_tint(entry))
 	card.set_entry(
-		StatIcons.icon_large(int(entry.get("stat", 0))),
+		ShopCatalog.icon_of(entry),
 		ShopCatalog.display_name(entry),
 		"Sell",
 		ShopCatalog.format_total(entry, level),
 	)
 	card.set_level(level)
 	card.set_cost(refund, true)
-	card.set_custom_tooltip("%s Lv %d (%s)\nSell one level for %s" % [
-		ShopCatalog.display_name(entry), level, ShopCatalog.format_total(entry, level), _cost_line(refund)
+	card.set_custom_tooltip("%s Lv %d (%s)\nClick: sell one level for %s\nShift + click: sell the item for %s" % [
+		ShopCatalog.display_name(entry), level, ShopCatalog.format_total(entry, level), _cost_line(refund),
+		_cost_line(ShopCatalog.refund_all(entry, level))
 	])
-	card.pressed.connect(func() -> void: _sell_last_level(item_id))
+	card.pressed.connect(func() -> void: _sell(item_id, Input.is_key_pressed(KEY_SHIFT)))
 	return card
 
 
@@ -245,10 +261,13 @@ func _buy(item_id: String) -> void:
 	unit.request_shop_buy(item_id)
 
 
-## Sells the newest copy of `item_id`, i.e. its last level.
-func _sell_last_level(item_id: String) -> void:
+## Sells the newest copy of `item_id`, i.e. its last level, or all of them.
+func _sell(item_id: String, whole_item := false) -> void:
 	var unit := _local_unit()
 	if unit == null:
+		return
+	if whole_item:
+		unit.request_shop_sell_item(item_id)
 		return
 	var index := unit.shop_inventory.rfind(item_id)
 	if index >= 0:

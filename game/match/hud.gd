@@ -18,6 +18,8 @@ const BUILDING_SIZE := Vector2(420.0, 600.0)
 ## (WP-32), + a one-line header (18 pt title, 14 pt key hint). Same height as the selection panel; it sits directly right of it
 ## (_layout_chrome).
 const UPGRADE_SIZE := Vector2(548.0, 200.0)
+## The Hunter's item slots (2 x 3), directly left of the selection panel.
+const INVENTORY_SIZE := Vector2(134.0, 200.0)
 const STATUS_TOP := 72.0
 const STATUS_HEIGHT := 56.0
 const RESOURCE_CLEARANCE := 280.0
@@ -34,6 +36,7 @@ const STATUS_LEFT := 488.0
 @onready var _building_panel: Control = %BuildingPanel
 @onready var _hunter_skill_bar: Control = %HunterSkillBar
 @onready var _hunter_upgrade_panel: Control = %HunterUpgradePanel
+@onready var _hunter_inventory_panel: Control = %HunterInventoryPanel
 @onready var _resource_bar: Control = %ResourceBar
 
 ## Seconds between two refreshes of the texts and the selection panel; a new selection shows at once.
@@ -94,12 +97,9 @@ func _nest_skill_bar_into_selection() -> void:
 	slot.visible = _skill_slot_wanted()
 
 
-## The skill slot shows the Hunter's skill bar, or a Runner's Dodge Roll once researched.
+## The skill slot shows the Hunter's skill bar, or a Runner's cliff jump and Dodge Roll.
 func _skill_slot_wanted() -> bool:
-	var role := _local_role()
-	if role == RoleConfig.Role.HUNTER:
-		return true
-	return role == RoleConfig.Role.RUNNER and DodgeRoll.level_of(GameManager.local_peer_id()) > 0
+	return _local_role() in [RoleConfig.Role.HUNTER, RoleConfig.Role.RUNNER]
 
 
 func _on_viewport_size_changed() -> void:
@@ -238,6 +238,23 @@ func _layout_chrome(force: bool) -> void:
 		)
 		if _building_panel.has_method("notify_hud_layout"):
 			_building_panel.call("notify_hud_layout")
+
+	if _hunter_inventory_panel != null:
+		var inventory_left := cluster_left - GAP - INVENTORY_SIZE.x
+		var inventory_inset := bottom_inset
+		if inventory_left < left_bound:
+			## Too narrow to sit between the minimap and the strip: on top of the strip instead.
+			inventory_left = cluster_left
+			inventory_inset += SELECTION_SIZE.y + GAP
+		_place_anchored(
+			_hunter_inventory_panel,
+			Control.PRESET_BOTTOM_LEFT,
+			inventory_left,
+			inventory_left + INVENTORY_SIZE.x,
+			inventory_inset + INVENTORY_SIZE.y,
+			inventory_inset,
+			INVENTORY_SIZE
+		)
 
 	if _hunter_upgrade_panel != null:
 		## Directly right of the selection panel, same bottom line and height, so the

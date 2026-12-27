@@ -28,6 +28,12 @@ enum Role { HUNTER, RUNNER }
 ## (WP-39, docs/stats.README.md). 1 = no bonus (Runners); Hunter 10.
 @export var sanctuary_regen_multiplier := 1.0
 
+## Pixels per second of a jump up or down a cliff. 0 = the unit cannot climb and needs the ramps
+## (Hunter); a Runner jumps wherever that is the shorter way (docs/controls.README.md §4.1).
+@export var cliff_jump_speed := 0.0
+## Seconds from one cliff jump to the next.
+@export var cliff_jump_cooldown := 8.0
+
 @export_group("Growth per level")
 ## Added to the base stats for every level above 1 (Hunter, WP-32 H-4). Runners stay level 1,
 ## so these do nothing for them. Fixed growth instead of random level-up cards.

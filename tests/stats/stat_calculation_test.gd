@@ -163,7 +163,7 @@ func _test_shop_price_scaling() -> void:
 		_check_true(blood[1].stat == StatBlock.Stat.LIFESTEAL_AMOUNT and blood[1].value > 0.0,
 			"Bloodthirst: lifesteal amount")
 	_check_text(ShopCatalog.format_total(ShopCatalog.item_by_id("shop_siege_hammer"), 2),
-		"+%d%% Damage vs Structures" % roundi(200.0 * float(ShopCatalog.item_by_id("shop_siege_hammer").value)), "two Siege Hammer levels add up")
+		"+%d%% Damage vs Structures" % roundi(100.0 * float(ShopCatalog.total_bonuses(ShopCatalog.item_by_id("shop_siege_hammer"), 2)[0].value)), "two Siege Hammer levels add up")
 
 
 func _check_true(condition: bool, message: String) -> void:

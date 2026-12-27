@@ -72,11 +72,7 @@ func _test_detours() -> void:
 	var construction := game.get_node("ConstructionManager") as ConstructionManager
 	runner.health.current = 100000.0
 
-	## Up a plateau: the straight line ends at the cliff.
-	var top := map.plateau_point(1)
-	runner.call("_server_direct_move", top)
-	await _until(func() -> bool: return not runner.movement.has_order(), 25.0)
-	_true(runner.global_position.distance_to(top) <= PathFollow.ARRIVE_DISTANCE, "a Runner finds the ramp (%.0f px away)" % runner.global_position.distance_to(top))
+	await _test_cliffs(map, runner, hunter)
 
 	## A row of Walls appears in front of a walking Runner.
 	var field := map.shop_position() + Vector2(-260, 230)
@@ -113,6 +109,90 @@ func _test_detours() -> void:
 	await _until(func() -> bool: return hunter.attack.in_attack_range(hunter.global_position, runner), 3.0)
 	_true(runner.health.current < missed, "and stays on him")
 	game.free()
+
+
+## A Runner jumps up and down cliffs, the Hunter has to take the ramp (controls.README.md §4.1).
+func _test_cliffs(map: ArenaMap, runner: Unit, hunter: Unit) -> void:
+	var top := map.plateau_point(1)
+	var foot := _behind_the_plateau(map, top)
+	_true(foot != Vector2.INF, "there is open ground behind the plateau")
+	var hops := [0]
+	runner.jumped.connect(func(_from: Vector2, _to: Vector2, _seconds: float) -> void: hops[0] += 1)
+	for way: Array in [[foot, top, "up"], [top, foot, "down"]]:
+		hops[0] = 0
+		runner.global_position = way[0]
+		runner.movement.clear_order()
+		runner.movement.jump_cooldown_left = 0.0
+		await get_tree().physics_frame
+		runner.call("_server_direct_move", way[1])
+		var seconds := (way[0] as Vector2).distance_to(way[1]) / runner.movement.speed * 1.6 + 1.0
+		await _until(func() -> bool: return not runner.movement.has_order(), seconds)
+		_true(runner.global_position.distance_to(way[1]) <= PathFollow.ARRIVE_DISTANCE,
+			"a Runner jumps %s the cliff (%.0f px away)" % [way[2], runner.global_position.distance_to(way[1])])
+		_true(hops[0] >= 1, "and really jumps on the way %s" % way[2])
+
+	## An order in the air does not leave him hanging on the cliff.
+	hops[0] = 0
+	runner.movement.jump_cooldown_left = 0.0
+	runner.call("_server_direct_move", top)
+	await _until(func() -> bool: return runner.movement.is_jumping(), 5.0)
+	_true(runner.movement.is_jumping() and not runner.can_dodge(), "no roll in the air")
+	runner.call("_server_direct_move", foot)
+	await _until(func() -> bool: return not runner.movement.has_order(), 20.0)
+	_true(runner.global_position.distance_to(foot) <= PathFollow.ARRIVE_DISTANCE, "an order in the air counts from the landing point")
+
+	## On cooldown: a long one sends him over the ramp, a short one lets him wait at the cliff.
+	for wait: Array in [[60.0, false], [3.0, true]]:
+		runner.global_position = foot
+		runner.movement.clear_order()
+		await get_tree().physics_frame
+		hops[0] = 0
+		runner.movement.jump_cooldown_left = wait[0]
+		var frames := [0]
+		runner.call("_server_direct_move", top)
+		await _until(func() -> bool:
+			frames[0] += 1 if hops[0] == 0 else 0
+			return not runner.movement.has_order(), 30.0)
+		_true(runner.global_position.distance_to(top) <= PathFollow.ARRIVE_DISTANCE, "he gets up with %s s of cooldown left" % wait[0])
+		_true((hops[0] > 0) == wait[1], "jump with %s s of cooldown left: %s" % wait)
+		_true(hops[0] == 0 or frames[0] >= int(wait[0] * Engine.physics_ticks_per_second) - 1,
+			"no jump before the cooldown is over (after %d frames)" % frames[0])
+		if hops[0] > 0:
+			print("[jump] took off after %d frames" % frames[0])
+
+	## The Hunter: no jump, the way leads over the ramp.
+	hunter.global_position = foot
+	hunter.movement.clear_order()
+	await get_tree().physics_frame
+	hunter.call("_server_direct_move", top)
+	var crossed_ramp := [false]
+	await _until(func() -> bool:
+		crossed_ramp[0] = crossed_ramp[0] or map.ramp_at(hunter.global_position) == 1
+		return not hunter.movement.has_order(), 30.0)
+	_true(hunter.global_position.distance_to(top) <= PathFollow.ARRIVE_DISTANCE, "the Hunter gets up too")
+	_true(crossed_ramp[0], "but only over the ramp")
+
+
+## Open ground on the side of plateau 1 that faces away from its ramp.
+func _behind_the_plateau(map: ArenaMap, top: Vector2) -> Vector2:
+	var ramp := map.ramp_polygons()[0]
+	var ramp_middle := Vector2.ZERO
+	for corner in ramp:
+		ramp_middle += corner / ramp.size()
+	var nav := NavigationMap.for_body(map)
+	var best := Vector2.INF
+	var farthest := 0.0
+	for turn in 24:
+		var direction := Vector2.from_angle(TAU * turn / 24.0)
+		for distance in range(200, 900, 20):
+			var at := top + direction * distance
+			if map.plateau_at(at) == 0 and map.ramp_at(at) == 0 and PlateauMap.world_bounds().grow(-80.0).has_point(at) \
+					and nav.can_stand(at, 60.0):
+				if at.distance_to(ramp_middle) > farthest:
+					farthest = at.distance_to(ramp_middle)
+					best = at
+				break
+	return best
 
 
 ## Waits in game time.

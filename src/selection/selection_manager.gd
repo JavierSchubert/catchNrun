@@ -327,6 +327,11 @@ func _apply_point_selection(world_pos: Vector2, double_click := false) -> void:
 		if group.size() > 1:
 			_set_selected(picked, group)
 			return
+	if picked is ItemShop:
+		## A left click on the shop trades too when the own unit stands at it.
+		var own := SelectionQueries.unit_for_peer(get_tree(), _local_peer_id(), true)
+		if own != null and own.open_shop_if_near(picked as ItemShop):
+			return
 	_set_selected(picked)
 
 
@@ -489,11 +494,17 @@ func selected_buildings() -> Array[Building]:
 func _entities_at_point(world_pos: Vector2) -> Array:
 	var hits: Array = []
 	for node in get_tree().get_nodes_in_group(CLICKABLE_GROUP):
-		## The distance first: it is much cheaper than asking whether it can be seen.
-		if node is Node2D and world_pos.distance_to((node as Node2D).global_position) <= _hit_radius(node) \
-				and _is_selectable(node):
+		## The place first: it is much cheaper than asking whether it can be seen.
+		if node is Node2D and _is_hit(node as Node2D, world_pos) and _is_selectable(node):
 			hits.append(node)
 	return hits
+
+
+## Entities with their own click shape (the square Item Shop) answer is_hit; the others are round.
+func _is_hit(node: Node2D, world_pos: Vector2) -> bool:
+	if node.has_method("is_hit"):
+		return bool(node.call("is_hit", world_pos))
+	return world_pos.distance_to(node.global_position) <= _hit_radius(node)
 
 
 func _entities_in_rect(box: Rect2) -> Array:

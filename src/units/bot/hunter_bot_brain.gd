@@ -162,7 +162,8 @@ static func in_fight(s: Dictionary) -> bool:
 
 ## --- Shop -----------------------------------------------------------------------------
 
-## Cheapest next item level the bot can afford ("" for none). Ties keep catalog order.
+## Cheapest next item level the bot can afford ("" for none). Ties keep catalog order; with every
+## inventory slot taken it only levels what it owns.
 static func next_purchase(items: Array[Dictionary], inventory: PackedStringArray, crystals: float) -> String:
 	var best := ""
 	var best_cost := INF
@@ -171,7 +172,7 @@ static func next_purchase(items: Array[Dictionary], inventory: PackedStringArray
 		if item_id.is_empty():
 			continue
 		var level := ShopCatalog.level_of(inventory, item_id)
-		if ShopCatalog.is_max_level(entry, level):
+		if ShopCatalog.is_max_level(entry, level) or not ShopCatalog.has_room(inventory, item_id):
 			continue
 		var cost := ShopCatalog.cost_for(entry, level)
 		if cost <= crystals and cost < best_cost:

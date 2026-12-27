@@ -81,7 +81,8 @@ static func color_for(kind: Kind) -> Color:
 
 static func format_value(value: float, kind: Kind) -> String:
 	var rounded := value
-	var text := str(int(roundf(rounded))) if is_equal_approx(rounded, roundf(rounded)) else "%.1f" % rounded
+	var whole := absf(rounded) >= 100.0 or is_equal_approx(rounded, roundf(rounded))
+	var text := str(int(roundf(rounded))) if whole else "%.1f" % rounded
 	match kind:
 		Kind.LIFESTEAL, Kind.REGEN, Kind.CRYSTAL, Kind.MINERAL:
 			return "+%s" % text

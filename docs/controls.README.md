@@ -300,14 +300,18 @@ The skill bar (2 × 2 slots) shows per skill: key, rank pips, a dark clockwise c
 
 ### 1.5.1. Item Shop (RMB)
 
-Right-clicking the central **Item Shop** while in interaction range opens the shop dock on the left screen edge (Hunter and Runner; WP-41, no dim, the world stays clickable). It belongs to the place and closes without a button:
+Right-clicking the central **Item Shop** opens the shop dock on the left screen edge (Hunter and Runner; WP-41, no dim, the world stays clickable). From afar the unit walks to the shop first and the dock opens on arrival; any other command on the way drops that. A left click on the shop opens it too when the unit stands there. While the shop is selected, right-clicks and hotkeys still go to the own unit.
+
+**Hit area and reach** (2026-12-27): the whole square footprint (192 px plus 12 px margin, `ItemShop.is_hit`) and the whole visible model take the click. In reach = the gap between the edge of the unit's body and the edge of the footprint is at most `ItemShop.CAST_RANGE` (90 px), so every side and every corner works for small and big units alike (`ItemShop.in_reach`). The host checks the same with some slack before it buys or sells.
+
+The dock belongs to the place and closes without a button:
 
 - **RMB in the world** closes it **and** runs the command (move / attack / repair), like walking away from the LoL shop (WP-40). The shop closes in `_input`, before the unit's `_unhandled_input` handles the same click.
 - **LMB in the world** (or on another HUD panel) closes it and then selects / clicks as usual.
 - **RMB on the dock**, `Esc` or the small `×` close it without a command.
-- **Walking out of reach** (`ItemShop.interaction_reach()` + 24 px) closes it by itself.
+- **Walking out of reach** (`CAST_RANGE` + 24 px) closes it by itself.
 
-LMB on the dock buys / sells: Hunter upgrades on affordable rows (price green / red); inventory rows sell the last level for its price. Opening the shop closes the research dock.
+LMB on the dock buys / sells: Hunter upgrades on affordable rows (price green / red); rows of the Sell tab, and the six inventory slots of the HUD while the shop is open, sell the last level for its price (`Shift` + click: the whole item). Opening the shop closes the research dock.
 
 ### 1.6. Runner build / manage hotkeys
 
@@ -519,7 +523,7 @@ This distinction should be reflected by Godot groups, components, or other entit
 
 ## 4. Movement and Target Acquisition
 
-Units walk in a straight line when it is free and otherwise around cliffs, lava, structures and mineral deposits.
+Units walk in a straight line when it is free and otherwise around cliffs, lava, structures and mineral deposits. **Runners jump up and down cliffs** (2026-12-27); the Hunter needs the ramps.
 
 ### 4.1. Pathfinding
 
@@ -528,6 +532,12 @@ Units walk in a straight line when it is free and otherwise around cliffs, lava,
 1. **Straight first.** If the body fits along the straight line (cast with the real collision shapes), that is the way.
 2. **Else around it.** `AStarGrid2D` on points 16 px apart where this body size can stand, then every corner that can be skipped is left out. So a Runner uses a door the Hunter does not fit through.
 3. **Target out of reach** (inside a cliff or a structure, behind closed Walls): the way leads to the nearest point that can be reached, and the order ends there.
+
+**Cliff jumps (Runner):** `RoleConfig.cliff_jump_speed` above 0 (Runner 320 px/s, Hunter 0) makes a unit a climber. `NavigationMap.climbing_way` searches a second grid in which the cliff rims, bands and ramp rails (`ArenaMap.cliff_bodies`) can be crossed (a step counts ×`CLIMB_COST` 1.2); lava, water, props, the border and structures stay in the way, so Walls behind the rim still keep him out. Each crossing becomes one jump from the last free point to the next one. `UnitMovement` flies it in a straight line without collision (at least 0.3 s); it cannot be interrupted, an order given in the air starts at the landing point, and there is no Dodge Roll in the air. No key: a right-click on the plateau is enough.
+
+**Cooldown:** `RoleConfig.cliff_jump_cooldown` (8 s from take-off to take-off; the Hunter gets time to follow). Meanwhile `UnitMovement` compares the way over the cliff, waiting included, with the way over the ramp and takes the faster one; if only a jump leads there, the Runner waits at the cliff. After each landing with another jump ahead it compares again. The skill slot of the selection panel shows the jump and its cooldown, next to the Dodge Roll once that is researched (`ui/hud/runner_dodge_slot.gd`).
+
+ Every peer sees the hop (`Unit.jumped`, `UnitModel`).
 
 The terrain is measured once at the start of the match. Structures and deposits are compared with the grid at every search, so building and destroying needs no notification. A unit that is stopped, for example by a Wall that went up in its way, looks for a new way after 0.25 s and gives up after four tries. A chasing unit looks again when its target has moved 40 px.
 
@@ -733,14 +743,13 @@ promise an action the click does not do.
 | Runner over an own structure that needs no repair (full HP / still being built) | wrench, greyed | move |
 | Heal Tower(s) selected, over an own structure in heal range | green cross | set heal focus |
 | Heal Tower(s) selected, over an own structure out of range, the tower itself, or another player's structure | green cross, greyed | reset focus (like the ground) |
-| Unit over the Item Shop in reach | coin pouch | open the shop |
-| Unit over the Item Shop out of reach | coin pouch, greyed | move |
+| Unit over the Item Shop | coin pouch | open the shop; from afar walk there first |
 | Runner over an own built Research Center (not damaged) | test tube | open its research dock |
 | Runner over an own Research Center still under construction | test tube, greyed | move |
 | Mineable resource (not in the game yet) | pickaxe | reserved (`RmbIntent.Kind.MINE`) |
 
 Priority (same as the click): shop in reach > enemy the unit can attack (an enemy unit outranks a
-structure next to it) > repair > research > greyed variants > move. `Shift`/`Ctrl` (chain) only
+structure next to it) > repair > research > shop out of reach > greyed variants > move. `Shift`/`Ctrl` (chain) only
 shows the sword or the arrow, because a chained right-click only queues attacks and moves. A
 Control that asks for the pointing hand (`CURSOR_POINTING_HAND`) gets the styled hand.
 

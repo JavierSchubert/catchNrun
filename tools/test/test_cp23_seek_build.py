@@ -137,7 +137,9 @@ def test_one_crystal_mine_cap() -> None:
 def test_hunter_damage_crystals_wired() -> None:
     unit = _read("src/units/unit/unit.gd")
     ## Both melee paths pay through _award_hunter_crystals (Plunder multiplier, WP-32).
-    assert unit.count("_award_hunter_crystals(applied)") >= 2
+    assert "_award_hunter_crystals(applied)" in unit
+    ## A structure pays what it is worth, not its late HP (BuildingDef.toughness).
+    assert "_award_hunter_crystals(worth)" in unit
     assert "GameManager.award_damage_crystals" in unit
     gm = _read("autoloads/game_manager.gd")
     assert "func award_damage_crystals" in gm

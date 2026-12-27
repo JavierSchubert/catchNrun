@@ -148,6 +148,7 @@ def hud_rects(view: tuple[float, float], role: str) -> dict[str, Rect]:
     sel_max_w, sel_h = _vec(hud, "SELECTION_SIZE")
     build_w, build_h = _vec(hud, "BUILDING_SIZE")
     up_w, up_h = _vec(hud, "UPGRADE_SIZE")
+    inv_w, inv_h = _vec(hud, "INVENTORY_SIZE")
     status_top = _num(hud, "STATUS_TOP")
     clearance = _num(hud, "RESOURCE_CLEARANCE")
     status_left = _num(hud, "STATUS_LEFT")
@@ -178,6 +179,10 @@ def hud_rects(view: tuple[float, float], role: str) -> dict[str, Rect]:
     if runner:
         rects["BuildingPanel"] = (w - margin - build_w, bottom - build_h, w - margin, bottom)
     if hunter:
+        inv_left, inv_bottom = cluster_left - gap - inv_w, bottom
+        if inv_left < left_bound:
+            inv_left, inv_bottom = cluster_left, bottom - sel_h - gap
+        rects["HunterInventoryPanel"] = (inv_left, inv_bottom - inv_h, inv_left + inv_w, inv_bottom)
         up_left = cluster_left + sel_w + gap
         if up_left + up_w <= w - margin:
             rects["HunterUpgradePanel"] = (up_left, bottom - up_h, up_left + up_w, bottom)
