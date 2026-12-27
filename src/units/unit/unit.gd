@@ -148,6 +148,8 @@ var _dodge_velocity := Vector2.ZERO
 ## Owner's machine: Dodge Roll cooldown for the HUD slot, started by the host (_rpc_dodge_started).
 var dodge_cooldown_view := 0.0
 var dodge_cooldown_total := 0.0
+## Every peer: seconds until the next cliff jump, for the HUD slot.
+var jump_cooldown_view := 0.0
 
 
 func _enter_tree() -> void:
@@ -177,6 +179,7 @@ func _ready() -> void:
 	attack.acquisition_range = config.acquisition_range
 	_apply_derived_stats()
 	movement.jump_speed = config.cliff_jump_speed
+	movement.jump_cooldown = config.cliff_jump_cooldown
 	movement.jumped.connect(_on_movement_jumped)
 	health.died.connect(_on_died)
 	health.health_changed.connect(_on_health_changed_for_regen)
@@ -1502,6 +1505,7 @@ func _tick_runner_research(delta: float) -> void:
 		_runner_research.tick(delta)
 	if dodge_cooldown_view > 0.0:
 		dodge_cooldown_view = maxf(dodge_cooldown_view - delta, 0.0)
+	jump_cooldown_view = maxf(jump_cooldown_view - delta, 0.0)
 
 
 ## Read-only access for tests / HUD (Light Feet state etc.).
@@ -2258,6 +2262,7 @@ func _rpc_play_swing(target_pos: Vector2, duration: float) -> void:
 
 ## Host. A jump over a cliff started: every peer shows the hop (UnitModel), like a swing.
 func _on_movement_jumped(from: Vector2, to: Vector2, seconds: float) -> void:
+	jump_cooldown_view = config.cliff_jump_cooldown
 	jumped.emit(from, to, seconds)
 	if not is_inside_tree() or multiplayer.multiplayer_peer == null:
 		return
@@ -2265,9 +2270,11 @@ func _on_movement_jumped(from: Vector2, to: Vector2, seconds: float) -> void:
 		_rpc_cliff_jump.rpc(from, to, seconds)
 
 
-@rpc("authority", "unreliable")
+## Reliable: it also starts the cooldown in the owner's HUD.
+@rpc("authority", "reliable")
 func _rpc_cliff_jump(from: Vector2, to: Vector2, seconds: float) -> void:
 	if not multiplayer.is_server():
+		jump_cooldown_view = config.cliff_jump_cooldown
 		jumped.emit(from, to, seconds)
 
 

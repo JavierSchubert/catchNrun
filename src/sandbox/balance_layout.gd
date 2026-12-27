@@ -49,6 +49,7 @@ const LABELS := {
 	"regen_per_level": "Regen / level",
 	"tower_projectile_speed": "Projectile speed",
 	"cliff_jump_speed": "Cliff jump px/s (0 = none)",
+	"cliff_jump_cooldown": "Cliff jump cooldown",
 	"toughness_growth": "Toughness growth / level",
 }
 
@@ -190,7 +191,7 @@ static func category_of(property: String) -> String:
 		return "health"
 	if _has_any(p, ["damage", "crit", "lifesteal", "attack", "projectile"]):
 		return "combat"
-	if _has_any(p, ["speed", "vision", "acquisition", "body_radius", "range"]):
+	if _has_any(p, ["speed", "cliff_jump", "vision", "acquisition", "body_radius", "range"]):
 		return "movement"
 	if p.contains("build"):
 		return "build"

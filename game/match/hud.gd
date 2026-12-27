@@ -97,12 +97,9 @@ func _nest_skill_bar_into_selection() -> void:
 	slot.visible = _skill_slot_wanted()
 
 
-## The skill slot shows the Hunter's skill bar, or a Runner's Dodge Roll once researched.
+## The skill slot shows the Hunter's skill bar, or a Runner's cliff jump and Dodge Roll.
 func _skill_slot_wanted() -> bool:
-	var role := _local_role()
-	if role == RoleConfig.Role.HUNTER:
-		return true
-	return role == RoleConfig.Role.RUNNER and DodgeRoll.level_of(GameManager.local_peer_id()) > 0
+	return _local_role() in [RoleConfig.Role.HUNTER, RoleConfig.Role.RUNNER]
 
 
 func _on_viewport_size_changed() -> void:

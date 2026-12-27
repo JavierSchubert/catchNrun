@@ -122,6 +122,7 @@ func _test_cliffs(map: ArenaMap, runner: Unit, hunter: Unit) -> void:
 		hops[0] = 0
 		runner.global_position = way[0]
 		runner.movement.clear_order()
+		runner.movement.jump_cooldown_left = 0.0
 		await get_tree().physics_frame
 		runner.call("_server_direct_move", way[1])
 		var seconds := (way[0] as Vector2).distance_to(way[1]) / runner.movement.speed * 1.6 + 1.0
@@ -132,12 +133,32 @@ func _test_cliffs(map: ArenaMap, runner: Unit, hunter: Unit) -> void:
 
 	## An order in the air does not leave him hanging on the cliff.
 	hops[0] = 0
+	runner.movement.jump_cooldown_left = 0.0
 	runner.call("_server_direct_move", top)
 	await _until(func() -> bool: return runner.movement.is_jumping(), 5.0)
 	_true(runner.movement.is_jumping() and not runner.can_dodge(), "no roll in the air")
 	runner.call("_server_direct_move", foot)
-	await _until(func() -> bool: return not runner.movement.has_order(), 6.0)
+	await _until(func() -> bool: return not runner.movement.has_order(), 20.0)
 	_true(runner.global_position.distance_to(foot) <= PathFollow.ARRIVE_DISTANCE, "an order in the air counts from the landing point")
+
+	## On cooldown: a long one sends him over the ramp, a short one lets him wait at the cliff.
+	for wait: Array in [[60.0, false], [3.0, true]]:
+		runner.global_position = foot
+		runner.movement.clear_order()
+		await get_tree().physics_frame
+		hops[0] = 0
+		runner.movement.jump_cooldown_left = wait[0]
+		var frames := [0]
+		runner.call("_server_direct_move", top)
+		await _until(func() -> bool:
+			frames[0] += 1 if hops[0] == 0 else 0
+			return not runner.movement.has_order(), 30.0)
+		_true(runner.global_position.distance_to(top) <= PathFollow.ARRIVE_DISTANCE, "he gets up with %s s of cooldown left" % wait[0])
+		_true((hops[0] > 0) == wait[1], "jump with %s s of cooldown left: %s" % wait)
+		_true(hops[0] == 0 or frames[0] >= int(wait[0] * Engine.physics_ticks_per_second) - 1,
+			"no jump before the cooldown is over (after %d frames)" % frames[0])
+		if hops[0] > 0:
+			print("[jump] took off after %d frames" % frames[0])
 
 	## The Hunter: no jump, the way leads over the ramp.
 	hunter.global_position = foot

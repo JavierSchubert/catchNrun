@@ -32,6 +32,10 @@ var _tries := 0
 var _jumps := PackedByteArray()
 ## Pixels per second over a cliff; 0 = needs the ramps (RoleConfig.cliff_jump_speed).
 var jump_speed := 0.0
+## Seconds from one take-off to the next (RoleConfig.cliff_jump_cooldown).
+var jump_cooldown := 0.0
+## Host: seconds until the next jump is ready.
+var jump_cooldown_left := 0.0
 var _jump_from := Vector2.ZERO
 var _jump_to := Vector2.ZERO
 var _jump_seconds := 0.0
@@ -43,6 +47,10 @@ var _jumping := false
 ## start from there.
 func is_jumping() -> bool:
 	return _jumping
+
+
+func _physics_process(delta: float) -> void:
+	jump_cooldown_left = maxf(jump_cooldown_left - delta, 0.0)
 
 
 func has_order() -> bool:
@@ -100,7 +108,7 @@ func _find_way(from: Vector2) -> void:
 	var body := get_parent() as Node2D
 	var radius := float(body.call("_body_radius")) if body != null and body.has_method("_body_radius") else 0.0
 	if jump_speed > 0.0:
-		var route := NavigationPaths.climbing(_jump_to if _jumping else from, goal, body, radius)
+		var route := _fastest_way(_jump_to if _jumping else from, body, radius)
 		_follow.set_path(route.points)
 		_jumps = route.jumps
 	else:
@@ -111,7 +119,60 @@ func _find_way(from: Vector2) -> void:
 	intent = Vector2.ZERO
 
 
+## Over the cliffs or on foot, whatever gets there first with the jump cooldown counted in.
+func _fastest_way(from: Vector2, body: Node2D, radius: float) -> Dictionary:
+	var over := NavigationPaths.climbing(from, goal, body, radius)
+	var points: PackedVector2Array = over.points
+	var jumps: PackedByteArray = over.jumps
+	var first := jumps.find(1)
+	if first < 0 or (jump_cooldown_left <= 0.0 and jumps.count(1) == 1):
+		return over
+	var on_foot := NavigationPaths.to_point(from, goal, body, radius)
+	if on_foot.is_empty() or on_foot[-1].distance_to(goal) > points[-1].distance_to(goal) + NavigationMap.STEP:
+		return over ## Only a jump leads there: wait for it at the cliff.
+	var seconds := 0.0
+	var ready_at := jump_cooldown_left - (_jump_seconds - _jump_time if _jumping else 0.0)
+	var best := INF
+	var at := from
+	for i in points.size():
+		if jumps[i] == 1:
+			if i != first and best == INF:
+				## After the first jump he may also go on without another one.
+				var rest := NavigationPaths.to_point(points[first], goal, body, radius)
+				best = ready_at - jump_cooldown + _flight_seconds(points[first - 1], points[first]) + _walk_seconds(points[first], rest)
+			seconds = maxf(seconds, ready_at)
+			ready_at = seconds + jump_cooldown
+			seconds += _flight_seconds(at, points[i])
+		else:
+			seconds += at.distance_to(points[i]) / maxf(speed, 1.0)
+		at = points[i]
+	if _walk_seconds(from, on_foot) < minf(seconds, best):
+		return NavigationMap.walk_only(on_foot)
+	return over
+
+
+func _walk_seconds(from: Vector2, points: PackedVector2Array) -> float:
+	var length := 0.0
+	for point in points:
+		length += from.distance_to(point)
+		from = point
+	return length / maxf(speed, 1.0)
+
+
+func _flight_seconds(from: Vector2, to: Vector2) -> float:
+	return maxf(from.distance_to(to) / jump_speed, MIN_JUMP_SECONDS)
+
+
 func _take_off(body: CharacterBody2D) -> void:
+	if jump_cooldown_left > 0.0:
+		## Waits at the cliff.
+		intent = Vector2.ZERO
+		body.velocity = Vector2.ZERO
+		return
+	if _follow.index > 0 and body.global_position.distance_to(_follow.points[_follow.index - 1]) > PathFollow.ARRIVE_DISTANCE * 2.0:
+		## Something moved him away while he waited (Dodge Roll).
+		_find_way(body.global_position)
+		return
 	var landing := _follow.points[_follow.index]
 	var map := NavigationMap.for_body(body)
 	if map != null and not map.can_stand(landing, float(body.call("_body_radius"))):
@@ -128,7 +189,8 @@ func _take_off(body: CharacterBody2D) -> void:
 	_jump_from = body.global_position
 	_jump_to = landing
 	_jump_time = 0.0
-	_jump_seconds = maxf(_jump_from.distance_to(_jump_to) / jump_speed, MIN_JUMP_SECONDS)
+	_jump_seconds = _flight_seconds(_jump_from, _jump_to)
+	jump_cooldown_left = jump_cooldown
 	_stuck = 0.0
 	_tries = 0
 	jumped.emit(_jump_from, _jump_to, _jump_seconds)
@@ -146,6 +208,9 @@ func _fly(body: CharacterBody2D, delta: float) -> void:
 	if _jump_time >= _jump_seconds:
 		_jumping = false
 		body.velocity = Vector2.ZERO
+		if _has_order and _jumps.find(1, _follow.index) >= 0:
+			## The next jump has to wait: maybe the ramp is faster now.
+			_find_way(body.global_position)
 
 
 func _ends_near(from: Vector2) -> bool:
