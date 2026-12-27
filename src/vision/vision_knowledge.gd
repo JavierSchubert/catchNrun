@@ -126,12 +126,19 @@ func reveal_circle(center: Vector2, radius: float, level_mask := 0) -> void:
 	var max_cell := _clamped_cell(center + Vector2(radius, radius))
 	var radius_sq := radius * radius
 	var use_levels := level_mask != 0 and cell_levels.size() == cols * rows
+	var local := (center - bounds.position) / cell_size
 	for y in range(min_cell.y, max_cell.y + 1):
-		for x in range(min_cell.x, max_cell.x + 1):
-			var cell := Vector2i(x, y)
-			if cell_center(cell).distance_squared_to(center) > radius_sq:
+		## Only the cells of this row inside the circle.
+		var dy := (y + 0.5 - local.y) * cell_size
+		var rest := radius_sq - dy * dy
+		if rest < 0.0:
+			continue
+		var reach := sqrt(rest) / cell_size
+		var first := maxi(ceili(local.x - reach - 0.5), min_cell.x)
+		var last := mini(floori(local.x + reach - 0.5), max_cell.x)
+		for index in range(y * cols + first, y * cols + last + 1):
+			if visible_cells[index] != 0:
 				continue
-			var index := y * cols + x
 			if use_levels and (cell_levels[index] & level_mask) == 0:
 				continue
 			visible_cells[index] = 1

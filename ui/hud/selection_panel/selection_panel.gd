@@ -84,6 +84,9 @@ func bind_selection(selected: Node, controllable: bool) -> void:
 	if _bound is Building:
 		_show_building(_bound as Building)
 		return
+	if _bound is CollectorDrone:
+		_show_drone(_bound as CollectorDrone)
+		return
 	_show_generic(_bound)
 
 
@@ -236,6 +239,30 @@ func _show_generic(selected: Node) -> void:
 	_set_xp_chrome(0.0, 0, false, false)
 
 
+func _show_drone(drone: CollectorDrone) -> void:
+	_right_col.visible = true
+	_set_extra_column(false)
+	_portrait.texture = ModelPictures.DRONE
+	_portrait.tooltip_text = "Collector drone"
+	_clear_stat_rows()
+	_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, "%.0f / %.0f" % [drone.health.current, drone.max_health()], "Health")
+	_set_stat_row(1, StatBlock.Stat.MOVEMENT_SPEED, "%.0f" % drone.def.collector_speed, "")
+	_stat_icons[2].texture = BuildingIcons.mineral_icon()
+	_stat_icons[2].tooltip_text = "Minerals on board"
+	_stat_values[2].text = "%s / %s" % [StatIcons.short_number(drone.cargo), StatIcons.short_number(drone.def.collector_load)]
+	_set_stat_row(4, StatBlock.Stat.ATTACK_SPEED, drone.status_text(), "What it is doing")
+	_health_bar.value = clampf(drone.health.current / maxf(drone.max_health(), 1.0), 0.0, 1.0)
+	_regen_label.text = ""
+	_set_xp_chrome(0.0, 0, false, false)
+
+
+func _clear_stat_rows() -> void:
+	for i in mini(_stat_icons.size(), _stat_values.size()):
+		_stat_icons[i].texture = null
+		_stat_icons[i].tooltip_text = ""
+		_stat_values[i].text = ""
+
+
 func _show_building(building: Building) -> void:
 	if building.def == null:
 		_show_generic(building)
@@ -266,11 +293,7 @@ func _set_xp_chrome(fill: float, level_value: int, show_badge: bool, runner_full
 
 
 func _bind_building_stat_values(building: Building) -> void:
-	var count := mini(_stat_icons.size(), _stat_values.size())
-	for i in count:
-		_stat_icons[i].texture = null
-		_stat_icons[i].tooltip_text = ""
-		_stat_values[i].text = ""
+	_clear_stat_rows()
 	match building.def.kind:
 		BuildingDef.Kind.TOWER:
 			_set_stat_row(0, StatBlock.Stat.MELEE_DAMAGE, StatIcons.format_value(building.stats, StatBlock.Stat.RANGED_DAMAGE), "Damage")
@@ -312,8 +335,10 @@ func _bind_building_stat_values(building: Building) -> void:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")
 			_stat_icons[2].texture = BuildingIcons.mineral_icon()
-			_stat_icons[2].tooltip_text = "What the drone is doing"
-			_stat_values[2].text = building.drone().status_text()
+			_stat_icons[2].tooltip_text = "Drones of this player, and how many his Collector Hubs allow"
+			_stat_values[2].text = "%d / %d drones" % [
+				DroneFactory.count_for(get_tree(), building.owner_peer_id), DroneFactory.limit_for(get_tree(), building.owner_peer_id)
+			]
 		BuildingDef.Kind.HEAL_TOWER:
 			var hp := "%.0f / %.0f" % [building.health.current, building.max_health]
 			_set_stat_row(0, StatBlock.Stat.MAX_HEALTH, hp, "Health")

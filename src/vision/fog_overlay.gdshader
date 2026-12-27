@@ -12,7 +12,7 @@ uniform float seen_alpha = 0.5;
 uniform sampler2D explored_tex : filter_linear, repeat_disable;
 
 void fragment() {
-	float vis = fog_vision_at(fog_world_pos(UV), fog_level_at(UV));
+	float vis = fog_light_at(UV);
 	float explored = texture(explored_tex, UV).a;
 	float base = mix(unexplored_alpha, seen_alpha, explored);
 	COLOR = vec4(fog_color.rgb, base * (1.0 - vis) * fog_color.a);

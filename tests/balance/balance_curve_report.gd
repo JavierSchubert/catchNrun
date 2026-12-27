@@ -208,13 +208,21 @@ func _test_hunter_income_vs_shop() -> void:
 		var run := _hunter_run(uptime)
 		var line: PackedStringArray = []
 		for minute in [5, 10, 15, 20, 30]:
-			line.append("%d min: %.0f earned, %d/18 levels" % [minute, run.earned[minute], run.levels[minute]])
+			line.append("%d min: %.0f earned, %d/%d levels" % [minute, run.earned[minute], run.levels[minute], _all_levels()])
 		print("[balance] H-1 Hunter, %d %% hitting: %s (%.0f %% bounty)" % [int(uptime * 100.0), "; ".join(line), run.bounty_share * 100.0])
 		if uptime > 0.4:
 			continue
 		_check(run.levels[4] >= 1, "H-1: the first shop level within 4 min")
 		_check(run.levels[10] >= 6, "H-1: every item once after 10 min (%d levels)" % run.levels[10])
-		_check(run.levels[30] < 18, "H-1: something is left to buy after 30 min")
+		_check(run.levels[30] < _all_levels(), "H-1: something is left to buy after 30 min")
+
+
+## Levels the whole shop sells.
+func _all_levels() -> int:
+	var count := 0
+	for item in ShopCatalog.items_for_role(RoleConfig.Role.HUNTER):
+		count += ShopCatalog.max_level_of(item)
+	return count
 
 
 func _hunter_run(uptime: float) -> Dictionary:

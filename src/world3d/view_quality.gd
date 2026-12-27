@@ -9,15 +9,16 @@ enum Level { HIGH, MEDIUM, LOW }
 
 const SETTING_NAMES := ["Auto", "High", "Medium", "Low"]
 ## `scale`: 3D pixels per screen pixel and side. `picture`: the same for the picture on the ground.
+## `pixels`: the most 3D pixels that are drawn, so that a 4K screen does not cost four times as much.
 const LEVELS := {
-	Level.HIGH: {"msaa": Viewport.MSAA_4X, "shadow": 4096, "scale": 1.0, "picture": 1.0},
-	Level.MEDIUM: {"msaa": Viewport.MSAA_2X, "shadow": 2048, "scale": 0.85, "picture": 0.8},
-	Level.LOW: {"msaa": Viewport.MSAA_DISABLED, "shadow": 0, "scale": 0.65, "picture": 0.6},
+	Level.HIGH: {"msaa": Viewport.MSAA_2X, "shadow": 2048, "scale": 1.0, "pixels": 2560 * 1440, "picture": 0.75},
+	Level.MEDIUM: {"msaa": Viewport.MSAA_DISABLED, "shadow": 2048, "scale": 0.9, "pixels": 1600 * 900, "picture": 0.6},
+	Level.LOW: {"msaa": Viewport.MSAA_DISABLED, "shadow": 0, "scale": 0.7, "pixels": 1200 * 675, "picture": 0.45},
 }
-const SLOW_FPS := 40.0
+const SLOW_FPS := 50.0
 ## Loading a match stutters: the first seconds do not count.
-const WARM_UP := 5.0
-const WINDOW := 3.0
+const WARM_UP := 3.0
+const WINDOW := 1.5
 ## Low frame rate must last this many windows.
 const SLOW_WINDOWS := 2
 ## The lowest level must be this much faster than the highest, or it is not worth it.
@@ -45,6 +46,11 @@ static func level_for(setting: int) -> Level:
 		Setting.LOW:
 			return Level.LOW
 	return auto.level
+
+
+## 3D pixels per screen pixel and side for a level on a screen of `size` pixels.
+static func scale_for(values: Dictionary, size: Vector2) -> float:
+	return minf(values["scale"], sqrt(float(values["pixels"]) / maxf(size.x * size.y, 1.0)))
 
 
 ## A match starts, or the game was in the background: measure from here.

@@ -1,10 +1,12 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://src/buildings/building.gd" id="1_building"]
 [ext_resource type="Script" path="res://src/components/health/health_component.gd" id="2_health"]
 [ext_resource type="Script" path="res://src/combat/attack_controller.gd" id="3_attack"]
 [ext_resource type="PackedScene" uid="uid://xq781ijkt6ys" path="res://ui/hud/health_bar/health_bar.tscn" id="4_health_bar"]
 [ext_resource type="Script" path="res://src/components/shield/shield_component.gd" id="5_shield"]
+[ext_resource type="StyleBox" path="res://ui/styles/build_progress_background.tres" id="6_bar_back"]
+[ext_resource type="StyleBox" path="res://ui/styles/build_progress_fill.tres" id="7_bar_fill"]
 
 [sub_resource type="RectangleShape2D" id="rect"]
 size = Vector2(32, 32)
@@ -98,10 +100,11 @@ theme_override_styles/fill = SubResource("shield_fill")
 
 [node name="BuildProgressBar" type="ProgressBar" parent="."]
 offset_left = -52.0
-offset_top = -48.0
+offset_top = -46.0
 offset_right = 52.0
-offset_bottom = -32.0
-modulate = Color(1, 0.82, 0.3, 1)
+offset_bottom = -34.0
+theme_override_styles/background = ExtResource("6_bar_back")
+theme_override_styles/fill = ExtResource("7_bar_fill")
 max_value = 100.0
 value = 0.0
 show_percentage = false

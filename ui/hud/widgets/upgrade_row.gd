@@ -72,10 +72,10 @@ func clear_cost() -> void:
 	_apply_style()
 
 
-## "Lv N" next to the name; a negative level hides it.
-func set_level(level: int) -> void:
+## "Lv N" ("Lv N / top" when `top` is given) next to the name; a negative level hides it.
+func set_level(level: int, top := 0) -> void:
 	_level_label.visible = level >= 0
-	_level_label.text = "Lv %d" % level
+	_level_label.text = "Lv %d / %d" % [level, top] if top > 0 else "Lv %d" % level
 	_apply_style()
 
 

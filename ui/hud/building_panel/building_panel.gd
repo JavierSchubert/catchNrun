@@ -57,6 +57,11 @@ const SPEC_HOTKEYS := {
 const TIER_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
 const SPEC_NAMES := ["Focus", "Frost", "Wound", "Warden"]
 
+## Collector Hub selected: its build key orders a drone.
+const DRONE_HOTKEY := KEY_V
+## Seconds between two refreshes of the whole panel.
+const REFRESH_SECONDS := 0.1
+
 @onready var _info_label: Label = %InfoLabel
 @onready var _title_label: Label = $Margin/VBox/Header/Title
 @onready var _content: Control = %Content
@@ -71,6 +76,7 @@ const SPEC_NAMES := ["Focus", "Frost", "Wound", "Warden"]
 @onready var _extractor_button: ActionButton = %ExtractorButton
 @onready var _tier_grid: GridContainer = %TierGrid
 @onready var _research_button: ActionButton = %ResearchButton
+@onready var _drone_button: ActionButton = %DroneButton
 @onready var _spec_section: Control = %SpecSection
 @onready var _spec_label: Label = %SpecLabel
 @onready var _spec_grid: Control = %SpecGrid
@@ -97,6 +103,9 @@ const SPEC_NAMES := ["Focus", "Frost", "Wound", "Warden"]
 @onready var _no_button: ActionButton = %NoButton
 
 var _armed_key := ""
+var _refresh_wait := 0.0
+var _refreshed_for: Variant = null
+var _refreshed_key := ""
 var _ghost: BuildGhost
 ## Green / red build raster around the cursor while a structure is armed (next to the ghost).
 var _grid_overlay: BuildGridOverlay
@@ -132,6 +141,8 @@ func _ready() -> void:
 	_research_button.configure("E", "Research", StatIcons.icon(StatBlock.Stat.MAGIC_DAMAGE))
 	_research_button.tooltip_text = "Open this Research Center's research (E)"
 	_research_button.pressed.connect(_on_research_pressed)
+	_drone_button.configure("V", "Build drone", ModelPictures.DRONE)
+	_drone_button.pressed.connect(_on_drone_pressed)
 	for spec in _spec_buttons.size():
 		_spec_buttons[spec].configure(str(spec + 1), SPEC_NAMES[spec])
 		_spec_buttons[spec].pressed.connect(_on_spec_pressed.bind(spec))
@@ -198,7 +209,18 @@ func _apply_minimize_layout() -> void:
 		_minimize_button.tooltip_text = "Minimize building panel"
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if is_armed() and HudMode.can_build(_mode):
+		_update_ghost()
+	## Prices, stats and buttons change slowly: only a click, a key or a new selection is shown at once.
+	_refresh_wait -= delta
+	var manager := _selection_manager()
+	var selected: Node = manager.selected if manager != null else null
+	if _refresh_wait > 0.0 and selected == _refreshed_for and _armed_key == _refreshed_key:
+		return
+	_refresh_wait = REFRESH_SECONDS
+	_refreshed_for = selected
+	_refreshed_key = _armed_key
 	var show_panel := HudMode.is_active_runner(_local_peer_id())
 	visible = show_panel
 	if not show_panel:
@@ -209,9 +231,7 @@ func _process(_delta: float) -> void:
 	_refresh_mode()
 	_refresh_build_buttons()
 	_refresh_selected_building()
-	if is_armed() and HudMode.can_build(_mode):
-		_update_ghost()
-	else:
+	if not is_armed() or not HudMode.can_build(_mode):
 		_hide_ghost()
 
 
@@ -229,7 +249,11 @@ func _refresh_mode() -> void:
 			_title_label.text = "Manage"
 		else:
 			_title_label.text = "Build"
-	if _info_label != null:
+	if selected is CollectorDrone and (selected as CollectorDrone).is_own(_local_peer_id()):
+		_title_label.text = "Drone"
+		_info_label.visible = true
+		_info_label.text = "Right-click a mineral deposit to dig there, your Collector Hub to bring the load home, or any place to fly there."
+	elif _info_label != null:
 		_info_label.visible = false
 		_info_label.text = ""
 
@@ -239,6 +263,8 @@ func _refresh_mode() -> void:
 ## N / Esc cancel, and every other key press is swallowed here (before GUI and the
 ## unhandled pass), so no other hotkey fires behind the question. Mouse input is untouched.
 func _input(event: InputEvent) -> void:
+	if not event is InputEventMouseMotion:
+		_refresh_wait = 0.0
 	if not is_destroy_confirm_open() or not visible or _is_minimized:
 		return
 	if not event is InputEventKey:
@@ -260,6 +286,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventMouseMotion:
+		_refresh_wait = 0.0
 	if event is InputEventKey:
 		if _handle_build_hotkey(event as InputEventKey):
 			return
@@ -463,6 +491,10 @@ func _handle_manage_hotkey(code: Key) -> bool:
 		_on_research_pressed()
 		get_viewport().set_input_as_handled()
 		return true
+	if code == DRONE_HOTKEY and kind == BuildingDef.Kind.COLLECTOR_HUB:
+		_on_drone_pressed()
+		get_viewport().set_input_as_handled()
+		return true
 	if SPEC_HOTKEYS.has(code) and kind == BuildingDef.Kind.TOWER and _spec_section.visible \
 			and _spec_grid.visible:
 		_on_spec_pressed(int(SPEC_HOTKEYS[code]))
@@ -510,6 +542,18 @@ func _on_research_pressed() -> void:
 	var panel := get_tree().get_first_node_in_group(ResearchPanel.GROUP)
 	if panel != null and panel.has_method("open_for"):
 		panel.call("open_for", buildings[0])
+
+
+## Every selected Collector Hub builds one drone more (the host checks price and limit).
+func _on_drone_pressed() -> void:
+	if not HudMode.can_manage_building(_mode) or is_destroy_confirm_open():
+		return
+	var manager := _construction_manager()
+	if manager == null:
+		return
+	for building in _managed_buildings():
+		if building.is_collector_hub():
+			manager.request_drone(building.name)
 
 
 ## Specializes every selected own Tower that can take `spec` (WP-27 U-5; free, once). The host
@@ -713,7 +757,7 @@ func _refresh_build_buttons() -> void:
 			button.icon_texture = BuildingIcons.icon_for(placed_key(key))
 			button.tooltip_text = "Build %s tier %d [%s]\nPick the tier with 1–6. Each one is bought and placed once." % [def.display_name, extractor_tier(), hotkey]
 		elif key == ConstructionManager.COLLECTOR_HUB:
-			button.tooltip_text += "\nIts drone fetches Minerals from the map. A Hunter who catches it takes the load."
+			button.tooltip_text += "\nIt builds drones that fetch Minerals from the map. A Hunter can destroy them."
 		if not ConstructionManager.is_researched(_local_peer_id(), placed_key(key)):
 			button.disabled = true
 			button.clear_cost()
@@ -819,6 +863,7 @@ func _refresh_selected_building() -> void:
 	_bind_building_stat_rows(building)
 	_refresh_upgrade_area(building)
 	_refresh_research_button(building)
+	_refresh_drone_button(building)
 	_refresh_spec_section(buildings)
 	var group_count := buildings.size()
 	_destroy_button.action_name = "Destroy" if group_count <= 1 else "Destroy all"
@@ -843,6 +888,28 @@ func _refresh_research_button(building: Building) -> void:
 			def.display_name if def != null else building.research_id,
 			StatIcons.short_number(ceilf(building.research_left)),
 		]
+
+
+## Collector Hub: the [V] Build drone button with its price, the queue and the limit.
+func _refresh_drone_button(building: Building) -> void:
+	_drone_button.visible = building.is_collector_hub()
+	if not _drone_button.visible:
+		return
+	var factory := building.drone_factory()
+	var cost := building.def.collector_drone_cost
+	var affordable := GameManager.crystals_for(_local_peer_id()) >= cost
+	var built := building.state != Building.State.UNDER_CONSTRUCTION
+	_drone_button.set_cost(int(cost), affordable)
+	_drone_button.disabled = not affordable or not factory.has_room()
+	_drone_button.tooltip_text = "Build a drone that fetches Minerals [V]\nSelect it and right-click to send it to a deposit or anywhere else. The Hunter can destroy it."
+	if not built:
+		_drone_button.detail_text = "after construction"
+	elif factory.queued > 0:
+		_drone_button.detail_text = "%d in work — %d %%" % [factory.queued, int(factory.progress * 100.0)]
+	elif not factory.has_room():
+		_drone_button.detail_text = "limit reached"
+	else:
+		_drone_button.detail_text = "%s s" % StatIcons.short_number(building.def.collector_drone_seconds)
 
 
 ## Tower specialization (WP-27 U-5): own Tower(s) without a spec get four [1]–[4] buttons, each
@@ -943,7 +1010,9 @@ func _bind_building_stat_rows(building: Building) -> void:
 			_stat_tertiary.visible = false
 			_stat_quaternary.visible = false
 			_stat_secondary.visible = true
-			_stat_secondary.bind_text(BuildingIcons.mineral_icon(), building.drone().status_text(), "What the drone is doing")
+			_stat_secondary.bind_text(BuildingIcons.mineral_icon(), "%d / %d drones" % [
+				DroneFactory.count_for(get_tree(), building.owner_peer_id), DroneFactory.limit_for(get_tree(), building.owner_peer_id)
+			], "Your drones, and how many your Collector Hubs allow")
 		BuildingDef.Kind.TOWER:
 			_stat_secondary.visible = true
 			_stat_tertiary.visible = true

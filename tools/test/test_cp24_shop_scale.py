@@ -91,7 +91,7 @@ def test_shop_catalog_hunter_items() -> None:
     assert "class_name ShopCatalog" in catalog
     assert "balance/shop/hunter_shop.tres" in catalog
     shop = _read("balance/shop/hunter_shop.tres")
-    ## WP-32 H-15: six distinct items (3 levels each) replaced the eight stackable stat items.
+    ## WP-32 H-15: distinct items with levels replaced the eight stackable stat items.
     for item_id in (
         "shop_siege_hammer",
         "shop_blade",
@@ -99,6 +99,8 @@ def test_shop_catalog_hunter_items() -> None:
         "shop_bloodthirst",
         "shop_boots",
         "shop_vitality",
+        "shop_attack_speed",
+        "shop_crit",
     ):
         assert f'path="res://balance/shop/items/{item_id}.tres"' in shop, item_id
         assert f'id = "{item_id}"' in _read(f"balance/shop/items/{item_id}.tres"), item_id

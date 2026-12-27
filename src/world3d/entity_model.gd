@@ -36,6 +36,7 @@ func adopt(p_entity: Node2D, p_view: ModelView, size: float) -> void:
 	entity = p_entity
 	view = p_view
 	view.scale = Vector3.ONE * size
+	view.drive_by_hand()
 	add_child(view)
 	top = view.box().end.y * size
 	for child in entity.get_children():
@@ -50,6 +51,12 @@ func adopt(p_entity: Node2D, p_view: ModelView, size: float) -> void:
 func follow(delta: float, on_screen: bool) -> void:
 	_busy = maxf(_busy - delta, 0.0)
 	view.set_animated(visible and on_screen)
+	view.advance(delta)
+
+
+## Models at rest are refreshed less often (EntityModels.CALM_SECONDS).
+func is_calm() -> bool:
+	return false
 
 
 ## Before another model takes over the same 2D node: its name and bars go back to their place.
@@ -82,12 +89,19 @@ func shade(wanted: float, tint: Color, delta: float) -> void:
 ## Puts name and bars above the model. They stay ordinary 2D nodes of the match, drawn on the
 ## screen instead of on the ground.
 func place_chrome(viewport: Viewport, camera: Camera2D) -> void:
-	if _chrome.is_empty() or not visible:
+	if not visible or not _has_chrome():
 		return
 	var head := _head_on_canvas(viewport, camera)
 	for control: Control in _chrome:
 		var home: Vector2 = _chrome[control]
 		control.position = head + Vector2(home.x, home.y - _chrome_bottom - CHROME_GAP)
+
+
+func _has_chrome() -> bool:
+	for control: Control in _chrome:
+		if control.visible:
+			return true
+	return false
 
 
 func _head_on_canvas(viewport: Viewport, camera: Camera2D) -> Vector2:

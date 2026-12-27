@@ -8,7 +8,7 @@ extends Node
 ## ramps and plateaus. Units and structures are models on top (EntityModels).
 
 const BACKGROUND := Color.BLACK
-## Size of the 2D world picture at high quality: about one texel per screen pixel at 1920 x 1080.
+## Size of the 2D world picture at full size: about one texel per screen pixel at 1920 x 1080.
 const PICTURE_SIZE := Vector2i(2432, 1408)
 ## Extra game px around the visible ground, so nothing is missing at the screen edges.
 const PICTURE_MARGIN := 32.0
@@ -34,6 +34,7 @@ func _enter_tree() -> void:
 	viewport.canvas_cull_mask &= ~WorldView.WORLD_LAYER
 	ViewQuality.auto.restart()
 	SettingsManager.graphics_changed.connect(_apply_quality)
+	get_window().size_changed.connect(_apply_quality)
 
 
 func _exit_tree() -> void:
@@ -44,6 +45,7 @@ func _exit_tree() -> void:
 	viewport.msaa_3d = Viewport.MSAA_DISABLED
 	viewport.scaling_3d_scale = 1.0
 	SettingsManager.graphics_changed.disconnect(_apply_quality)
+	get_window().size_changed.disconnect(_apply_quality)
 	ModelView.set_ground_parameter("overlay_image", null)
 
 
@@ -95,10 +97,12 @@ func _notification(what: int) -> void:
 
 
 func _apply_quality() -> void:
+	if _sun == null:
+		return
 	var values: Dictionary = ViewQuality.LEVELS[ViewQuality.level_for(SettingsManager.graphics)]
 	var viewport := get_viewport()
 	viewport.msaa_3d = values["msaa"]
-	viewport.scaling_3d_scale = values["scale"]
+	viewport.scaling_3d_scale = ViewQuality.scale_for(values, get_window().size)
 	_sun.shadow_enabled = values["shadow"] > 0
 	if _sun.shadow_enabled:
 		RenderingServer.directional_shadow_atlas_set_size(values["shadow"], true)

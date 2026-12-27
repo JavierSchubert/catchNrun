@@ -54,65 +54,85 @@ func _test_repair_efficiency() -> void:
 	_free([wall, runner])
 
 
-## Collector drone (docs/economy.README.md §2.4): out, dig, home with the load; a Hunter who gets
-## close takes it out of the air and the Hub needs time for a new one.
+## Collector drones (docs/economy.README.md §2.4): fetch Minerals on their own, obey orders, and can
+## be shot down.
 func _test_collector() -> void:
 	_reset()
 	for old in get_tree().get_nodes_in_group(MineralDeposit.GROUP):
 		old.take(INF)
+	GameManager.players[OWNER]["role"] = RoleConfig.Role.RUNNER
 	var hub := preload("res://src/buildings/collector_hub.tscn").instantiate() as Building
 	hub.owner_peer_id = OWNER
-	hub.position = Vector2(4000.0, 4000.0)
+	hub.position = PlateauMap.world_bounds().get_center()
 	add_child(hub)
-	## Only the test ticks it.
 	hub.process_mode = Node.PROCESS_MODE_DISABLED
+	hub.state = Building.State.IDLE
 	var def := hub.def
-	var drone := hub.drone()
-	hub.server_tick(def.build_seconds_for_level(1))
-	hub.server_tick(1.0)
-	_check(not drone.is_flying(), "no deposit: the drone waits on its pad")
+	var drone := _drone(hub.position + Vector2(200.0, 0.0), def)
+	_fly(drone, 3.0)
+	_check(drone.global_position.distance_to(hub.position) < CollectorDrone.UNLOAD_DISTANCE + 10.0, "no deposit: it waits at its Hub")
 	var deposits: Array[MineralDeposit] = []
-	for distance in [900.0, 300.0]:
+	for distance in [700.0, 300.0]:
 		var deposit := MineralDeposit.new()
 		deposit.position = hub.position + Vector2(distance, 0.0)
 		add_child(deposit)
 		deposit.remaining = def.collector_load * 1.5
 		deposits.append(deposit)
-	var before := GameManager.minerals_for(OWNER)
+	var far := deposits[0]
 	var near := deposits[1]
 	var trip := 2.0 * 300.0 / def.collector_speed + def.collector_dig_seconds + 1.0
-	_ticks(hub, trip * 0.5)
+	var before := GameManager.minerals_for(OWNER)
+	_fly(drone, 0.5)
 	_check(drone.deposit() == near, "it flies to the nearest deposit")
-	_near(GameManager.minerals_for(OWNER), before, "nothing arrives before it is home")
-	_ticks(hub, trip * 0.5)
+	_fly(drone, trip)
 	_near(GameManager.minerals_for(OWNER) - before, def.collector_load, "it brings one load home")
 	_near(near.remaining, def.collector_load * 0.5, "the deposit shrinks by it")
-	_ticks(hub, trip)
-	_near(GameManager.minerals_for(OWNER) - before, def.collector_load * 1.5, "the rest of a deposit is a smaller load")
-	_ticks(hub, 2.0)
-	_check(drone.deposit() == deposits[0], "then it flies to the next one")
-	before = GameManager.minerals_for(OWNER)
-	var hunter := await _hunter("CatchHunter", drone.global_position)
-	GameManager.players[HUNTER_PEER] = {"name": "Hunter", "role": RoleConfig.Role.HUNTER, "crystals": 0.0}
-	var crystals := GameManager.crystals_for(HUNTER_PEER)
+	_eq_int(hub.drone_factory().deliveries, 1, "the Hub counts the load")
+
+	drone.server_order(hub.position + Vector2(0.0, 500.0))
+	_fly(drone, 10.0)
+	_check(drone.state == CollectorDrone.State.IDLE, "sent somewhere it stays there")
+	_near(drone.global_position.distance_to(hub.position + Vector2(0.0, 500.0)), 0.0, "exactly where it was sent", 10.0)
+	drone.server_order(far.position, far)
+	_check(drone.deposit() == far and drone.state == CollectorDrone.State.OUTBOUND, "a deposit as target: it digs there")
 	drone.cargo = 1.0
-	hub.server_tick(0.1)
-	_check(drone.state == CollectorDrone.State.LOST, "a Hunter next to it knocks it out")
-	_near(GameManager.crystals_for(HUNTER_PEER) - crystals, def.collector_bounty, "and is paid for it")
-	hunter.global_position += Vector2(0.0, 2000.0)
-	hub.server_tick(def.collector_rebuild_seconds * 0.5)
-	_check(drone.state == CollectorDrone.State.LOST, "a new one takes its time")
-	hub.server_tick(def.collector_rebuild_seconds * 0.5)
-	_ticks(hub, 0.5)
-	_check(drone.is_flying() and drone.cargo == 0.0, "then it flies again, without the lost load")
-	_near(GameManager.minerals_for(OWNER), before, "which never arrives")
+	drone.server_order(hub.position, hub)
+	before = GameManager.minerals_for(OWNER)
+	_fly(drone, 10.0)
+	_check(GameManager.minerals_for(OWNER) - before >= 1.0, "sent to its Hub it brings home what it has")
+
+	var hunter := await _hunter("DroneHunter", drone.global_position + Vector2(30.0, 0.0))
+	GameManager.players[HUNTER_PEER] = {"name": "Hunter", "role": RoleConfig.Role.HUNTER, "crystals": 0.0}
+	_check(hunter._enemy_candidates().has(drone), "the Hunter may attack it")
+	_check(hunter._clickable_enemy_building_at(drone.global_position) == drone, "and can click it")
+	hunter._perform_melee(drone)
+	_check(drone.health.current < drone.max_health(), "his blow hurts it")
+	_near(drone.sync_health, drone.health.current, "and everybody hears of it")
+	drone.health.current = 0.1
+	var crystals := GameManager.crystals_for(HUNTER_PEER)
+	hunter._perform_melee(drone)
+	_check(not drone.is_alive() and drone.is_queued_for_deletion(), "without health it is gone")
+	_check(GameManager.crystals_for(HUNTER_PEER) - crystals >= def.collector_bounty, "and he is paid for it")
+	_check(not hunter._enemy_candidates().has(drone), "it is no target any more")
 	GameManager.players.erase(HUNTER_PEER)
-	_free([hub, deposits[0], near, hunter.get_parent()])
+	await get_tree().process_frame
+	_free([hub, far, near, hunter])
 
 
-func _ticks(building: Building, seconds: float) -> void:
+## Only the test ticks it.
+func _drone(at: Vector2, def: BuildingDef) -> CollectorDrone:
+	var drone := ConstructionManager.DRONE_SCENE.instantiate() as CollectorDrone
+	drone.def = def
+	drone.owner_peer_id = OWNER
+	drone.position = at
+	add_child(drone)
+	drone.set_physics_process(false)
+	return drone
+
+
+func _fly(drone: CollectorDrone, seconds: float) -> void:
 	for i in ceili(seconds * 20.0):
-		building.server_tick(0.05)
+		drone.server_tick(0.05)
 
 
 ## Minerals (docs/economy.README.md §2.3): locked without the research, walk there, one load per
@@ -362,7 +382,13 @@ func _free(nodes: Array) -> void:
 		target.free()
 
 
-func _near(actual: float, expected: float, message: String) -> void:
+func _eq_int(actual: int, expected: int, message: String) -> void:
+	_check(actual == expected, "%s (got %d, expected %d)" % [message, actual, expected])
+
+
+func _near(actual: float, expected: float, message: String, tolerance := 0.0) -> void:
+	if tolerance > 0.0 and absf(actual - expected) <= tolerance:
+		return
 	if not is_equal_approx(snappedf(actual, 0.001), snappedf(expected, 0.001)):
 		_failures.append("%s (got %s, expected %s)" % [message, actual, expected])
 

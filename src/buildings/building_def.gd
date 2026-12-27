@@ -97,15 +97,19 @@ enum TowerSpec { FOCUS, FROST, WOUND, WARDEN }
 @export_group("")
 
 @export_group("Collector Hub only")
-## Collector Hub only (docs/economy.README.md §2.4). Its drone fetches Minerals from the deposits.
+## Collector Hub only (docs/economy.README.md §2.4). It builds drones that fetch Minerals from the deposits.
 ## How many Hubs a player may own is the level of the "mineral_collectors" research.
 @export var collector_load := 4.0 ## Minerals per trip.
 @export var collector_dig_seconds := 6.0
 @export var collector_speed := 150.0 ## Pixels per second.
-## A Hunter this close (pixels) knocks the drone out: its load is lost, he gets collector_bounty.
-@export var collector_catch_radius := 90.0
+@export var collector_drone_cost := 1000.0 ## Crystals.
+@export var collector_drone_seconds := 12.0
+@export var collector_drone_health := 120.0
+@export var collector_drone_vision := 260.0 ## Pixels it reveals for its team.
+## Drones per finished Hub its owner may have.
+@export var collector_drone_limit := 3
+## Crystals for the Hunter who destroys a drone; its load is lost.
 @export var collector_bounty := 400.0
-@export var collector_rebuild_seconds := 30.0
 @export_group("")
 
 @export_group("Wall only: shield")

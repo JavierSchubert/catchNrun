@@ -47,6 +47,10 @@ static func cluster(variant: int, gifts := false) -> ModelView:
 	return ModelView.from_mesh(_meshes[key], _material)
 
 
+func is_calm() -> bool:
+	return true
+
+
 func follow(delta: float, on_screen: bool) -> void:
 	super(delta, on_screen)
 	visible = deposit.visible

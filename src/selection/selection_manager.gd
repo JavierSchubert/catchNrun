@@ -7,10 +7,12 @@ signal selection_changed(selected: Node)
 
 const DRAG_THRESHOLD_PX := 8.0
 const CLICKABLE_GROUP := "clickable"
+## Seconds between two looks at what is under the mouse and still in sight (clicks look at once).
+const LOOK_SECONDS := 1.0 / 30.0
 
 var selected: Node = null
-## Multi-select group for own buildings of one kind (double-click). Includes `selected`
-## when set; empty when nothing is selected. Units stay single-select.
+## Multi-select group for own buildings of one kind (double-click) or own drones (double-click or
+## drag). Includes `selected` when set; empty when nothing is selected. Players stay single-select.
 var selected_group: Array[Node] = []
 var hovered: Node = null
 ## Armed by pressing A when a local attacker is selected; next LMB issues attack-move.
@@ -21,6 +23,7 @@ var _press_world := Vector2.ZERO
 ## What the press touched: in 3D the unit or structure whose model is under the cursor.
 var _press_target := Vector2.ZERO
 var _pressing := false
+var _look_wait := 0.0
 var _dragging := false
 ## True when the LMB press that is about to release was a double-click.
 var _pending_double_click := false
@@ -62,7 +65,11 @@ func notify_clickable_ready(entity: Node) -> void:
 	_set_selected(entity)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_look_wait -= delta
+	if _look_wait > 0.0 and not _dragging:
+		return
+	_look_wait = LOOK_SECONDS
 	_drop_unseen_selection()
 	if LaunchOptions.bot_role.is_empty() == false:
 		return
@@ -220,7 +227,7 @@ func _is_build_mode_armed() -> bool:
 
 ## A arms for Hunter attack-move, or for Runner voluntary destroy of an own structure.
 func _can_arm_a_click() -> bool:
-	if not is_controllable_selected():
+	if not is_controllable_selected() or selected is CollectorDrone:
 		return false
 	if selected.has_method("can_attack") and bool(selected.call("can_attack")):
 		return true
@@ -311,7 +318,10 @@ func _apply_point_selection(world_pos: Vector2, double_click := false) -> void:
 	if hits.is_empty():
 		clear_selection()
 		return
-	var picked := SelectionResolver.pick(hits, _local_peer_id(), _rng)
+	var picked := _pick_at(hits, world_pos)
+	if double_click and picked is CollectorDrone and (picked as CollectorDrone).is_own(_local_peer_id()):
+		_set_selected(picked, _own_drones(get_tree().get_nodes_in_group(CollectorDrone.GROUP), picked))
+		return
 	if double_click and picked is Building:
 		var group := _own_buildings_of_kind(picked as Building)
 		if group.size() > 1:
@@ -328,8 +338,36 @@ func _apply_box_selection(box: Rect2) -> void:
 	if hits.is_empty():
 		clear_selection()
 		return
-	var picked := SelectionResolver.pick(hits, _local_peer_id(), _rng)
+	## A box around drones takes all of them, unless the own character stands in it.
+	var drones := _own_drones(hits)
+	if not drones.is_empty() and not hits.any(func(node: Node) -> bool:
+			return node is Unit and (node as Unit).is_local_controllable(_local_peer_id())):
+		_set_selected(drones[0], drones)
+		return
+	var others := hits.filter(func(node: Node) -> bool: return not node is CollectorDrone)
+	var picked := SelectionResolver.pick(others if not others.is_empty() else hits, _local_peer_id(), _rng)
 	_set_selected(picked)
+
+
+## Drones hover close to Hubs, deposits and other units: the one nearest to the click is meant.
+func _pick_at(hits: Array, world_pos: Vector2) -> Node:
+	if not hits.any(func(node: Node) -> bool: return node is CollectorDrone):
+		return SelectionResolver.pick(hits, _local_peer_id(), _rng)
+	var own := hits.filter(func(node: Node) -> bool:
+		return SelectionResolver._tier(node, _local_peer_id()) == SelectionResolver.Tier.OWN)
+	return _nearest_entity(own if not own.is_empty() else hits, world_pos)
+
+
+## The own, selectable drones among `nodes`, with `first` in front.
+func _own_drones(nodes: Array, first: Node = null) -> Array[Node]:
+	var result: Array[Node] = []
+	for node in nodes:
+		if node is CollectorDrone and (node as CollectorDrone).is_local_controllable(_local_peer_id()):
+			if node == first:
+				result.push_front(node)
+			else:
+				result.append(node)
+	return result
 
 
 ## Own buildings matching the clicked building's kind (StarCraft-style type select).
@@ -451,10 +489,9 @@ func selected_buildings() -> Array[Building]:
 func _entities_at_point(world_pos: Vector2) -> Array:
 	var hits: Array = []
 	for node in get_tree().get_nodes_in_group(CLICKABLE_GROUP):
-		if not _is_selectable(node):
-			continue
-		var radius := _hit_radius(node)
-		if world_pos.distance_to((node as Node2D).global_position) <= radius:
+		## The distance first: it is much cheaper than asking whether it can be seen.
+		if node is Node2D and world_pos.distance_to((node as Node2D).global_position) <= _hit_radius(node) \
+				and _is_selectable(node):
 			hits.append(node)
 	return hits
 
@@ -511,7 +548,7 @@ func _local_peer_id() -> int:
 func _auto_select_local_unit() -> void:
 	var local_id := _local_peer_id()
 	for node in get_tree().get_nodes_in_group(CLICKABLE_GROUP):
-		if not _is_selectable(node):
+		if node is CollectorDrone or not _is_selectable(node):
 			continue
 		if node.has_method("is_local_controllable") and bool(node.call("is_local_controllable", local_id)):
 			_set_selected(node)

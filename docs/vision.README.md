@@ -184,10 +184,12 @@ World fog overlay (src/vision/world_fog_overlay.gd, fog_overlay.gdshader)
 -> Draws the three terrain states (z 10: above units, structures and projectiles;
    below the move chain / click markers (11 / 12), so a command into the fog stays visible,
    and below floating numbers)
--> Per pixel, not per 64 px cell: the shader reads VisionSystem.live_vision_sources() every
-   frame (round circles with a soft rim that follow units smoothly) and a terrain level
+-> Per pixel, not per 64 px cell: the shader reads VisionSystem.live_moving_sources() every
+   frame (round circles with a soft rim that follow units smoothly), the light of the structures
+   from a 4 px SubViewport (fog_lit) that is only drawn when one of them changes, and a terrain level
    texture (plateau / ramp polygons rasterised once at 2 px) for the cliff rule (§3.1)
 -> Explored terrain accumulates in a never-cleared 16 px SubViewport (fog_explored_stamp),
+   stamped after every vision refresh,
    cleared on knowledge_reset (viewing team changed)
 -> Unexplored is dark, not black (alpha 0.72); previously seen alpha 0.5; lit 0
 -> Gameplay queries keep using the cell grid / exact circles; the overlay decides nothing

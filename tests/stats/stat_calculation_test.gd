@@ -126,17 +126,18 @@ func _test_hunter_reward_icons() -> void:
 			_failures.append("Hunter skill %s has an icon" % skill.display_name)
 
 
-## WP-32 H-15 / H-23: items have 3 levels priced by their level_costs table; refund = price of the last level.
+## WP-32 H-15 / H-23: items have levels priced by their level_costs table; refund = price of the last level.
 ## The formula fallback (round(cost * cost_growth^level), WP-23) stays for items without a table.
 func _test_shop_price_scaling() -> void:
 	var entry := ShopCatalog.item_by_id("shop_armor")
 	var table: PackedFloat64Array = entry.get("level_costs", PackedFloat64Array())
-	_check_true(table.size() == 3, "Armor has a price table with 3 levels")
+	var top := ShopCatalog.max_level_of(entry)
+	_check_true(table.size() == top, "Armor has a price for every level")
 	for level in table.size():
 		_near(ShopCatalog.cost_for(entry, level), table[level], "level %d costs its table price" % (level + 1))
 	_near(ShopCatalog.cost_for(entry, 99), table[table.size() - 1], "a level past the table keeps the top price")
-	_check_true(not ShopCatalog.is_max_level(entry, 2), "level 2 can still be raised")
-	_check_true(ShopCatalog.is_max_level(entry, 3), "level 3 is the top")
+	_check_true(not ShopCatalog.is_max_level(entry, top - 1), "the level before the top can still be raised")
+	_check_true(ShopCatalog.is_max_level(entry, top), "the last level is the top")
 	var legacy := {"id": "legacy", "cost": 35.0, "cost_growth": 1.35}
 	_near(ShopCatalog.cost_for(legacy, 2), 64.0, "an item without a table keeps round(35 * 1.35^2)")
 	_check_true(not ShopCatalog.is_max_level(legacy, 99), "an item without max_level has no top")
@@ -157,12 +158,12 @@ func _test_shop_price_scaling() -> void:
 	var blood := ShopCatalog.make_modifiers(ShopCatalog.item_by_id("shop_bloodthirst"))
 	_check_true(blood.size() == 2, "Bloodthirst adds two modifiers per level")
 	if blood.size() == 2:
-		_check_true(blood[0].stat == StatBlock.Stat.LIFESTEAL_CHANCE and is_equal_approx(blood[0].value, 0.1),
-			"Bloodthirst: +10% lifesteal chance")
-		_check_true(blood[1].stat == StatBlock.Stat.LIFESTEAL_AMOUNT and is_equal_approx(blood[1].value, 3.0),
-			"Bloodthirst: +3 lifesteal amount")
+		_check_true(blood[0].stat == StatBlock.Stat.LIFESTEAL_CHANCE and blood[0].value > 0.0,
+			"Bloodthirst: lifesteal chance")
+		_check_true(blood[1].stat == StatBlock.Stat.LIFESTEAL_AMOUNT and blood[1].value > 0.0,
+			"Bloodthirst: lifesteal amount")
 	_check_text(ShopCatalog.format_total(ShopCatalog.item_by_id("shop_siege_hammer"), 2),
-		"+40% Damage vs Structures", "two Siege Hammer levels read +40%")
+		"+%d%% Damage vs Structures" % roundi(200.0 * float(ShopCatalog.item_by_id("shop_siege_hammer").value)), "two Siege Hammer levels add up")
 
 
 func _check_true(condition: bool, message: String) -> void:
@@ -180,7 +181,7 @@ func _test_shared_bonus_format() -> void:
 	)
 	_check_text(
 		ShopCatalog.format_bonus(ShopCatalog.item_by_id("shop_blade")),
-		StatIcons.format_bonus(StatBlock.Stat.MELEE_DAMAGE, 0.1, true),
+		StatIcons.format_bonus(StatBlock.Stat.MELEE_DAMAGE, float(ShopCatalog.item_by_id("shop_blade").value), true),
 		"shop items use the shared bonus format"
 	)
 

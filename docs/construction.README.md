@@ -189,7 +189,7 @@ The Runner's research building (`src/buildings/research_center.tscn`, `balance/b
 Late structures that have to be researched first; numbers and rules: `economy.README.md` §2.2 and §2.4.
 
 - **Crystal Extractor** (`E`, 1 × 1, up to 4): the slots `+32 … +640` beside the button, or `1`–`6`, pick the tier that is placed. Its light goes from blue over violet to magenta with the tier (`StructureModel.energy_color`), and every tier adds parts.
-- **Collector Hub** (`V`, 2 × 2, as many as researched): the panel shows what its drone is doing. The drone is a child of the Hub with its own synchronizer; `DroneModel` shows it.
+- **Collector Hub** (`V`, 2 × 2, as many as researched): with the Hub selected, `V` builds a drone (`DroneFactory`; the bar above the Hub shows how far it is). Drones are units of their own beside the structures (`CollectorDrone`, spawned by `ConstructionManager.spawn_drone`; `DroneModel` shows them). Rules: `economy.README.md` §2.4.
 - Neither is upgraded.
 
 ## 6. Structure Health and Destruction

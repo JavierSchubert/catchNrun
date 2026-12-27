@@ -3,8 +3,9 @@ extends Node2D
 ## World-space fog of war for the local player's team (docs/vision.README.md §4, §10).
 ##
 ## One rect covers the whole map; fog_overlay.gdshader draws it per pixel:
-##  - Currently lit: computed in the shader from VisionSystem.live_vision_sources() every frame,
-##    so vision circles are round, soft at the rim and follow units smoothly.
+##  - Currently lit: computed in the shader from VisionSystem.live_moving_sources() every frame,
+##    so vision circles are round, soft at the rim and follow units smoothly. The light of the
+##    structures is a texture that is only drawn when one of them changes (fog_lit).
 ##  - Terrain levels: a level texture (plateau / ramp polygons rasterised once in a SubViewport)
 ##    makes the lit area stop exactly at plateau cliffs (§3.1).
 ##  - Explored: a never-cleared SubViewport accumulates every lit pixel (fog_explored_stamp),
@@ -24,6 +25,9 @@ const MAX_SOURCES := 96
 const LEVEL_TEXEL := 2.0
 ## World pixels per texel of the explored texture (sampled with linear filtering).
 const EXPLORED_TEXEL := 16.0
+const LIT_SHADER := preload("res://src/vision/fog_lit.gdshader")
+## World pixels per texel of the light of the structures (sampled with linear filtering).
+const LIT_TEXEL := 4.0
 
 ## Fog opacity of never-explored terrain. Dark, but the map stays readable (like the minimap).
 @export_range(0.0, 1.0, 0.01) var unexplored_alpha := 0.72
@@ -43,6 +47,9 @@ var _fog_material: ShaderMaterial
 var _stamp_material: ShaderMaterial
 var _level_viewport: SubViewport
 var _explored_viewport: SubViewport
+var _lit_viewport: SubViewport
+var _lit_material: ShaderMaterial
+var _standing: Array[Vector4] = []
 var _levels_version := -1
 var _sources := PackedVector4Array()
 
@@ -52,6 +59,7 @@ func _ready() -> void:
 	_bounds = PlateauMap.world_bounds()
 	_build_level_viewport()
 	_build_explored_viewport()
+	_build_lit_viewport()
 	_fog_material = ShaderMaterial.new()
 	_fog_material.shader = FOG_SHADER
 	_fog_material.set_shader_parameter("fog_color", fog_color)
@@ -65,8 +73,10 @@ func _ready() -> void:
 	_fog_rect.size = _bounds.size
 	_fog_rect.material = _fog_material
 	add_child(_fog_rect)
-	for material in [_fog_material, _stamp_material]:
+	for material in [_fog_material, _stamp_material, _lit_material]:
 		_init_vision_params(material)
+	for material in [_fog_material, _stamp_material]:
+		material.set_shader_parameter("lit_tex", _lit_viewport.get_texture())
 	_sources.resize(MAX_SOURCES)
 	_bind_vision()
 
@@ -80,13 +90,30 @@ func _process(_delta: float) -> void:
 		return
 	if _vision.terrain_levels_version != _levels_version:
 		_rebuild_levels()
-	var live := _vision.live_vision_sources()
-	var count := mini(live.size(), MAX_SOURCES)
-	for i in count:
-		_sources[i] = live[i]
+	var live := _vision.live_moving_sources()
 	for material in [_fog_material, _stamp_material]:
-		material.set_shader_parameter("sources", _sources)
-		material.set_shader_parameter("source_count", count)
+		_set_sources(material, live)
+
+
+func _set_sources(material: ShaderMaterial, sources: Array[Vector4]) -> void:
+	var count := mini(sources.size(), MAX_SOURCES)
+	for i in count:
+		_sources[i] = sources[i]
+	material.set_shader_parameter("sources", _sources)
+	material.set_shader_parameter("source_count", count)
+
+
+## After every vision refresh (10 per second): the light of the structures is drawn again only when
+## it changed, and what is lit now is added to the explored ground.
+func _on_vision_updated() -> void:
+	if not visible:
+		return
+	var standing := _vision.live_standing_sources()
+	if standing != _standing:
+		_standing = standing
+		_set_sources(_lit_material, standing)
+		_lit_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_explored_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _init_vision_params(material: ShaderMaterial) -> void:
@@ -128,7 +155,7 @@ func _build_explored_viewport() -> void:
 	_explored_viewport.disable_3d = true
 	_explored_viewport.transparent_bg = true
 	_explored_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
-	_explored_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_explored_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_stamp_material = ShaderMaterial.new()
 	_stamp_material.shader = STAMP_SHADER
 	var stamp := ColorRect.new()
@@ -137,6 +164,22 @@ func _build_explored_viewport() -> void:
 	stamp.material = _stamp_material
 	_explored_viewport.add_child(stamp)
 	add_child(_explored_viewport)
+
+
+func _build_lit_viewport() -> void:
+	_lit_viewport = SubViewport.new()
+	_lit_viewport.name = "LitViewport"
+	_lit_viewport.size = _texel_size(LIT_TEXEL)
+	_lit_viewport.disable_3d = true
+	_lit_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_lit_material = ShaderMaterial.new()
+	_lit_material.shader = LIT_SHADER
+	var light := ColorRect.new()
+	light.name = "Light"
+	light.size = Vector2(_lit_viewport.size)
+	light.material = _lit_material
+	_lit_viewport.add_child(light)
+	add_child(_lit_viewport)
 
 
 func _rebuild_levels() -> void:
@@ -152,6 +195,8 @@ func _rebuild_levels() -> void:
 	for i in range(areas.size() - 1, -1, -1):
 		_level_viewport.add_child(_level_polygon(areas[i]["polygon"], int(areas[i]["mask"])))
 	_level_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	## Drawn with the old levels: once more at the next refresh.
+	_standing = [Vector4.ZERO]
 
 
 static func _level_polygon(points: PackedVector2Array, mask: int) -> Polygon2D:
@@ -177,6 +222,7 @@ func _bind_vision() -> void:
 		return
 	_vision.fog_enabled_changed.connect(_on_fog_enabled_changed)
 	_vision.knowledge_reset.connect(_on_knowledge_reset)
+	_vision.vision_updated.connect(_on_vision_updated)
 	_on_fog_enabled_changed(_vision.fog_enabled)
 
 
@@ -184,6 +230,8 @@ func _unbind_vision() -> void:
 	if _vision != null and is_instance_valid(_vision):
 		if _vision.fog_enabled_changed.is_connected(_on_fog_enabled_changed):
 			_vision.fog_enabled_changed.disconnect(_on_fog_enabled_changed)
+		if _vision.vision_updated.is_connected(_on_vision_updated):
+			_vision.vision_updated.disconnect(_on_vision_updated)
 		if _vision.knowledge_reset.is_connected(_on_knowledge_reset):
 			_vision.knowledge_reset.disconnect(_on_knowledge_reset)
 	_vision = null
@@ -196,9 +244,8 @@ func _on_fog_enabled_changed(enabled: bool) -> void:
 func _set_fog_visible(enabled: bool) -> void:
 	visible = enabled
 	## No stamping (and no GPU cost) while the fog is off: fog off gathers no knowledge (§7).
-	if _explored_viewport != null:
-		_explored_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if enabled \
-			else SubViewport.UPDATE_DISABLED
+	if _explored_viewport != null and not enabled:
+		_explored_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _on_knowledge_reset() -> void:

@@ -59,6 +59,8 @@ var research_left := 0.0
 var research_total := 0.0
 
 var _research_lab: ResearchLab = null
+## The progress bar is put away: nothing to refresh until the next construction.
+var _shown_idle := false
 var _build_seconds := 0.0
 var _build_elapsed := 0.0
 var _mine_timer := 0.0
@@ -338,9 +340,9 @@ func is_collector_hub() -> bool:
 	return def != null and def.kind == BuildingDef.Kind.COLLECTOR_HUB
 
 
-## Collector Hub only: its drone, else null.
-func drone() -> CollectorDrone:
-	return get_node_or_null(^"Drone") as CollectorDrone
+## Collector Hub only: builds its drones, else null.
+func drone_factory() -> DroneFactory:
+	return get_node_or_null(^"DroneFactory") as DroneFactory
 
 
 ## Research Center only: its research (ResearchLab), else null.
@@ -493,8 +495,7 @@ func _tick_active(delta: float) -> void:
 		BuildingDef.Kind.CRYSTAL_MINE, BuildingDef.Kind.CRYSTAL_EXTRACTOR:
 			_tick_mine(delta)
 		BuildingDef.Kind.COLLECTOR_HUB:
-			if drone() != null:
-				drone().server_tick(delta)
+			drone_factory().server_tick(delta)
 		BuildingDef.Kind.TOWER:
 			_tick_tower(delta)
 		BuildingDef.Kind.HEAL_TOWER:
@@ -925,9 +926,14 @@ func _apply_synced_state() -> void:
 
 
 func _refresh_visuals() -> void:
+	## A Collector Hub shows the drone it is building in the same bar.
+	var producing := state == State.IDLE and is_collector_hub() and drone_factory().queued > 0
+	if state == State.IDLE and _shown_idle and not producing:
+		return
+	_shown_idle = state == State.IDLE and not producing
 	if progress_bar != null:
-		progress_bar.visible = state != State.IDLE
-		progress_bar.value = progress_ratio * 100.0
+		progress_bar.visible = not _shown_idle
+		progress_bar.value = (drone_factory().progress if producing else progress_ratio) * 100.0
 	modulate = Color(1, 1, 1, 0.6) if state == State.UNDER_CONSTRUCTION else Color.WHITE
 
 

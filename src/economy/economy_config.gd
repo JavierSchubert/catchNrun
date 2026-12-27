@@ -25,7 +25,7 @@ func starting_crystals_for(role: int) -> float:
 ## Seconds of standing still for one load of Minerals.
 @export var mineral_dig_seconds := 4.0
 ## Minerals in a fresh deposit.
-@export var mineral_deposit_size := 16.0
+@export var mineral_deposit_size := 1000.0
 ## Deposits on the map at the same time; the other places wait their turn.
 @export var mineral_deposit_count := 4
 ## Seconds after a deposit ran dry until another one appears elsewhere.

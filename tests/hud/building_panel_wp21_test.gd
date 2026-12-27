@@ -354,7 +354,7 @@ func _select(building: Building) -> void:
 
 
 func _refresh() -> void:
-	_panel._process(0.0)
+	_panel._process(BuildingPanel.REFRESH_SECONDS)
 
 
 func _free(building: Building) -> void:

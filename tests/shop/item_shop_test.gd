@@ -1,6 +1,6 @@
 extends Node
-## WP-32 H-15 / H-16: the Hunter Item Shop on a real Hunter (offline peer = host): six items with
-## three priced levels (prices from balance/shop/items/*.tres), two-stat items, the level cap, selling the last level for its
+## WP-32 H-15 / H-16: the Hunter Item Shop on a real Hunter (offline peer = host): items with
+## priced levels (prices from balance/shop/items/*.tres), two-stat items, the level cap, selling the last level for its
 ## price, and Siege Hammer's damage against structures.
 ##   godot --headless --path . res://tests/shop/item_shop_test.tscn
 
@@ -48,16 +48,17 @@ func _test_levels_and_cap() -> void:
 	_set_crystals(BUDGET)
 	_near(hunter.structure_damage_multiplier(), 1.0, "no structure bonus without the Siege Hammer")
 	var hammer := ShopCatalog.item_by_id("shop_siege_hammer")
-	for level in 3:
+	var top := ShopCatalog.max_level_of(hammer)
+	for level in top:
 		var expected_price := ShopCatalog.cost_for(hammer, level)
 		var before := GameManager.crystals_for(HUNTER_PEER)
 		hunter._server_shop_buy("shop_siege_hammer")
 		_near(before - GameManager.crystals_for(HUNTER_PEER), expected_price, "Siege Hammer level costs %d" % expected_price)
-	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_siege_hammer"), 3, "three levels bought")
-	_near(hunter.structure_damage_multiplier(), 1.6, "+20% per level against structures")
+	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_siege_hammer"), top, "every level bought")
+	_near(hunter.structure_damage_multiplier(), 1.0 + float(hammer.value) * top, "every level adds damage against structures")
 	var before_cap := GameManager.crystals_for(HUNTER_PEER)
 	hunter._server_shop_buy("shop_siege_hammer")
-	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_siege_hammer"), 3, "no fourth level")
+	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_siege_hammer"), top, "no level above the top")
 	_near(GameManager.crystals_for(HUNTER_PEER), before_cap, "a capped item costs nothing")
 	var short := ShopCatalog.cost_for(ShopCatalog.item_by_id("shop_blade"), 0) - 1.0
 	_set_crystals(short)
@@ -74,21 +75,28 @@ func _test_two_stat_items() -> void:
 	var regen_before := hunter.stats.final_value(StatBlock.Stat.HEALTH_REGENERATION)
 	var hp_before := hunter.health.current
 	hunter._server_shop_buy("shop_vitality")
-	_near(hunter.stats.final_value(StatBlock.Stat.MAX_HEALTH), max_before + 60.0, "Vitality: +60 Health")
-	_near(hunter.stats.final_value(StatBlock.Stat.HEALTH_REGENERATION), regen_before + 1.0, "Vitality: +1 regeneration")
-	_near(hunter.health.current, hp_before + 60.0, "the bought Health arrives filled")
+	_near(hunter.stats.final_value(StatBlock.Stat.MAX_HEALTH), max_before + float(ShopCatalog.item_by_id("shop_vitality").value), "Vitality: more Health")
+	_near(hunter.stats.final_value(StatBlock.Stat.HEALTH_REGENERATION), regen_before + float(ShopCatalog.item_by_id("shop_vitality").secondary_value), "Vitality: regeneration")
+	_near(hunter.health.current, hp_before + float(ShopCatalog.item_by_id("shop_vitality").value), "the bought Health arrives filled")
 	var chance_before := hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_CHANCE)
 	var amount_before := hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT)
 	hunter._server_shop_buy("shop_bloodthirst")
-	_near(hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_CHANCE), chance_before + 0.1, "Bloodthirst: +10% lifesteal chance")
-	_near(hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT), amount_before + 3.0, "Bloodthirst: +3 lifesteal amount")
+	_near(hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_CHANCE), chance_before + float(ShopCatalog.item_by_id("shop_bloodthirst").value), "Bloodthirst: lifesteal chance")
+	_near(hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT), amount_before + float(ShopCatalog.item_by_id("shop_bloodthirst").secondary_value), "Bloodthirst: lifesteal amount")
 	var speed_before := hunter.stats.final_value(StatBlock.Stat.MOVEMENT_SPEED)
 	hunter._server_shop_buy("shop_boots")
-	_near(hunter.stats.final_value(StatBlock.Stat.MOVEMENT_SPEED), speed_before * 1.05, "Boots: +5% movement speed")
+	_near(hunter.stats.final_value(StatBlock.Stat.MOVEMENT_SPEED), speed_before * (1.0 + float(ShopCatalog.item_by_id("shop_boots").value)), "Boots: movement speed")
+	var attacks_before := hunter.stats.final_value(StatBlock.Stat.ATTACK_SPEED)
+	hunter._server_shop_buy("shop_attack_speed")
+	_near(hunter.stats.final_value(StatBlock.Stat.ATTACK_SPEED), attacks_before * (1.0 + float(ShopCatalog.item_by_id("shop_attack_speed").value)), "Swift Claws: attack speed")
+	_near(hunter.attack.attack_interval, 1.0 / hunter.stats.final_value(StatBlock.Stat.ATTACK_SPEED), "he really swings faster")
+	var crit_before := hunter.stats.final_value(StatBlock.Stat.CRITICAL_CHANCE)
+	hunter._server_shop_buy("shop_crit")
+	_near(hunter.stats.final_value(StatBlock.Stat.CRITICAL_CHANCE), crit_before + float(ShopCatalog.item_by_id("shop_crit").value), "Keen Eye: crit chance")
 	## A client rebuilds the same modifiers from the replicated inventory.
 	hunter._rebuild_shop_modifiers_from_inventory()
-	_near(hunter.stats.final_value(StatBlock.Stat.MAX_HEALTH), max_before + 60.0, "rebuild keeps both Vitality bonuses")
-	_near(hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT), amount_before + 3.0, "rebuild keeps both Bloodthirst bonuses")
+	_near(hunter.stats.final_value(StatBlock.Stat.MAX_HEALTH), max_before + float(ShopCatalog.item_by_id("shop_vitality").value), "rebuild keeps both Vitality bonuses")
+	_near(hunter.stats.final_value(StatBlock.Stat.LIFESTEAL_AMOUNT), amount_before + float(ShopCatalog.item_by_id("shop_bloodthirst").secondary_value), "rebuild keeps both Bloodthirst bonuses")
 	hunter.free()
 
 
@@ -104,7 +112,7 @@ func _test_sell_last_level() -> void:
 	_near(GameManager.crystals_for(HUNTER_PEER) - before, ShopCatalog.cost_for(ShopCatalog.item_by_id("shop_armor"), 1),
 		"selling Armor Lv 2 refunds the Lv 2 price")
 	_eq(ShopCatalog.level_of(hunter.shop_inventory, "shop_armor"), 1, "Armor drops to Lv 1")
-	_near(hunter.stats.final_value(StatBlock.Stat.DEFENSE), defense - 10.0, "one level of Defense is gone")
+	_near(hunter.stats.final_value(StatBlock.Stat.DEFENSE), defense - float(ShopCatalog.item_by_id("shop_armor").value), "one level of Defense is gone")
 	_set_crystals(10000.0)
 	hunter._server_shop_buy("shop_armor")
 	hunter._server_shop_sell(hunter.shop_inventory.rfind("shop_armor"))
@@ -131,7 +139,7 @@ func _test_siege_hammer_on_structures() -> void:
 	hp = hammered.health.current
 	hunter.attack._cooldown = 0.0
 	hunter._perform_melee_on_building(hammered)
-	_near(hp - hammered.health.current, damage * 1.2, "Siege Hammer Lv 1: +20% against the wall")
+	_near(hp - hammered.health.current, damage * (1.0 + float(ShopCatalog.item_by_id("shop_siege_hammer").value)), "Siege Hammer Lv 1: more damage against the wall")
 	wall.free()
 	hammered.free()
 	hunter.free()

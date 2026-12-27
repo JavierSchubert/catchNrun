@@ -10,6 +10,10 @@ const RADIUS := 34.0
 const HIT_RADIUS := 62.0
 const COLOR := Color(0.72, 0.42, 1.0)
 
+## Seconds between two refreshes of what the player sees here.
+const LOOK_SECONDS := 0.05
+
+var _wait := 0.0
 ## Minerals left here (host truth, replicated by MineralField).
 var remaining := 0.0:
 	set(value):
@@ -51,14 +55,23 @@ func _init() -> void:
 	_progress.max_value = 1.0
 	_progress.step = 0.0
 	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_progress.modulate = COLOR.lightened(0.25)
+	## The build bar of the structures, in violet.
+	var fill := preload("res://ui/styles/build_progress_fill.tres").duplicate() as StyleBoxFlat
+	fill.bg_color = COLOR
+	fill.border_color = COLOR.lightened(0.4)
+	_progress.add_theme_stylebox_override("background", preload("res://ui/styles/build_progress_background.tres"))
+	_progress.add_theme_stylebox_override("fill", fill)
 	_progress.size = Vector2(84.0, 12.0)
 	_progress.position = Vector2(-42.0, -44.0)
 	add_child(_progress)
 	visible = false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	_wait = LOOK_SECONDS
 	var vision := VisionSystem.find_in(get_tree())
 	var role := vision.viewer_role() if vision != null else RoleConfig.Role.RUNNER
 	if vision == null or vision.terrain_state(global_position) == VisionKnowledge.State.VISIBLE:

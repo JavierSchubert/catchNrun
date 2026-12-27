@@ -9,7 +9,7 @@ extends Node
 ## is the normal arrow; a Control that asks for the pointing hand gets the styled hand.
 ##
 ## Purely local: no network traffic, each player evaluates only their own mouse. The decision
-## is re-evaluated at most every EVAL_INTERVAL seconds (or when the mouse moved), and the OS
+## is re-evaluated at most every EVAL_INTERVAL seconds, and the OS
 ## cursor image is only swapped when the cursor kind changes.
 ##
 ## Crisp on every screen: images are rendered at SIZE x the screen's pixel ratio. Desktop builds
@@ -73,7 +73,6 @@ var _enabled := false
 var _web := false
 var _wait := 0.0
 var _ratio_wait := 0.0
-var _last_mouse := Vector2.INF
 
 
 func _ready() -> void:
@@ -99,11 +98,9 @@ func _process(delta: float) -> void:
 			current = ""
 			show_cursor(shown.get_slice("|", 0), shown.get_slice("|", 1) == "true")
 	_wait -= delta
-	var mouse := get_viewport().get_mouse_position()
-	if _wait > 0.0 and mouse == _last_mouse:
+	if _wait > 0.0:
 		return
 	_wait = EVAL_INTERVAL
-	_last_mouse = mouse
 	var intent := intent_now(get_tree())
 	show_cursor(cursor_for(intent), bool(intent.get("enabled", true)))
 
@@ -143,6 +140,8 @@ static func intent_at(tree: SceneTree, manager: SelectionManager, world_pos: Vec
 		return RmbIntent.move()
 	if selected is Unit and manager.is_controllable_selected():
 		return (selected as Unit).rmb_intent_at(world_pos, SelectionManager.is_chain_modifier_held())
+	if selected is CollectorDrone and manager.is_controllable_selected():
+		return (selected as CollectorDrone).rmb_intent_at(world_pos)
 	return RmbIntent.move()
 
 
