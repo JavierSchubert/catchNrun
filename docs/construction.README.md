@@ -63,9 +63,9 @@ Build grid (2 columns) while `UNIT_BUILD`: `[W] Wall` · `[T] Tower` / `[C] Mine
 
 The raster cannot close a slanted ramp: a gap stays at the side or the middle. So each ramp has three extra Wall places side by side across its top edge, turned with the ramp, the middle one exactly in the middle of the ramp.
 
-- `VolcanoMap.ramp_top_slots(ramp, cell_size)` takes them from the ramp and plateau polygons (a moved plateau takes them along). `ConstructionManager.add_ramp_slots` puts them into `BuildGrid.slots`; a slot has a key that looks like a cell far outside the map, so orders, RPCs and spawn data carry it as a plain anchor cell.
+- `ArenaMap.ramp_top_slots(ramp, cell_size)` takes them from the ramp and plateau polygons (a moved plateau takes them along). `ConstructionManager.add_ramp_slots` puts them into `BuildGrid.slots`; a slot has a key that looks like a cell far outside the map, so orders, RPCs and spawn data carry it as a plain anchor cell.
 - Only for Walls (1 × 1). With the Wall selected the places show near the cursor and the ghost snaps to them (`snap_anchor`, `SLOT_SNAP`). The validator checks the turned footprint, so a slot overlapping an existing raster Wall is blocked.
-- All three Walls close the ramp for everyone. The middle one left free is a door that only Runners fit through (`tests/maps/volcano_map_test`).
+- All three Walls close the ramp for everyone. The middle one left free is a door that only Runners fit through (`tests/maps/arena_maps_test`).
 
 ## 3. Crystal Mine
 
@@ -183,6 +183,14 @@ The Runner's research building (`src/buildings/research_center.tscn`, `balance/b
 - Destroyed or demolished mid-research: the running research is refunded at `research_cancel_refund` (50 %). Finished research belongs to the player and is never lost.
 - Tower specialization (`[1]`–`[4]` on an own Tower, `Building.tower_spec`): chosen once, free, after its research; the selection panel shows it on the Tower.
 - HUD icon: picture of the 3D model (`ModelPictures`).
+
+### 5.3. Crystal Extractor and Collector Hub
+
+Late structures that have to be researched first; numbers and rules: `economy.README.md` §2.2 and §2.4.
+
+- **Crystal Extractor** (`E`, 1 × 1, up to 4): the slots `+32 … +640` beside the button, or `1`–`6`, pick the tier that is placed. Its light goes from blue over violet to magenta with the tier (`StructureModel.energy_color`), and every tier adds parts.
+- **Collector Hub** (`V`, 2 × 2, as many as researched): the panel shows what its drone is doing. The drone is a child of the Hub with its own synchronizer; `DroneModel` shows it.
+- Neither is upgraded.
 
 ## 6. Structure Health and Destruction
 

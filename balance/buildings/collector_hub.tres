@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3]
+
+[ext_resource type="Script" path="res://src/buildings/building_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+kind = 6
+id = "collector_hub"
+display_name = "Collector Hub"
+footprint = Vector2i(2, 2)
+max_level = 1
+cost_per_level = PackedFloat64Array(10000)
+hp_per_level = PackedFloat64Array(600)
+build_seconds_per_level = PackedFloat64Array(15)
+collector_load = 4.0
+collector_dig_seconds = 6.0
+collector_speed = 150.0
+collector_catch_radius = 90.0
+collector_bounty = 400.0
+collector_rebuild_seconds = 30.0

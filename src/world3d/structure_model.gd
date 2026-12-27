@@ -8,6 +8,8 @@ const MODELS := {
 	BuildingDef.Kind.CRYSTAL_MINE: &"crystal_mine",
 	BuildingDef.Kind.HEAL_TOWER: &"heal_tower",
 	BuildingDef.Kind.RESEARCH_CENTER: &"research_center",
+	BuildingDef.Kind.CRYSTAL_EXTRACTOR: &"crystal_extractor",
+	BuildingDef.Kind.COLLECTOR_HUB: &"collector_hub",
 }
 const SHOP := &"item_shop"
 ## Remembered structures look pale and dark: known, but not seen right now.
@@ -21,6 +23,8 @@ const REPAIR_PAUSE := 0.3
 const TURRET_SPEED := 9.0
 ## Heal Tower: its light and its beam go from green to orange with its level.
 const PLASMA_HUES := Vector2(0.4, 0.065)
+## Crystal Extractor: its light goes from blue over violet to magenta with its tier.
+const EXTRACTOR_HUES := Vector2(0.56, 0.92)
 ## Height of the crystal the beam comes from (cells; art/blender/buildings.py).
 const CRYSTAL_HEIGHT := 2.36
 ## Seconds between two looks for what is being healed.
@@ -43,6 +47,8 @@ var _was_shown := false
 var beam: EnergyBeam
 var _healed: StructureModel
 var _heal_look := 0.0
+## Collector Hub only: its drone came home with a load.
+var _drone_loaded := false
 
 
 static func create(p_building: Building) -> StructureModel:
@@ -77,8 +83,7 @@ static func create_ghost(known: VisionKnowledge.LastKnownBuilding) -> StructureM
 	model.view = ModelView.create(MODELS[known.kind])
 	model.add_child(model.view)
 	model.view.set_tier(tier_for(MODELS[known.kind], known.level, ConstructionManager.def_for(BuildingIcons.key_for_kind(known.kind)).max_level))
-	if known.kind == BuildingDef.Kind.HEAL_TOWER:
-		model.view.set_shader_value(&"energy", plasma_color(known.level, ConstructionManager.def_for(BuildingIcons.key_for_kind(known.kind)).max_level))
+	model.view.set_shader_value(&"energy", energy_color(MODELS[known.kind], known.level, ConstructionManager.def_for(BuildingIcons.key_for_kind(known.kind)).max_level))
 	model.view.hold(&"build" if known.under_construction else &"idle", 0.5 if known.under_construction else 0.0)
 	model.place_at(known.position)
 	model.turn(known.angle)
@@ -88,11 +93,12 @@ static func create_ghost(known: VisionKnowledge.LastKnownBuilding) -> StructureM
 
 
 ## The structure under the cursor before it is placed.
-static func create_preview(kind: BuildingDef.Kind) -> StructureModel:
+static func create_preview(kind: BuildingDef.Kind, tier := 1) -> StructureModel:
 	var model := StructureModel.new()
 	model.view = ModelView.create(MODELS[kind])
 	model.add_child(model.view)
 	model.view.make_hologram()
+	model.view.set_tier(tier)
 	model.view.hold(&"idle", 0.0)
 	return model
 
@@ -114,6 +120,16 @@ static func level_share(level: int, max_level: int) -> float:
 
 static func plasma_color(level: int, max_level: int) -> Color:
 	return Color.from_hsv(lerpf(PLASMA_HUES.x, PLASMA_HUES.y, level_share(level, max_level)), 0.92, 0.98)
+
+
+## What a model's green light turns to at `level`; alpha 0 = stays as painted.
+static func energy_color(model_name: StringName, level: int, max_level: int) -> Color:
+	match model_name:
+		&"heal_tower":
+			return plasma_color(level, max_level)
+		&"crystal_extractor":
+			return Color.from_hsv(lerpf(EXTRACTOR_HUES.x, EXTRACTOR_HUES.y, level_share(level, max_level)), 0.85, 1.0)
+	return Color(0, 0, 0, 0)
 
 
 func is_being_repaired() -> bool:
@@ -163,8 +179,7 @@ func shop_traded() -> void:
 func _show_level() -> void:
 	_shown_level = building.level
 	view.set_tier(tier_for(MODELS[building.def.kind], building.level, building.def.max_level))
-	if building.is_heal_tower():
-		view.set_shader_value(&"energy", plasma_color(building.level, building.def.max_level))
+	view.set_shader_value(&"energy", energy_color(MODELS[building.def.kind], building.level, building.def.max_level))
 
 
 func _watch_health(delta: float) -> void:
@@ -185,10 +200,14 @@ func _watch_health(delta: float) -> void:
 
 ## Mines and Heal Towers pulse in their own rhythm; the host does not announce the pulses.
 func _work(delta: float) -> void:
-	var interval := 0.0
-	if building.def.kind == BuildingDef.Kind.CRYSTAL_MINE:
-		interval = building.def.mine_interval
-	elif building.is_heal_tower():
+	if building.is_collector_hub():
+		var loaded := building.drone().cargo > 0.0
+		if _drone_loaded and not loaded and building.drone().state != CollectorDrone.State.LOST:
+			play_once(&"income")
+		_drone_loaded = loaded
+		return
+	var interval := building.def.income_interval()
+	if building.is_heal_tower():
 		interval = building.current_heal_interval()
 	if interval <= 0.0:
 		return
@@ -196,7 +215,7 @@ func _work(delta: float) -> void:
 	if _clock < interval:
 		return
 	_clock = fmod(_clock, interval)
-	if building.def.kind == BuildingDef.Kind.CRYSTAL_MINE:
+	if building.def.income_interval() > 0.0:
 		play_once(&"income")
 	elif not building.heal_pulse_targets().is_empty():
 		play_once(&"heal")

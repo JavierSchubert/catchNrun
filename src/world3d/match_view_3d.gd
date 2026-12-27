@@ -15,6 +15,7 @@ const PICTURE_MARGIN := 32.0
 
 var _camera := Camera3D.new()
 var _sun: DirectionalLight3D
+var _snow: Snowfall
 var _picture := SubViewport.new()
 var _last_frame := Time.get_ticks_usec()
 
@@ -26,7 +27,7 @@ func _init() -> void:
 
 
 func _enter_tree() -> void:
-	var map := VolcanoMap.find_in(get_tree())
+	var map := ArenaMap.find_in(get_tree())
 	WorldView.is_3d = true
 	WorldView.ground = GroundHeight.from_map(map) if map != null else null
 	var viewport := get_viewport()
@@ -47,8 +48,11 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
-	_sun = add_light(self)
-	add_child(ModelView.create(&"caldera_map"))
+	_sun = add_light(self, MapCatalog.current)
+	add_child(ModelView.create(MapCatalog.entry().model))
+	if MapCatalog.entry().snow:
+		_snow = Snowfall.new()
+		add_child(_snow)
 	_camera.fov = rad_to_deg(WorldView.FOV)
 	add_child(_camera)
 	_camera.make_current()
@@ -110,6 +114,8 @@ func _follow_camera() -> void:
 	var zoom := steering.zoom.x
 	_camera.transform = WorldView.camera_transform(view, center, zoom)
 	_sun.directional_shadow_max_distance = _camera.position.y * 1.7
+	if _snow != null:
+		_snow.follow(ModelView.to_world(center))
 	var area := visible_ground(view, zoom)
 	var scale := minf(_picture.size.x / area.size.x, _picture.size.y / area.size.y)
 	## Whole texels only: the picture must not shimmer while the camera moves.
@@ -129,20 +135,21 @@ static func visible_ground(view: Vector2, zoom: float) -> Rect2:
 
 
 ## Sun and ambient light of the game, also used by the benchmark. Returns the sun.
-static func add_light(parent: Node) -> DirectionalLight3D:
+static func add_light(parent: Node, map: StringName = MapCatalog.VOLCANO) -> DirectionalLight3D:
+	var look := MapCatalog.entry(map)
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = BACKGROUND
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("8fa3c8")
-	environment.ambient_light_energy = 0.7
+	environment.ambient_light_color = look.ambient
+	environment.ambient_light_energy = look.ambient_energy
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	parent.add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.light_color = Color("ffe9cf")
-	sun.light_energy = 1.2
+	sun.light_color = look.sun
+	sun.light_energy = look.sun_energy
 	sun.shadow_enabled = true
 	## One shadow picture for the whole view: four (the default) would draw everything four times.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

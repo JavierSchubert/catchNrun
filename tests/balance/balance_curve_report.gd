@@ -13,6 +13,10 @@ extends Node
 ##   A-3  A fresh Hunter under one Lv 1 Tower lives >= 12 s; a fresh Hunter who keeps
 ##        attacking a Lv 1 Wall covered by a Lv 1 Tower dies before he has broken through
 ##        and destroyed the Tower.
+##   X-1  (2026-12-26) every Extractor tier earns its price back later than the tier before, and
+##        never in less than four minutes: the Mine comes first.
+##   H-1  (2026-12-26) a Hunter who hits something a third of the time buys his first shop level
+##        within 4 min, has every item once after 10 min, and not everything after 30 min.
 ## A-3 is a deterministic time step simulation (no crits, no randomness) fed from
 ## balance/units/hunter.tres and balance/buildings/{wall,tower}.tres. The numbers are printed so
 ## a balance change is visible in the log.
@@ -23,6 +27,7 @@ const MINE_DEF: BuildingDef = preload("res://balance/buildings/crystal_mine.tres
 const WALL_DEF: BuildingDef = preload("res://balance/buildings/wall.tres")
 const TOWER_DEF: BuildingDef = preload("res://balance/buildings/tower.tres")
 const HEAL_DEF: BuildingDef = preload("res://balance/buildings/heal_tower.tres")
+const EXTRACTOR_DEF: BuildingDef = preload("res://balance/buildings/crystal_extractor.tres")
 const ECONOMY: EconomyConfig = preload("res://balance/rules/economy.tres")
 const STEP := 0.01
 const MAX_SECONDS := 120.0
@@ -38,6 +43,8 @@ func _ready() -> void:
 	_test_structures_stop_at_12()
 	_test_minerals_arrive_in_midgame()
 	_test_early_tower_vs_hunter()
+	_test_extractors()
+	_test_hunter_income_vs_shop()
 	if _failures.is_empty():
 		print("REPORT: balance curve meets every design goal")
 	else:
@@ -154,6 +161,126 @@ func _test_minerals_arrive_in_midgame() -> void:
 	])
 	_check(minutes >= 5.0 and minutes <= 10.0, "M-1: digging starts after 5–10 min (%.1f)" % minutes)
 	_check(digging <= 120.0, "M-1: one Lv 12 Tower takes at most 2 min of digging (%.0f s)" % digging)
+
+
+## X-1, and when a Runner who puts 70 % of his income into the best payback owns which Extractor.
+func _test_extractors() -> void:
+	var previous := 240.0
+	for tier in range(1, EXTRACTOR_DEF.max_level + 1):
+		var payback := EXTRACTOR_DEF.extractor_payback_seconds(tier)
+		print("[balance] X-1 Extractor tier %d: +%.0f / %.0f s for %.0f, back after %.0f s" % [
+			tier, EXTRACTOR_DEF.income_for_level(tier), EXTRACTOR_DEF.extractor_interval, EXTRACTOR_DEF.cost_for_level(tier), payback
+		])
+		_check(payback > previous, "X-1: tier %d pays back later than the one before (%.0f s)" % [tier, payback])
+		previous = payback
+	var research := ResearchCatalog.get_def(ResearchCatalog.CRYSTAL_EXTRACTORS)
+	var bank := ECONOMY.runner_starting_crystals - MINE_DEF.cost_for_level(1)
+	var mine := 1
+	var tiers: Array[int] = []
+	var line: PackedStringArray = []
+	for second in range(1, 40 * 60 + 1):
+		var income := MINE_DEF.income_for_level(mine) / MINE_DEF.mine_interval
+		for tier in tiers:
+			income += EXTRACTOR_DEF.income_for_level(tier) / EXTRACTOR_DEF.extractor_interval
+		bank += income * 0.7
+		var best := tiers.max() as int if not tiers.is_empty() else 0
+		if mine < MINE_DEF.max_level and (mine < 8 or MINE_DEF.mine_payback_seconds(mine + 1) < 330.0 or best >= 2):
+			if bank >= MINE_DEF.cost_for_level(mine + 1):
+				bank -= MINE_DEF.cost_for_level(mine + 1)
+				mine += 1
+		elif best < EXTRACTOR_DEF.max_level:
+			if bank >= EXTRACTOR_DEF.cost_for_level(best + 1) + research.cost_for_level(best + 1):
+				bank -= EXTRACTOR_DEF.cost_for_level(best + 1) + research.cost_for_level(best + 1)
+				if tiers.size() >= EXTRACTOR_DEF.extractor_limit:
+					tiers.erase(tiers.min())
+				tiers.append(best + 1)
+				line.append("tier %d %.0f min" % [best + 1, second / 60.0])
+		if second % 600 == 0:
+			line.append("[%d min: %.0f/s]" % [second / 60, income])
+	print("[balance] X-1 first Extractor of each tier (greedy, 30 %% spent elsewhere): %s" % ", ".join(line))
+
+
+## H-1: a Hunter against one Runner who spends 30 % of his income on eight Walls and three Towers.
+## He starts after a minute, hits `uptime` of the time, destroys what he hits (every fourth a
+## Tower), and always buys the cheapest next shop level.
+func _test_hunter_income_vs_shop() -> void:
+	for uptime in [0.35, 0.5]:
+		var run := _hunter_run(uptime)
+		var line: PackedStringArray = []
+		for minute in [5, 10, 15, 20, 30]:
+			line.append("%d min: %.0f earned, %d/18 levels" % [minute, run.earned[minute], run.levels[minute]])
+		print("[balance] H-1 Hunter, %d %% hitting: %s (%.0f %% bounty)" % [int(uptime * 100.0), "; ".join(line), run.bounty_share * 100.0])
+		if uptime > 0.4:
+			continue
+		_check(run.levels[4] >= 1, "H-1: the first shop level within 4 min")
+		_check(run.levels[10] >= 6, "H-1: every item once after 10 min (%d levels)" % run.levels[10])
+		_check(run.levels[30] < 18, "H-1: something is left to buy after 30 min")
+
+
+func _hunter_run(uptime: float) -> Dictionary:
+	var items := ShopCatalog.items_for_role(RoleConfig.Role.HUNTER)
+	var owned: Array[int] = []
+	owned.resize(items.size())
+	owned.fill(0)
+	var base := HUNTER_CONFIG.base_stats
+	var run := {"earned": {}, "levels": {}, "bounty_share": 0.0}
+	var bank := 0.0
+	var mine_level := 1
+	var elsewhere := 0.0
+	var purse := 0.0
+	var earned := 0.0
+	var bounty := 0.0
+	var kills := 0
+	var hp := 0.0
+	var target: BuildingDef
+	var level := 1
+	for second in range(1, 30 * 60 + 1):
+		var income := MINE_DEF.income_for_level(mine_level) / MINE_DEF.mine_interval
+		bank += income * 0.7
+		elsewhere += income * 0.3
+		if mine_level < MINE_DEF.max_level and bank >= MINE_DEF.cost_for_level(mine_level + 1):
+			bank -= MINE_DEF.cost_for_level(mine_level + 1)
+			mine_level += 1
+		while level < WALL_DEF.max_level and 8.0 * _total_cost(WALL_DEF, level + 1) + 3.0 * _total_cost(TOWER_DEF, level + 1) < elsewhere + 1200.0:
+			level += 1
+		if second > 60:
+			if hp <= 0.0:
+				kills += 1
+				target = TOWER_DEF if kills % 4 == 0 else WALL_DEF
+				hp = target.hp_for_level(level)
+			var damage := base.melee_damage
+			for i in items.size():
+				if StatBlock.Stat.STRUCTURE_DAMAGE == int(items[i].get("stat", -1)) or StatBlock.Stat.MELEE_DAMAGE == int(items[i].get("stat", -1)):
+					damage *= 1.0 + float(items[i].get("value", 0.0)) * owned[i]
+			var dealt := damage * base.attack_speed * uptime
+			hp -= dealt
+			var paid := dealt * ECONOMY.hunter_crystals_per_damage
+			if hp <= 0.0:
+				var reward := ECONOMY.hunter_structure_bounty_base + ECONOMY.hunter_structure_bounty_share * _total_cost(target, level)
+				bounty += reward
+				paid += reward
+			purse += paid
+			earned += paid
+		var cheapest := -1
+		for i in items.size():
+			if owned[i] < ShopCatalog.max_level_of(items[i]) and (cheapest < 0 \
+					or ShopCatalog.cost_for(items[i], owned[i]) < ShopCatalog.cost_for(items[cheapest], owned[cheapest])):
+				cheapest = i
+		if cheapest >= 0 and purse >= ShopCatalog.cost_for(items[cheapest], owned[cheapest]):
+			purse -= ShopCatalog.cost_for(items[cheapest], owned[cheapest])
+			owned[cheapest] += 1
+		if second % 60 == 0:
+			run.earned[second / 60] = earned
+			run.levels[second / 60] = owned.reduce(func(a: int, b: int) -> int: return a + b, 0)
+	run.bounty_share = bounty / maxf(earned, 1.0)
+	return run
+
+
+func _total_cost(def: BuildingDef, level: int) -> float:
+	var total := 0.0
+	for i in range(1, level + 1):
+		total += def.cost_for_level(i)
+	return total
 
 
 ## A-3: deterministic duel. The Tower fires the moment the Hunter is in range, then every

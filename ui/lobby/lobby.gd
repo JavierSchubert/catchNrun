@@ -14,6 +14,7 @@ extends Control
 @onready var _leave_button: Button = %LeaveButton
 @onready var _sandbox_button: Button = %SandboxButton
 var _web_client := false
+var _maps := MapPicker.new()
 
 
 func _ready() -> void:
@@ -34,6 +35,11 @@ func _ready() -> void:
 		SoundManager.play_ui()
 		GameManager.continue_to_selection()
 	)
+
+	_lobby_box.add_child(_maps)
+	_lobby_box.move_child(_maps, _player_list.get_index() + 1)
+	_maps.map_chosen.connect(GameManager.choose_map)
+	GameManager.map_changed.connect(_refresh)
 
 	SettingsMenu.attach(self)
 	SoundManager.ensure_music()
@@ -125,6 +131,8 @@ func _refresh() -> void:
 		var host_tag := " (host)" if id == host_id else ""
 		_player_list.add_item("%s%s" % [entry.get("name", "Player"), host_tag])
 	var is_host: bool = online and GameManager.is_host()
+	_maps.selected = MapCatalog.current
+	_maps.editable = GameManager.can_choose_map()
 	_start_button.visible = is_host
 	_start_button.disabled = not GameManager.can_continue_to_selection()
 	if _start_button.disabled:

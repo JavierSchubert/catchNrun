@@ -18,6 +18,8 @@ var waving := 1.0
 
 var _strength := 0.0
 var _last_color := Color.WHITE
+## Its own copy: see ModelView.set_shader_value.
+var _material: ShaderMaterial
 
 static var _shape: Mesh
 static var _shared: ShaderMaterial
@@ -32,7 +34,8 @@ func _init() -> void:
 		_shared.shader = SHADER
 		_shared.render_priority = 1
 	mesh = _shape
-	material_override = _shared
+	_material = _shared.duplicate() as ShaderMaterial
+	material_override = _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	top_level = true
 	visible = false
@@ -47,9 +50,9 @@ func draw_between(from: Vector3, to: Vector3, color: Color) -> void:
 	var x := way / length if way.length() > 0.0001 else Vector3.RIGHT
 	var y := (Vector3.UP if absf(x.y) < 0.95 else Vector3.RIGHT).cross(x).normalized()
 	global_transform = Transform3D(Basis(x * length, y, x.cross(y)), from)
-	set_instance_shader_parameter(&"color", color)
-	set_instance_shader_parameter(&"shape", Vector4(width, start_glow, end_glow, 1.0 if pointed else 0.0))
-	set_instance_shader_parameter(&"motion", Vector2(waving, float(get_instance_id() % 97)))
+	_material.set_shader_parameter(&"color", color)
+	_material.set_shader_parameter(&"shape", Vector4(width, start_glow, end_glow, 1.0 if pointed else 0.0))
+	_material.set_shader_parameter(&"motion", Vector2(waving, float(get_instance_id() % 97)))
 	visible = color.a > 0.0
 
 
@@ -61,7 +64,7 @@ func hold(delta: float, on: bool, from := Vector3.ZERO, to := Vector3.ZERO, colo
 		draw_between(from, to, Color(color, color.a * _strength))
 		_last_color = color
 	elif visible:
-		set_instance_shader_parameter(&"color", Color(_last_color, _last_color.a * _strength))
+		_material.set_shader_parameter(&"color", Color(_last_color, _last_color.a * _strength))
 		visible = _strength > 0.0
 
 

@@ -68,7 +68,7 @@ func _test_detours() -> void:
 			runner = unit
 		else:
 			hunter = unit
-	var map := VolcanoMap.find_in(get_tree())
+	var map := ArenaMap.find_in(get_tree())
 	var construction := game.get_node("ConstructionManager") as ConstructionManager
 	runner.health.current = 100000.0
 

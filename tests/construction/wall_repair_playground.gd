@@ -42,7 +42,7 @@ func _ready() -> void:
 	var entry: Dictionary = GameManager.players[LOCAL_PEER_ID]
 	entry["role"] = RoleConfig.Role.RUNNER
 	GameManager.players[LOCAL_PEER_ID] = entry
-	_center = Unit.MAP_BOUNDS.get_center()
+	_center = PlateauMap.world_bounds().get_center()
 	camera.position = _center
 	camera.enabled = DisplayServer.get_name() != "headless"
 	if camera.enabled:

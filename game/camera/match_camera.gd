@@ -19,7 +19,7 @@ extends Camera2D
 @export var edge_margin := 48.0
 ## Edge-scroll velocity in world units per second.
 @export var camera_speed := 1600.0
-@export var bounds := Unit.MAP_BOUNDS
+@export var bounds := PlateauMap.world_bounds()
 ## How far the map edge sits inside the viewport when the camera is fully scrolled.
 ## This value is in screen pixels and remains consistent at every zoom level.
 ## Larger = more empty space beyond the map, units stay farther from screen corners.

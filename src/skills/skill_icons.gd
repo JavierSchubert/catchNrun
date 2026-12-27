@@ -5,6 +5,9 @@ extends RefCounted
 const SIZE := 64
 const SEEK := preload("res://assets/sprites/icons/skill_seek.png")
 const REPAIR := preload("res://assets/sprites/icons/skill_repair.png")
+const BREAKER := preload("res://assets/sprites/icons/skill_breaker.png")
+const PLUNDER := preload("res://assets/sprites/icons/skill_plunder.png")
+const PHASE := preload("res://assets/sprites/icons/skill_phase.png")
 
 static var _cache: Dictionary = {}
 
@@ -19,10 +22,13 @@ static func icon_for(skill_id: String) -> Texture2D:
 		"repair":
 			texture = REPAIR
 		"plunder":
-			## Hunter Plunder (WP-32): the Crystal it pays out.
-			texture = BuildingIcons.crystal_icon()
+			texture = PLUNDER
+		"breaker":
+			texture = BREAKER
+		"phase":
+			texture = PHASE
 		_:
-			## Hunter Sprint / Breaker / Frenzy / Phase use the stat icon named in their SkillDef.
+			## Hunter Sprint / Frenzy use the stat icon named in their SkillDef.
 			texture = _stat_icon_for(skill_id)
 			if texture == null:
 				texture = _fallback_icon()

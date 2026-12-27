@@ -17,8 +17,10 @@ const FIRST_AID := "first_aid"
 const LIGHT_FEET := "light_feet"
 const DODGE_ROLL := "dodge_roll"
 const MINERAL_MINING := "mineral_mining"
+const CRYSTAL_EXTRACTORS := "crystal_extractors"
+const MINERAL_COLLECTORS := "mineral_collectors"
 
-## The 12 research of Lastenheft §5.2 and Mineral Mining, grouped by tab (ResearchDef.tab: Tower, Base, Character),
+## The 12 research of Lastenheft §5.2 and the economy research (Mineral Mining, Crystal Extractors, Mineral Collectors), grouped by tab (ResearchDef.tab: Tower, Base, Character),
 ## tier 1 first inside each tab, so the cheap answers to an early Hunter come first.
 const DEFS: Array[ResearchDef] = [
 	preload("res://balance/research/tower_focus.tres"),
@@ -28,8 +30,10 @@ const DEFS: Array[ResearchDef] = [
 	preload("res://balance/research/repair_efficiency.tres"),
 	preload("res://balance/research/mineral_mining.tres"),
 	preload("res://balance/research/wall_shield.tres"),
+	preload("res://balance/research/crystal_extractors.tres"),
 	preload("res://balance/research/heal_emergency.tres"),
 	preload("res://balance/research/heal_shield.tres"),
+	preload("res://balance/research/mineral_collectors.tres"),
 	preload("res://balance/research/toughness.tres"),
 	preload("res://balance/research/first_aid.tres"),
 	preload("res://balance/research/light_feet.tres"),
@@ -104,7 +108,7 @@ static func start_status(research_id: String, levels: Dictionary, center_level: 
 	var current := int(levels.get(research_id, 0))
 	if current >= def.max_level:
 		return Status.MAXED
-	if def.tier > center_level:
+	if def.tier_for_level(current + 1) > center_level:
 		return Status.NEEDS_TIER
 	if not def.requires.is_empty() and int(levels.get(def.requires, 0)) < 1:
 		return Status.NEEDS_REQUIREMENT
@@ -116,13 +120,14 @@ static func start_status(research_id: String, levels: Dictionary, center_level: 
 
 
 ## Short reason for a locked research button ("" when it can be started).
-static func status_text(research_id: String, status: Status) -> String:
+## `level` is the research level that would be started (tiers may rise with it).
+static func status_text(research_id: String, status: Status, level := 1) -> String:
 	var def := get_def(research_id)
 	match status:
 		Status.MAXED:
 			return "Max level"
 		Status.NEEDS_TIER:
-			return "Needs Research Center Lv %d" % (def.tier if def != null else 1)
+			return "Needs Research Center Lv %d" % (def.tier_for_level(level) if def != null else 1)
 		Status.NEEDS_REQUIREMENT:
 			var required := get_def(def.requires) if def != null else null
 			return "Needs research: %s" % (required.display_name if required != null else "?")

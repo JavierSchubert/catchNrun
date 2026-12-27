@@ -5,7 +5,7 @@ uniform sampler2D normal_image : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D surface_image : filter_linear_mipmap;
 uniform float glow = 1.1;
 // Colour multiplier per model: fog, status effects. Alpha = share of the model that is drawn.
-instance uniform vec4 tint : instance_index(0) = vec4(1.0);
+uniform vec4 tint = vec4(1.0);
 
 // Returns the self-lit share.
 float surface_look(vec2 uv, out vec3 albedo, out vec3 emission, out float roughness, out float metallic, out vec3 normal_map) {

@@ -17,7 +17,7 @@ extends Resource
 ## view — hidden fields are still stored and loaded, and nothing here runs game logic.
 
 ## APPEND-ONLY: the int values are stored in .tres files and in vision snapshots.
-enum Kind { WALL, TOWER, CRYSTAL_MINE, HEAL_TOWER, RESEARCH_CENTER }
+enum Kind { WALL, TOWER, CRYSTAL_MINE, HEAL_TOWER, RESEARCH_CENTER, CRYSTAL_EXTRACTOR, COLLECTOR_HUB }
 
 ## Tower specialization, chosen once per Tower after its research is done (WP-27,
 ## docs/research.README.md). APPEND-ONLY: the int values are sent in the specialize RPC and
@@ -85,6 +85,29 @@ enum TowerSpec { FOCUS, FROST, WOUND, WARDEN }
 @export var mine_interval := 2.0
 @export_group("")
 
+@export_group("Crystal Extractor only")
+## Crystal Extractor only (docs/economy.README.md §2.2). Its "levels" are tiers: each is bought and
+## placed on its own, for that tier's cost_per_level, and never upgraded. Crystals per tick by tier.
+@export var extractor_output_per_level: PackedFloat64Array
+@export var extractor_interval := 2.0
+## Extractors of any tier one player may own at the same time.
+@export var extractor_limit := 4
+## Share of its price that counts for the Hunter's bounty: the top tiers cost more than his shop.
+@export_range(0.0, 1.0, 0.05) var extractor_bounty_weight := 0.5
+@export_group("")
+
+@export_group("Collector Hub only")
+## Collector Hub only (docs/economy.README.md §2.4). Its drone fetches Minerals from the deposits.
+## How many Hubs a player may own is the level of the "mineral_collectors" research.
+@export var collector_load := 4.0 ## Minerals per trip.
+@export var collector_dig_seconds := 6.0
+@export var collector_speed := 150.0 ## Pixels per second.
+## A Hunter this close (pixels) knocks the drone out: its load is lost, he gets collector_bounty.
+@export var collector_catch_radius := 90.0
+@export var collector_bounty := 400.0
+@export var collector_rebuild_seconds := 30.0
+@export_group("")
+
 @export_group("Wall only: shield")
 ## Wall only. A Wall has no shield until its owner researches "wall_shield"; the shield size is
 ## then a share of the wall's max HP (balance/research/wall_shield.tres). These two fields only
@@ -128,6 +151,10 @@ enum TowerSpec { FOCUS, FROST, WOUND, WARDEN }
 static func property_kind(property_name: String) -> int:
 	if property_name.begins_with("mine_") or property_name == "Crystal Mine only":
 		return Kind.CRYSTAL_MINE
+	if property_name.begins_with("extractor_") or property_name == "Crystal Extractor only":
+		return Kind.CRYSTAL_EXTRACTOR
+	if property_name.begins_with("collector_") or property_name == "Collector Hub only":
+		return Kind.COLLECTOR_HUB
 	if property_name.begins_with("shield_") or property_name == "Wall only: shield":
 		return Kind.WALL
 	if property_name.begins_with("tower_") or property_name == "Tower only":
@@ -192,6 +219,38 @@ func mine_output_for_level(level: int) -> float:
 	if clamped <= mine_output_per_level.size():
 		return mine_output_per_level[clamped - 1]
 	return mine_base_output * pow(mine_output_growth, clamped - 1)
+
+
+## True when every level is a tier of its own: bought once, never upgraded.
+func is_tiered() -> bool:
+	return kind == Kind.CRYSTAL_EXTRACTOR
+
+
+## Crystals a finished structure of `level` pays its owner per tick; 0 for kinds without income.
+func income_for_level(level: int) -> float:
+	match kind:
+		Kind.CRYSTAL_MINE:
+			return mine_output_for_level(level)
+		Kind.CRYSTAL_EXTRACTOR:
+			var tier := clampi(level, 1, maxi(extractor_output_per_level.size(), 1))
+			return extractor_output_per_level[tier - 1] if tier <= extractor_output_per_level.size() else 0.0
+	return 0.0
+
+
+## Seconds between two income ticks; 0 for kinds without income.
+func income_interval() -> float:
+	match kind:
+		Kind.CRYSTAL_MINE:
+			return mine_interval
+		Kind.CRYSTAL_EXTRACTOR:
+			return extractor_interval
+	return 0.0
+
+
+## Seconds an Extractor of `tier` needs to earn back its price.
+func extractor_payback_seconds(tier: int) -> float:
+	var income := income_for_level(tier)
+	return cost_for_level(tier) * extractor_interval / income if income > 0.0 else INF
 
 
 ## Seconds a mine upgrade into `level` needs to earn back its cost (0 for level 1). Rises with

@@ -5,7 +5,6 @@
 [ext_resource type="PackedScene" uid="uid://uk1tc2fuojjd" path="res://src/units/runner/runner.tscn" id="3_runner"]
 [ext_resource type="PackedScene" uid="uid://b5un4h7dglmme" path="res://game/match/hud.tscn" id="4_hud"]
 [ext_resource type="Script" uid="uid://cnfuwn80uvk73" path="res://game/camera/match_camera.gd" id="5_camera"]
-[ext_resource type="PackedScene" uid="uid://dwaxmlcratchw" path="res://assets/maps/volcano_map/volcano_map.tscn" id="6_map"]
 [ext_resource type="Script" uid="uid://8ufwu7rhs85m" path="res://src/selection/selection_manager.gd" id="7_selection"]
 [ext_resource type="Script" uid="uid://rixlbafcveid" path="res://src/construction/construction_manager.gd" id="9_construction"]
 [ext_resource type="Script" uid="uid://drf8ouoxu3yok" path="res://src/vision/vision_system.gd" id="10_vision"]
@@ -19,9 +18,6 @@ visibility_layer = 2
 script = ExtResource("1_match")
 hunter_scene = ExtResource("2_hunter")
 runner_scene = ExtResource("3_runner")
-
-[node name="VolcanoMap" parent="." unique_id=54884079 instance=ExtResource("6_map")]
-position = Vector2(-2304, -1536)
 
 [node name="MineralField" type="Node2D" parent="."]
 script = ExtResource("14_minerals")

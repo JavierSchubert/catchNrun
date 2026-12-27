@@ -13,3 +13,9 @@ __pycache__/
 
 # Per-machine Godot path written by scripts/integration_test.ps1
 godot_path.local
+
+# Detailed 3D maps, made by art/blender/build.py (art/README.md); the game loads assets/models/map
+art/models/v3/terrain/winter_map.*
+art/models/v3/terrain/oasis_map.*
+art/models/v3/terrain/textures/winter_*
+art/models/v3/terrain/textures/oasis_*

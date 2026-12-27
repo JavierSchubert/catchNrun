@@ -1,4 +1,4 @@
-"""Volcano terrain: kit pieces, props and the whole arena built from the game's own map polygons."""
+"""Terrain: kit pieces, props and the whole match maps, built from the game's own map polygons."""
 import math
 import random
 import sys
@@ -11,7 +11,6 @@ from kit import Model, box, gem, hull, lathe, prism, ring, rock, spire, spline, 
 
 H = 1.1  # plateau height in cells
 CELL = 64.0
-ORIGIN = (2304.0, 1536.0)  # map point that is world (0, 0), PlateauMap.MAP_ORIGIN
 
 
 # --- 2D helpers ---
@@ -345,52 +344,333 @@ PROPS = [
 ]
 
 
+# --- themes: the same terrain in other materials, with other props ---
+
+class Themed(Model):
+    """`swap`: material of the volcano -> material here, None = leave the shape out, a list = in turn.
+    `snowy`: materials whose upper sides are covered with snow."""
+
+    def __init__(self, name, swap, snowy=()):
+        super().__init__(name, ground=False, rays=9, texture=0)
+        self.swap, self.snowy, self.turn = swap, snowy, 0
+
+    def _material(self, mat):
+        mat = self.swap.get(mat, mat)
+        if isinstance(mat, list):
+            self.turn += 1
+            mat = mat[self.turn % len(mat)]
+        return mat
+
+    def add(self, shape, mat, edge_mat=None, **kw):
+        mat = self._material(mat)
+        if mat is None:
+            return
+        first = len(self.parts)
+        super().add(shape, mat, edge_mat=self._material(edge_mat) if edge_mat else None, **kw)
+        for i in range(first, len(self.parts)):
+            tier, bone, m, v, faces, shades, edge = self.parts[i]
+            if m not in self.snowy:
+                continue
+            up = [_normal([v[k] for k in f]).z > 0.55 for f in faces]
+            for want, name in ((False, m), (True, "snow")):
+                part = (tier, bone, name, v, [f for f, u in zip(faces, up) if u == want], [s for s, u in zip(shades, up) if u == want], edge)
+                if want:
+                    self.parts.append(part)
+                else:
+                    self.parts[i] = part
+
+
+def _normal(p):
+    n = sum((p[k].cross(p[(k + 1) % len(p)]) for k in range(len(p))), Vector())
+    return n.normalized() if n.length > 1e-12 else Vector((0, 0, 1))
+
+
+def tube(path, radius, sides=6):
+    """Round bar along points (x, y, z); radius: one number or one per point."""
+    pts = [Vector(p) for p in path]
+    r = radius if isinstance(radius, (list, tuple)) else [radius] * len(pts)
+    v, f, side = [], [], None
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = (side - d * side.dot(d)).normalized() if side else d.cross(Vector((0.3, 1, 0.1))).normalized()
+        other = d.cross(side)
+        v += [tuple(p + (side * math.cos(math.tau * k / sides) + other * math.sin(math.tau * k / sides)) * r[i]) for k in range(sides)]
+        if i:
+            o = (i - 1) * sides
+            f += [[o + k, o + (k + 1) % sides, o + sides + (k + 1) % sides, o + sides + k] for k in range(sides)]
+    return v, f + [list(range(sides))[::-1], [len(v) - sides + k for k in range(sides)]]
+
+
+def ball(r, sides=8, rings=4, squash=1.0):
+    v = [(0, 0, -r * squash)]
+    for i in range(1, rings):
+        a = math.pi * i / rings
+        v += [(r * math.sin(a) * math.cos(math.tau * k / sides), r * math.sin(a) * math.sin(math.tau * k / sides), -r * squash * math.cos(a)) for k in range(sides)]
+    v.append((0, 0, r * squash))
+    f = [[0, 1 + (k + 1) % sides, 1 + k] for k in range(sides)]
+    for i in range(rings - 2):
+        o = 1 + i * sides
+        f += [[o + k, o + (k + 1) % sides, o + sides + (k + 1) % sides, o + sides + k] for k in range(sides)]
+    o = len(v) - 1 - sides
+    return v, f + [[o + k, o + (k + 1) % sides, len(v) - 1] for k in range(sides)]
+
+
+def skirt(rng, r, z, h, points=9):
+    """One layer of fir branches: a cone with a ragged, drooping hem."""
+    n = points * 2
+    turn = rng.uniform(0, math.tau)
+    v = [(0, 0, z + h)]
+    for i in range(n):
+        a, k = turn + math.tau * i / n, 1.0 if i % 2 == 0 else 0.74
+        q = r * k * rng.uniform(0.93, 1.07)
+        v.append((math.cos(a) * q, math.sin(a) * q, z - (0.1 * r if i % 2 == 0 else -0.04 * r)))
+    v.append((0, 0, z + h * 0.18))
+    return v, [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)] + [[n + 1, 1 + (i + 1) % n, 1 + i] for i in range(n)]
+
+
+def fir(m, c, rng, size=1.0, layers=4):
+    m.add(tube([(0, 0, 0), (0, 0, 0.6)], [0.13, 0.1]), "bark", loc=(*c, 0), scale=size, bevel=0)
+    for i in range(layers):
+        t = i / layers
+        r, z = 0.82 * (1 - t) ** 0.85 + 0.06, 0.34 + 1.75 * t
+        m.add(skirt(rng, r, z, 0.95 - 0.25 * t), "fir" if i % 2 else "fir_dark", loc=(*c, 0), scale=size, bevel=0)
+        m.add(skirt(rng, r * 0.66, z + 0.27 * (1 - t) + 0.05, 0.72 - 0.2 * t, 6), "snow", loc=(*c, 0), scale=size, bevel=0)
+
+
+def gift(m, c, rng, size, paper, ribbon, z=0.0):
+    w, d, h = (size * rng.uniform(0.8, 1.15) for _ in range(3))
+    yaw = rng.uniform(0, 90)
+    at = dict(loc=(*c, z), rot=(0, 0, yaw))
+    m.add(box(w, d, h), paper, bevel=0.015, **at)
+    m.add(box(w * 0.2, d * 1.03, h * 1.02), ribbon, bevel=0, **at)
+    m.add(box(w * 1.03, d * 0.2, h * 1.02), ribbon, bevel=0, **at)
+    for a in (35, 145, 215, 325):
+        m.add(box(size * 0.34, size * 0.15, size * 0.12, top=(0.5, 0.6)), ribbon, bevel=0,
+              loc=(c[0] + math.cos(math.radians(a + yaw)) * size * 0.15, c[1] + math.sin(math.radians(a + yaw)) * size * 0.15, z + h), rot=(0, 0, a + yaw))
+
+
+PAPERS = [("candy_red", "gift_gold"), ("gift_green", "candy_red"), ("gift_blue", "candy_white"), ("candy_white", "candy_red"), ("gift_gold", "gift_green")]
+
+
+def snowman(m, c, rng):
+    turn = rng.uniform(-60, 60)
+    at = lambda x, y, z: (c[0] + math.cos(math.radians(turn - 90)) * y + math.cos(math.radians(turn)) * x, c[1] + math.sin(math.radians(turn - 90)) * y + math.sin(math.radians(turn)) * x, z)
+    for r, z in ((0.48, 0.38), (0.35, 1.0), (0.25, 1.48)):
+        m.add(ball(r, 12, 7, 0.92), "snow", loc=(*c, z), bevel=0)
+    m.add(tube([(0, 0, 0), (0, 0, 0.07)], 0.34, 10), "coal", loc=(*c, 1.63), bevel=0)
+    m.add(tube([(0, 0, 0), (0, 0, 0.36)], [0.2, 0.22], 10), "coal", loc=(*c, 1.68), bevel=0)
+    m.add(tube([(0, 0, 0), (0, 0, 0.09)], [0.215, 0.215], 10), "candy_red", loc=(*c, 1.71), bevel=0)
+    m.add(tube([at(0, 0.2, 1.48), at(0, 0.52, 1.45)], [0.065, 0.01]), "carrot", bevel=0)
+    for x in (-0.09, 0.09):
+        m.add(ball(0.035, 6, 4), "coal", loc=at(x, 0.23, 1.56), bevel=0)
+    for z in (0.92, 1.08):
+        m.add(ball(0.04, 6, 4), "coal", loc=at(0, 0.34, z), bevel=0)
+    m.add(tube([(0, 0, 0), (0, 0, 0.13)], [0.29, 0.26], 10), "candy_red", loc=(*c, 1.21), bevel=0)
+    m.add(tube([at(0.12, 0.27, 1.27), at(0.17, 0.38, 0.95)], 0.07), "candy_red", bevel=0)
+    for s in (-1, 1):
+        m.add(tube([at(s * 0.3, 0, 1.05), at(s * 0.68, 0.05, 1.32)], [0.035, 0.02]), "bark", bevel=0)
+        m.add(tube([at(s * 0.56, 0.05, 1.23), at(s * 0.6, 0.05, 1.42)], [0.022, 0.012]), "bark", bevel=0)
+
+
+def candy_cane(m, c, rng):
+    turn = math.radians(rng.uniform(-35, 35))
+    way = [(0, 1.5 * i / 10) for i in range(11)] + [(0.3 - 0.3 * math.cos(a), 1.5 + 0.3 * math.sin(a)) for a in (math.pi * i / 8 for i in range(1, 10))]
+    pts = [(c[0] + x * math.cos(turn), c[1] + x * math.sin(turn), z) for x, z in way]
+    for i in range(len(pts) - 1):
+        m.add(tube(pts[i:i + 2], 0.115, 8), "candy_red" if i % 2 else "candy_white", bevel=0)
+
+
+def christmas_tree(m, c, rng):
+    """The middle of the winter map: a big fir with garlands, baubles, a star and presents."""
+    m.add(tube([(0, 0, 0), (0, 0, 1.2)], [0.42, 0.32], 10), "bark", loc=(*c, 0), bevel=0)
+    layers, top = 7, 6.0
+    shape = lambda z: 1.95 * (1 - (z - 0.75) / (top - 0.55)) ** 0.9  # radius of the tree at a height
+    for i in range(layers):
+        z = 0.78 + 4.5 * (i / layers) ** 0.96
+        m.add(skirt(rng, shape(z), z, 1.75 - 0.12 * i, 15 - i), "fir" if i % 2 else "fir_dark", loc=(*c, 0), bevel=0)
+        m.add(skirt(rng, shape(z) * 0.55, z + 0.86 - 0.06 * i, 0.95 - 0.07 * i, 8), "snow", loc=(*c, 0), bevel=0)
+    n, lamps = 96, ["light_gold", "light_red", "light_gold", "light_blue", "light_gold", "light_green"]
+    way = []
+    for i in range(n):
+        t = i / (n - 1)
+        z = 0.95 + 4.5 * t
+        a, r = math.tau * 6.5 * t ** 0.85, shape(z) * 0.86 + 0.06
+        p = (c[0] + math.cos(a) * r, c[1] + math.sin(a) * r, z)
+        way.append(p)
+        m.add(ball(0.085, 6, 4), lamps[i % 6], loc=p, bevel=0)
+    m.add(tube(way, 0.028, 4), "gift_gold", bevel=0)
+    for i in range(44):
+        z = 0.72 + 4.3 * (i / 44)
+        a, r = i * 2.4, shape(z) * 0.98
+        m.add(ball(0.15 - 0.012 * z, 8, 5), ["candy_red", "gift_gold", "gift_blue", "candy_white"][i % 4], loc=(c[0] + math.cos(a) * r, c[1] + math.sin(a) * r, z), bevel=0)
+    star = []
+    for i in range(10):
+        a, r = math.pi / 2 + math.tau * i / 10, 0.62 if i % 2 == 0 else 0.26
+        star.append((math.cos(a) * r, math.sin(a) * r))
+    for yaw in (0, 90):
+        m.add(prism(star, 0.16), "light_gold", loc=(*c, top + 0.35), rot=(0, 0, yaw), bevel=0)
+    for i in range(17):
+        a, r = math.tau * i / 17 + rng.uniform(-0.1, 0.1), rng.uniform(1.3, 1.75)
+        gift(m, (c[0] + math.cos(a) * r, c[1] + math.sin(a) * r), rng, rng.uniform(0.36, 0.62), *PAPERS[i % 5])
+
+
+def palm(m, c, rng, size=1.0):
+    lean, a0 = rng.uniform(0.25, 0.6), rng.uniform(0, math.tau)
+    way = [Vector((math.cos(a0) * lean * t * t, math.sin(a0) * lean * t * t, 2.5 * t)) for t in (0, 0.2, 0.4, 0.6, 0.8, 1.0)]
+    m.add(tube(way, [0.17, 0.12, 0.11, 0.105, 0.1, 0.11], 7), "palm_bark", loc=(*c, 0), scale=size, bevel=0)
+    head = way[-1]
+    for i in range(9):
+        a, long = a0 + math.tau * i / 9 + rng.uniform(-0.15, 0.15), rng.uniform(1.15, 1.45)
+        out, side = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+        v, f, steps = [], [], 5
+        for k in range(steps + 1):
+            t = k / steps
+            p = head + out * long * t + Vector((0, 0, 0.42 * math.sin(t * 2.2) - 0.75 * t * t))
+            w = 0.27 * math.sin(math.pi * min(1, 0.16 + t * 0.84)) + 0.01
+            v += [tuple(p + side * w - Vector((0, 0, w * 0.45))), tuple(p), tuple(p - side * w - Vector((0, 0, w * 0.45)))]
+            if k:
+                o = 3 * k - 3
+                f += [[o, o + 1, o + 4, o + 3], [o + 1, o + 2, o + 5, o + 4]]
+        m.add((v, [q[::-1] for q in f]), "palm_light" if i % 3 == 0 else "palm_leaf", loc=(*c, 0), scale=size, bevel=0)
+        leaf = m.parts[-1]
+        if sum(_normal([leaf[3][k] for k in q]).z for q in leaf[4]) < 0:  # an open shape: its upper side takes the light
+            leaf[4][:] = [q[::-1] for q in leaf[4]]
+    for i in range(4):
+        a = a0 + math.tau * i / 4
+        m.add(ball(0.1, 7, 4), "bark", loc=(c[0] + (head.x + math.cos(a) * 0.14) * size, c[1] + (head.y + math.sin(a) * 0.14) * size, (head.z - 0.1) * size), scale=size, bevel=0)
+
+
+def cactus(m, c, rng, size=1.0):
+    cap = lambda r: [r * 0.9, r, r, r * 0.92, r * 0.6, r * 0.12]
+    h = rng.uniform(1.35, 1.8)
+    m.add(tube([(0, 0, z) for z in (0, h * 0.2, h * 0.7, h * 0.88, h * 0.97, h)], cap(0.22), 9), "cactus", loc=(*c, 0), scale=size, bevel=0)
+    a = rng.uniform(0, math.pi)
+    for s, z in ((1, 0.55), (-1, 0.75)):
+        d = Vector((math.cos(a), math.sin(a), 0)) * s
+        way = [d * 0.15 + Vector((0, 0, z)), d * 0.42 + Vector((0, 0, z + 0.03)), d * 0.52 + Vector((0, 0, z + 0.2)), d * 0.52 + Vector((0, 0, z + 0.48)), d * 0.52 + Vector((0, 0, z + 0.57)), d * 0.52 + Vector((0, 0, z + 0.6))]
+        m.add(tube(way, cap(0.13), 8), "cactus", loc=(*c, 0), scale=size, bevel=0)
+        m.add(gem(0.09, 0.1, 0.04, 5), "blossom", loc=(c[0] + way[-1].x * size, c[1] + way[-1].y * size, way[-1].z * size), scale=size, bevel=0)
+    m.add(gem(0.12, 0.13, 0.05, 6), "blossom", loc=(*c, h * size), scale=size, bevel=0)
+
+
+def ruin(m, c, rng):
+    """A broken column of an old temple."""
+    m.add(box(1.0, 1.0, 0.22), "sand_rim", loc=(*c, 0), rot=(0, 0, rng.uniform(-12, 12)), bevel=0.03)
+    z = 0.22
+    for i in range(rng.choice((2, 3, 4))):
+        h = rng.uniform(0.42, 0.55)
+        m.add(tube([(0, 0, 0), (0, 0, h)], [0.36, 0.35], 12), "sand_rim" if i % 2 else "sandstone", loc=(c[0] + rng.uniform(-0.03, 0.03), c[1] + rng.uniform(-0.03, 0.03), z), bevel=0.025)
+        z += h
+    m.add(slab_rock(rng, 0.34, 0.4, (0.05, 0), 7, 0.6), "sandstone", loc=(*c, z - 0.02), bevel=0.02)
+    for _ in range(4):
+        a, k = rng.uniform(0, math.tau), rng.uniform(0.16, 0.34)
+        m.add(rock(rng, k, k, k * 0.8, 9), "sandstone", loc=(c[0] + math.cos(a) * 0.72, c[1] + math.sin(a) * 0.72, -0.02), bevel=0.012)
+
+
+def obelisk(m, c, rng):
+    """The middle of the oasis map: a tall needle with a golden tip and shining signs."""
+    for i, (w, z) in enumerate(((3.3, 0), (2.6, 0.32), (1.95, 0.64))):
+        m.add(box(w, w, 0.34, top=(0.96, 0.96)), "sandstone" if i % 2 else "sand_rim", loc=(*c, z), bevel=0.035)
+    foot, low, high, tall = 0.96, 0.62, 0.4, 4.6
+    m.add(box(low * 2, low * 2, tall, top=(high / low,) * 2), "sand_rim", loc=(*c, foot), bevel=0.04)
+    m.add(box(low * 2.2, low * 2.2, 0.16), "gilded", loc=(*c, foot), bevel=0.02)
+    m.add(box(high * 2.25, high * 2.25, 0.14), "gilded", loc=(*c, foot + tall - 0.05), bevel=0.02)
+    m.add(box(high * 2, high * 2, 0.85, top=(0.02, 0.02)), "gilded", loc=(*c, foot + tall + 0.08), bevel=0)
+    signs = [[(-0.5, 0.2), (0.5, 0.2)], [(0, 0.5), (0, -0.4)], [(-0.4, -0.3), (0, 0.4), (0.4, -0.3)], [(-0.4, 0.3), (0.4, 0.3), (0.4, -0.3), (-0.4, -0.3), (-0.4, 0.3)]]
+    for face in range(4):
+        a = math.tau * face / 4
+        out, side = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+        for i in range(7):
+            z = 0.55 + i * 0.52
+            r = low + (high - low) * z / tall + 0.012
+            line = [Vector((*c, foot + z + y * 0.36)) + out * r + side * x * 0.42 for x, y in signs[(i + face) % 4]]
+            m.add(tube(line, 0.035, 4), "light_teal", bevel=0)
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        q = (c[0] + sx * 1.42, c[1] + sy * 1.42)
+        m.add(tube([(0, 0, 0), (0, 0, 0.62)], [0.2, 0.15], 8), "sandstone", loc=(*q, 0.3), bevel=0)
+        m.add(ball(0.19, 8, 5), "light_teal", loc=(*q, 1.05), bevel=0)
+
+
+def lone_rock(m, c, rng):
+    rocks(m, c, rng, 1.15, 4, 0.3)
+
+
+def winter_border(m, q, rng, size):
+    if rng.random() < 0.6:
+        fir(m, q, rng, size * rng.uniform(0.9, 1.25), 3)
+    else:
+        rocks(m, q, rng, size, 3, 0.55)
+
+
+def oasis_border(m, q, rng, size):
+    rocks(m, q, rng, size, 3, 0.4)
+    if rng.random() < 0.22:
+        palm(m, (q[0] + 0.3, q[1] - 0.2), rng, 1.2)
+
+
+def volcano_border(m, q, rng, size):
+    rocks(m, q, rng, size, 3, 0.55)
+
+
+# name of the map -> look. `props`: part name without its number -> how to build it.
+THEMES = {
+    "volcano": {"model": "caldera_map", "seed": 24, "swap": {}, "snowy": (), "props": {"LavaSpire": lambda m, c, rng: volcano(m, c, rng, 1.25)},
+                "border": volcano_border, "cracks": 26, "crystals": True},
+    "winter": {"model": "winter_map", "seed": 12, "snowy": ("frost", "frost_dark"),
+               "swap": {"ground": "winter_ground", "slate": "winter_slate", "magma": "winter_ice", "basalt": "frost", "basalt_dark": "frost_dark", "rim": "snow", "ember": "snow_edge",
+                        "rail": ["candy_red", "candy_white"], "tread": "frost_tread", "lava": None, "crystal": "ice_crystal"},
+               "props": {"ChristmasTree": christmas_tree, "FirTree": lambda m, c, rng: fir(m, c, rng, rng.uniform(1.0, 1.35)), "Snowman": snowman, "CandyCane": candy_cane},
+               "border": winter_border, "cracks": 0, "crystals": True},
+    "oasis": {"model": "oasis_map", "seed": 18, "snowy": (),
+              "swap": {"ground": "oasis_ground", "slate": "oasis_slate", "magma": "oasis_water", "basalt": "sandstone", "basalt_dark": "sandstone_dark", "rim": "sand_rim", "ember": "sand_edge",
+                       "rail": "sand_rim", "tread": "sand_tread", "lava": None},
+              "props": {"Obelisk": obelisk, "Palm": lambda m, c, rng: palm(m, c, rng, rng.uniform(0.95, 1.25)), "Cactus": cactus, "RuinColumn": ruin, "Boulder": lone_rock},
+              "border": oasis_border, "cracks": 0, "crystals": False},
+}
+
+
 # --- the arena ---
 
-def world(p):
-    return ((p[0] - ORIGIN[0]) / CELL, -(p[1] - ORIGIN[1]) / CELL)
-
-
-def caldera_map():
-    """The match map: same plateaus, ramps, lava and spire positions as volcano_map.tscn."""
+def arena(name):
+    """A match map: same plateaus, ramps, pools and props as assets/maps/<name>_map/<name>_map.tscn."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-    import volcano_map_scene
-    data = volcano_map_scene.load_map()
-    rng = random.Random(24)
-    m = Model("caldera_map", ground=False, rays=9, texture=0)
-    polys = {}
-    for part in data.parts:
-        polys[part.name] = {k: [world(p) for p in part.to_map(v)] for k, v in part.polygons.items()}
+    import map_scene
+    data, theme = map_scene.load_map(name), THEMES[name]
+    width, height = data.size()
+    half_x, half_y = width / CELL / 2, height / CELL / 2  # the playable rectangle, in cells
+    world = lambda p: ((p[0] - width / 2) / CELL, -(p[1] - height / 2) / CELL)
+    rng = random.Random(theme["seed"])
+    m = Themed(theme["model"], theme["swap"], theme["snowy"])
+    polys = {part.name: {k: [world(p) for p in part.to_map(v)] for k, v in part.polygons.items()} for part in data.parts}
     pools = []
-    for name, p in polys.items():
-        if name.startswith("LavaPool"):
-            line = smooth_outline(next(iter(p.values())), 0.5)
+    for part in data.parts:
+        if part.group == "Lava":
+            line = smooth_outline(next(iter(polys[part.name].values())), 0.5)
             if area(line) < 0:
                 line.reverse()
             pools.append(line)
     holes = [[tuple(q) for q in line] for line in pools]
     # the floor reaches past the map edge, under the border rocks
-    x, y = 40, 28
+    x, y = half_x + 4, half_y + 4
     m.add(sheet([(-x, -y), (x, -y), (x, y), (-x, y)], holes, grid=1.0, relief=0.015), "ground", bevel=0, shade=1.0)
     for line in pools:
         c = sum(line, Vector((0, 0))) / len(line)
         m.add(sheet([tuple(c + (q - c) * 1.12) for q in line], grid=1.0, z=-0.2), "magma", bevel=0)
         shore(m, line, rng)
-    for name, p in polys.items():
-        if not name.startswith("Plateau"):
-            continue
-        top, quad = p["Top"], [Vector(q) for q in p["Ramp"]]
+    for part in data.plateaus():
+        top, quad = polys[part.name]["Top"], [Vector(q) for q in polys[part.name]["Ramp"]]
         rim = [Vector(q) for q in top] + [Vector(top[0])]
         i = min(range(4), key=lambda i: distance(quad[i], rim) + distance(quad[(i + 1) % 4], rim))
         a, b, c, d = (quad[(i + k) % 4] for k in range(4))
         centre = sum((Vector(q) for q in top), Vector((0, 0))) / len(top)
         spots = [centre + Vector((-1.2, 0.8))]
-        if name in ("Plateau3", "Plateau4"):
-            spots = [centre + Vector((-4, -0.6 if name == "Plateau4" else 0.4)), centre + Vector((4, 1.4 if name == "Plateau4" else -1.6))]
-        plateau(m, top, rng, (a, b, d, c), spots)
-    spire_poly = polys["LavaSpire"].popitem()[1]
-    c = sum((Vector(q) for q in spire_poly), Vector((0, 0))) / len(spire_poly)
-    volcano(m, c, rng, 1.25)
+        if name == "volcano" and part.name in ("Plateau3", "Plateau4"):
+            spots = [centre + Vector((-4, -0.6 if part.name == "Plateau4" else 0.4)), centre + Vector((4, 1.4 if part.name == "Plateau4" else -1.6))]
+        plateau(m, top, rng, (a, b, d, c), spots if theme["cracks"] else ())
+    for part in data.parts:
+        if part.group == "Props":
+            shape = polys[part.name]["Body"]
+            theme["props"][part.name.rstrip("0123456789")](m, tuple(sum((Vector(q) for q in shape), Vector((0, 0))) / len(shape)), rng)
     solid = [[Vector(q) for q in p.get("Top", [])] + [Vector(q) for q in p.get("Ramp", [])] for p in polys.values()]
 
     def is_free(q, gap):
@@ -400,27 +680,40 @@ def caldera_map():
         return q.length > 7 and all(not s or min((q - v).length for v in s) > gap + 1.6 for s in solid)
     # fissures and ash in the lowland
     k = 0
-    while k < 26:
-        q = (rng.uniform(-34, 34), rng.uniform(-22, 22))
+    while k < theme["cracks"]:
+        q = (rng.uniform(2 - half_x, half_x - 2), rng.uniform(2 - half_y, half_y - 2))
         if is_free(q, 1.5) and not any(p.get("Top") and inside(q, p["Top"]) for p in polys.values()):
             cracks(m, q, 0.03, rng, rng.uniform(1.0, 2.4), rng.choice([2, 3, 4]))
             k += 1
-    # border: rocks just outside the playable rectangle (72 x 48 cells)
-    for ax, length, off in (("x", 74, 24), ("x", 74, -24), ("y", 50, 36), ("y", 50, -36)):
+    # border: rocks and trees just outside the playable rectangle
+    for ax, length, off in (("x", 2 * half_x + 2, half_y), ("x", 2 * half_x + 2, -half_y), ("y", 2 * half_y + 2, half_x), ("y", 2 * half_y + 2, -half_x)):
         t = -length / 2
         while t < length / 2:
             s = rng.uniform(1.1, 2.2)
             o = off + math.copysign(0.75 * s, off)
             q = (t + s / 2, o) if ax == "x" else (o, t + s / 2)
             if not any(inside(q, [tuple(v) for v in line]) for line in pools):
-                rocks(m, q, rng, s, 3, 0.55)
+                theme["border"](m, q, rng, s)
             t += s * 0.95
-    for sx, sy in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
-        crystals(m, (sx * 34.2, sy * 22.2), rng, 2.3)
-        crystals(m, (sx * 35.0, sy * 14), rng, 1.3)
+    if theme["crystals"]:
+        for sx, sy in ((-1, 1), (1, 1), (-1, -1), (1, -1)):
+            crystals(m, (sx * (half_x - 1.8), sy * (half_y - 1.8)), rng, 2.3)
+            crystals(m, (sx * (half_x - 1.0), sy * 14), rng, 1.3)
     return m
 
 
-ALL = [*KIT, *PROPS, caldera_map]
+def caldera_map():
+    return arena("volcano")
+
+
+def winter_map():
+    return arena("winter")
+
+
+def oasis_map():
+    return arena("oasis")
+
+
+ALL = [*KIT, *PROPS, caldera_map, winter_map, oasis_map]
 for _f in ALL:
     globals()[_f.__name__] = _f

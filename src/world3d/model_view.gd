@@ -23,6 +23,9 @@ var model := &""
 var _player: AnimationPlayer
 var _tiers: Array[MeshInstance3D] = []
 var _skeleton: Skeleton3D
+## Shader values of this view, and its own copy of the material that holds them.
+var _values := {}
+var _own: ShaderMaterial
 
 ## Loaded once and shared by all views: model name -> scene, model / map surface -> material.
 static var _catalog := {}
@@ -43,7 +46,7 @@ static func create(model_name: StringName) -> ModelView:
 	for node in root.find_children("*", "Skeleton3D", true, false):
 		view._skeleton = node
 	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		if model_name == &"caldera_map":
+		if is_map(model_name):
 			for i in node.mesh.get_surface_count():
 				node.set_surface_override_material(i, _ground_material(node.mesh.surface_get_material(i).resource_name))
 		else:
@@ -67,8 +70,7 @@ static func from_mesh(mesh: Mesh, material: Material) -> ModelView:
 
 ## Units: puts on the "light" or the "dark" skin.
 func wear(color_set: StringName) -> void:
-	for mesh in _tiers:
-		mesh.material_override = _material(model, color_set)
+	_dress(_material(model, color_set))
 
 
 ## Loads a model before it is needed, so that the first one does not stop the game.
@@ -82,8 +84,8 @@ func make_hologram() -> void:
 	if _hologram == null:
 		_hologram = ShaderMaterial.new()
 		_hologram.shader = HOLOGRAM_SHADER
+	_dress(_hologram)
 	for mesh in _tiers:
-		mesh.material_override = _hologram
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -146,9 +148,36 @@ func set_animated(on: bool) -> void:
 		_player.active = on
 
 
+## A value for this view only. Not an instance uniform: in web builds only the first 16 meshes that
+## have some are drawn right, all others turn black.
 func set_shader_value(parameter: StringName, value: Variant) -> void:
+	_values[parameter] = value
+	if _own == null:
+		if not _tiers.is_empty():
+			_dress(_tiers[0].material_override as ShaderMaterial)
+		return
+	_own.set_shader_parameter(parameter, value)
+	if _own.next_pass != null:
+		(_own.next_pass as ShaderMaterial).set_shader_parameter(parameter, value)
+
+
+func shader_value(parameter: StringName) -> Variant:
+	return _values.get(parameter)
+
+
+## Puts a shared material on; with values of its own the view gets a copy (the images stay shared).
+func _dress(material: ShaderMaterial) -> void:
+	_own = null
+	if not _values.is_empty():
+		_own = material.duplicate() as ShaderMaterial
+		if material.next_pass != null:
+			_own.next_pass = material.next_pass.duplicate() as ShaderMaterial
+		for parameter: StringName in _values:
+			_own.set_shader_parameter(parameter, _values[parameter])
+			if _own.next_pass != null:
+				(_own.next_pass as ShaderMaterial).set_shader_parameter(parameter, _values[parameter])
 	for mesh in _tiers:
-		mesh.set_instance_shader_parameter(parameter, value)
+		mesh.material_override = _own if _own != null else material
 
 
 ## Size in cells of the parts that are shown at tier 1.
@@ -161,6 +190,10 @@ func current_animation() -> StringName:
 	return _player.assigned_animation if _player != null else &""
 
 
+static func is_map(model_name: StringName) -> bool:
+	return String(model_name).ends_with("_map")
+
+
 static func _entry(model_name: StringName) -> Dictionary:
 	if _catalog.is_empty():
 		_catalog = (load(FOLDER + "models.json") as JSON).data
@@ -169,7 +202,7 @@ static func _entry(model_name: StringName) -> Dictionary:
 
 static func _folder(model_name: StringName) -> String:
 	var text := String(model_name)
-	if text == "caldera_map":
+	if is_map(model_name):
 		return FOLDER + "map/"
 	return FOLDER + ("units/" if text.begins_with("hunter") or text.begins_with("runner") else "buildings/")
 
@@ -227,5 +260,9 @@ static func _ground_material(surface: String) -> ShaderMaterial:
 		material.set_shader_parameter("color_image", load(base + ".webp"))
 		if ResourceLoader.exists(base + "_normal.webp"):
 			material.set_shader_parameter("normal_image", load(base + "_normal.webp"))
+		if surface == "rock":
+			material.set_shader_parameter("twinkle", 0.45)
+		elif surface.ends_with("water"):
+			material.set_shader_parameter("flow", 0.012)
 		_materials[key] = material
 	return _materials[key]

@@ -37,7 +37,7 @@ func _ready() -> void:
 	for i in 30:
 		camera.zoom_by_wheel(1, cursor)
 	_near(camera.zoom_factor, 1.5, "zooming in stops at zoom_max")
-	_check(Unit.MAP_BOUNDS.has_point(camera.global_position), "the camera stays over the map")
+	_check(PlateauMap.world_bounds().has_point(camera.global_position), "the camera stays over the map")
 
 	## Easing: the target jumps, the zoom follows over a few frames.
 	camera.zoom_smoothing = 14.0

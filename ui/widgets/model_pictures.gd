@@ -1,6 +1,7 @@
 class_name ModelPictures
 extends RefCounted
-## HUD pictures of the 3D models (assets/pictures): portraits, structure icons, shop, minimap.
+## HUD pictures of the 3D models (assets/pictures): portraits, structure icons, shop.
+## The minimap pictures belong to the maps (MapCatalog.picture).
 ## Taken by tests/world3d/hud_pictures_playground.tscn; loads no 3D models itself.
 
 const FOLDER := "res://assets/pictures/"
@@ -60,9 +61,20 @@ const STRUCTURES := {
 		preload("res://assets/pictures/research_center_2.webp"),
 		preload("res://assets/pictures/research_center_3.webp"),
 	],
+	"crystal_extractor": [
+		preload("res://assets/pictures/crystal_extractor_1.webp"),
+		preload("res://assets/pictures/crystal_extractor_2.webp"),
+		preload("res://assets/pictures/crystal_extractor_3.webp"),
+		preload("res://assets/pictures/crystal_extractor_4.webp"),
+		preload("res://assets/pictures/crystal_extractor_5.webp"),
+		preload("res://assets/pictures/crystal_extractor_6.webp"),
+	],
+	"collector_hub": [
+		preload("res://assets/pictures/collector_hub.webp"),
+	],
 }
+const DRONE := preload("res://assets/pictures/collector_drone_2.webp")
 const SHOP := preload("res://assets/pictures/item_shop.webp")
-const MINIMAP := preload("res://assets/pictures/minimap.webp")
 
 
 const RUNNER_NAMES: Array[String] = ["Core", "Arc", "Shield", "Orbit", "Spire"]

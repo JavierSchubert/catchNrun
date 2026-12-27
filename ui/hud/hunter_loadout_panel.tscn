@@ -4,7 +4,7 @@
 [ext_resource type="StyleBox" path="res://ui/hud/minimap/minimap_frame_style.tres" id="2_frame"]
 
 [node name="HunterLoadoutPanel" type="Control"]
-custom_minimum_size = Vector2(840, 262)
+custom_minimum_size = Vector2(840, 232)
 layout_mode = 3
 anchors_preset = 8
 anchor_left = 0.5
@@ -12,9 +12,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -420.0
-offset_top = -131.0
+offset_top = -116.0
 offset_right = 420.0
-offset_bottom = 131.0
+offset_bottom = 116.0
 grow_horizontal = 2
 grow_vertical = 2
 visible = false

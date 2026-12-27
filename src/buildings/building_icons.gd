@@ -25,6 +25,10 @@ static func key_for_kind(kind: BuildingDef.Kind) -> String:
 			return "heal_tower"
 		BuildingDef.Kind.RESEARCH_CENTER:
 			return "research_center"
+		BuildingDef.Kind.CRYSTAL_EXTRACTOR:
+			return "crystal_extractor"
+		BuildingDef.Kind.COLLECTOR_HUB:
+			return "collector_hub"
 	return "wall"
 
 
@@ -39,7 +43,8 @@ static func icon_for_def(def: BuildingDef, level: int = 1) -> Texture2D:
 
 
 static func icon_for(building_key: String) -> Texture2D:
-	return _icon(building_key, 1, 1)
+	var def := ConstructionManager.def_for(building_key)
+	return _icon(ConstructionManager.base_key(building_key), ConstructionManager.level_for(building_key), def.max_level if def != null else 1)
 
 
 static func _icon(building_key: String, level: int, max_level: int) -> Texture2D:

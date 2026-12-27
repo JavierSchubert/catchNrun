@@ -18,7 +18,8 @@ reduced models in `assets/models`, built by `game/`.
 - 1 unit = 1 build cell (64 px in the game rules). Models stand on 0 and face -Y in Blender (+Z in Godot).
 - Upgrade levels are separate meshes `<model>_tier1` ... `_tier4`: show all up to the current level.
 - Every unit and building has two materials: `<model>` and `<model>_glow` (self-lit parts). Skins swap the colour image of both.
-- `caldera_map` is generated from `assets/maps/volcano_map` (same plateaus, ramps, lava): rebuild it after map changes.
+- `caldera_map`, `winter_map` and `oasis_map` are generated from `assets/maps/*_map` (same plateaus, ramps, pools, props) with the looks in `THEMES` (`blender/terrain.py`): rebuild them after map changes (`docs/maps.README.md`).
+- The detailed `winter_map` and `oasis_map` (46 MB) are not in the repository: `build.py winter_map oasis_map` makes them, `game/build.mjs` reduces them.
 
 ## Rebuild
 

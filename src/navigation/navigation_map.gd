@@ -7,7 +7,7 @@ extends Node
 ## measured once with the real collision shapes; structures and deposits are compared with the
 ## grid at every search, so nothing has to report that it was built or destroyed.
 ##
-## One per map (child of the VolcanoMap, made on first use). Without a map there are no detours.
+## One per map (child of the ArenaMap, made on first use). Without a map there are no detours.
 
 const NODE_NAME := "NavigationMap"
 ## Distance of the grid points; the build grid (64 px) is a multiple, so doors have points.
@@ -52,7 +52,7 @@ var _origin := Vector2.ZERO
 static func for_body(body: Node2D) -> NavigationMap:
 	if body == null or not body.is_inside_tree():
 		return null
-	var map := VolcanoMap.find_in(body.get_tree())
+	var map := ArenaMap.find_in(body.get_tree())
 	if map == null:
 		return null
 	var found := map.get_node_or_null(NODE_NAME) as NavigationMap
@@ -64,8 +64,8 @@ static func for_body(body: Node2D) -> NavigationMap:
 
 
 func _init() -> void:
-	_origin = Unit.MAP_BOUNDS.position
-	_size = Vector2i(Unit.MAP_BOUNDS.size / STEP) + Vector2i.ONE
+	_origin = PlateauMap.world_bounds().position
+	_size = Vector2i(PlateauMap.world_bounds().size / STEP) + Vector2i.ONE
 
 
 ## Measures the terrain at the start of the match, one body size per frame, not at the first click.

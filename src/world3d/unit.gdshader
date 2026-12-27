@@ -7,9 +7,9 @@ stencil_mode write, compare_always, 1;
 
 // Thin light edge, so that a dark Hunter stands out from the dark ground; skills recolour it
 // (UnitEffects). Alpha = strength.
-instance uniform vec4 edge : instance_index(2) = vec4(0.78, 0.8, 0.95, 0.5);
+uniform vec4 edge = vec4(0.78, 0.8, 0.95, 0.5);
 // Colour the self-lit parts (blades, crystals) take on. Alpha = share.
-instance uniform vec4 charge : instance_index(3) = vec4(0.0);
+uniform vec4 charge = vec4(0.0);
 
 void fragment() {
 	// See-through as a fine dot pattern: no sorting, shadows and outline keep working.

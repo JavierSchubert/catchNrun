@@ -11,7 +11,7 @@ var _ramps: Array[PackedVector2Array] = []
 var _ramp_boxes: Array[Rect2] = []
 
 
-static func from_map(map: VolcanoMap) -> GroundHeight:
+static func from_map(map: ArenaMap) -> GroundHeight:
 	return from_polygons(map.plateau_polygons(), map.ramp_polygons())
 
 

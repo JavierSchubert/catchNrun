@@ -131,7 +131,7 @@ def test_one_crystal_mine_cap() -> None:
     assert "owns_crystal_mine" in cm
     assert 'building_key == "crystal_mine"' in cm
     panel = _read("ui/hud/building_panel/building_panel.gd")
-    assert "owns_crystal_mine" in panel
+    assert ".is_capped(" in panel
 
 
 def test_hunter_damage_crystals_wired() -> None:

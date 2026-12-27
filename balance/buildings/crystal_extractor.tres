@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuildingDef" format=3]
+
+[ext_resource type="Script" path="res://src/buildings/building_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+kind = 5
+id = "crystal_extractor"
+display_name = "Crystal Extractor"
+footprint = Vector2i(1, 1)
+max_level = 6
+cost_per_level = PackedFloat64Array(4800, 10500, 24000, 54000, 120000, 165000)
+hp_per_level = PackedFloat64Array(300, 450, 700, 1000, 1400, 1900)
+build_seconds_per_level = PackedFloat64Array(8, 10, 12, 15, 18, 20)
+extractor_output_per_level = PackedFloat64Array(32, 64, 128, 256, 512, 640)
+extractor_interval = 2.0
+extractor_limit = 4
+extractor_bounty_weight = 0.5

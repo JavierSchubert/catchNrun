@@ -14,9 +14,10 @@ func starting_crystals_for(role: int) -> float:
 	return hunter_starting_crystals if role == RoleConfig.Role.HUNTER else runner_starting_crystals
 
 ## Crystals the Hunter earns per point of damage actually applied to a target.
-## 0.05 means a 22.5-damage swing pays about 1.1 Crystals (docs/economy.README.md §3.1).
+## 1.0 means a 22.5-damage swing pays 22.5 Crystals (docs/economy.README.md §3.1). The default is
+## the real rate: the editor leaves values that equal the default out of the .tres.
 ## The conversion lives in GameManager.award_damage_crystals(), never at the combat call site.
-@export var hunter_crystals_per_damage := 0.2
+@export var hunter_crystals_per_damage := 1.0
 
 ## Minerals (docs/economy.README.md §2.3): what a Runner digs out of the deposits in the lowland
 ## once "mineral_mining" is researched (balance/research/mineral_mining.tres holds the yield).

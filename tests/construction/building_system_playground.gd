@@ -30,7 +30,7 @@ extends Node2D
 
 func _ready() -> void:
 	GameManager.prepare_game_test()
-	camera.position = Unit.MAP_BOUNDS.get_center()
+	camera.position = PlateauMap.world_bounds().get_center()
 	camera.enabled = DisplayServer.get_name() != "headless"
 	if camera.enabled:
 		camera.make_current()

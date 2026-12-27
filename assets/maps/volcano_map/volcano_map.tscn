@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://dwaxmlcratchw"]
 
-[ext_resource type="Script" uid="uid://jta5hvqlpv60" path="res://assets/maps/volcano_map/volcano_map.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://jta5hvqlpv60" path="res://src/maps/arena_map.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/plateau_1.tscn" id="p_plateau_1"]
 [ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/plateau_2.tscn" id="p_plateau_2"]
 [ext_resource type="PackedScene" path="res://assets/maps/volcano_map/parts/plateau_3.tscn" id="p_plateau_3"]

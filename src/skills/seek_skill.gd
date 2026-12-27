@@ -24,5 +24,5 @@ static func radius_at(rank: int) -> float:
 
 ## The cast target clamped onto the map (a click outside the map reveals its edge).
 static func clamp_target(world: Vector2) -> Vector2:
-	var bounds := Unit.MAP_BOUNDS
+	var bounds := PlateauMap.world_bounds()
 	return world.clamp(bounds.position, bounds.end)

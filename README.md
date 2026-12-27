@@ -141,6 +141,7 @@ docs/
 ├── controls.README.md
 ├── economy.README.md
 ├── gameplay.README.md
+├── maps.README.md
 ├── minimap.README.md
 ├── project_architecture.README.md
 ├── sandbox.README.md
@@ -160,6 +161,7 @@ Each document owns a specific part of the game design and implementation.
 | `controls.README.md` | Selection, movement, attack commands, attack-move behavior, camera controls, and cursor feedback |
 | `economy.README.md` | Crystals, Crystal Mine progression, Hunter damage income, passive income, costs, and spending |
 | `gameplay.README.md` | High-level game rules, session screens, role selection, teams, match flow, objectives, Runner preparation phase, and win/loss behavior |
+| `maps.README.md` | The match maps, choosing one, adding one |
 | `minimap.README.md` | Minimap presentation, team knowledge, visible entities, and last-known information |
 | `project_architecture.README.md` | Repository structure, technical architecture, Godot conventions, multiplayer, testing, and deployment |
 | `sandbox.README.md` | Sandbox scenarios, training dummies, and live balance editing (Inspect / All values, F2) |
@@ -252,7 +254,7 @@ Settings load `user://settings.cfg`, push volumes onto SoundManager, then call `
 | --- | --- |
 | Settings gear | Top-right on lobby, role selection, and match (`SettingsMenu.attach`); clear of the build panel; audio overlay opens to the gear's left, top-aligned |
 | Lobby | Browser joins the game-owned WebSocket server; desktop retains local Host/Join |
-| Match map | `assets/maps/volcano_map/volcano_map.tscn` (Volcano map, 4608×3072 with surroundings, plateaus + ramps + gates; `docs/volcano_map.README.md`) |
+| Match maps | Caldera, Winter Village, Oasis: `src/maps/map_catalog.gd`, `assets/maps/*_map/`; the lobby host picks one (`docs/maps.README.md`) |
 | Sandbox | One god-mode panel flush left (x 16, 460 px wide, tabs Game / Inspect / All values / Log, fixed height, `G` minimizes), placed by the hand-editable scene `game/sandbox/sandbox_layout.tscn` (slot GodMode, loaded by `sandbox_layout.gd`); bot headless default **on** |
 | Sandbox scenarios | Lobby **Sandbox** opens a scenario picker: Free play / Hunter training ground / Early game (`docs/sandbox.README.md`) |
 | Balance values | God-mode **Inspect** (the selected entity) and **All values** (`F2`, every `balance/*.tres`): each value once, in collapsible categories, live on everything on the map; reset per file / all, optionally save back |
@@ -279,7 +281,7 @@ Also: no edge scroll over blocking UI; no auto-recenter on eliminations; minimap
 | Selection panel / minimap | `ui/hud/selection_panel/`, `ui/hud/minimap/` (+ StyleBox `.tres`) |
 | Shared menu styles | `ui/styles/` |
 | UI kit gallery | `ui/widgets/ui_kit/ui_kit.tscn` |
-| Spawns | Volcano map markers `Spawns/Player1…4` / `Spawns/Hunter`; `Match.spawn_ring_radius` only as fallback without a map |
+| Spawns | Markers of the map `Spawns/Player1…4` / `Spawns/Hunter`; `Match.spawn_ring_radius` only as fallback without a map |
 
 ## Implementation Principle
 

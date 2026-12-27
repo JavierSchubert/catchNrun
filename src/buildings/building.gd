@@ -29,6 +29,8 @@ var anchor_cell := Vector2i.ZERO
 var grid: BuildGrid
 var owner_peer_id := 0
 var level := 1
+## Level it is placed at: the tier of a Crystal Extractor, 1 for everything else.
+var start_level := 1
 var state: int = State.UNDER_CONSTRUCTION
 var max_health := 0.0
 var progress_ratio := 0.0
@@ -125,7 +127,7 @@ func _ready() -> void:
 	_setup_tower_stats()
 	if is_research_center():
 		_research_lab = ResearchLab.new(self)
-	_begin_construction(1)
+	_begin_construction(start_level, true)
 
 
 func _physics_process(delta: float) -> void:
@@ -292,7 +294,7 @@ func build_cost() -> float:
 
 
 func can_upgrade() -> bool:
-	return def != null and state == State.IDLE and level < def.max_level
+	return def != null and state == State.IDLE and level < def.max_level and not def.is_tiered()
 
 
 func next_upgrade_cost() -> float:
@@ -332,6 +334,15 @@ func is_research_center() -> bool:
 	return def != null and def.kind == BuildingDef.Kind.RESEARCH_CENTER
 
 
+func is_collector_hub() -> bool:
+	return def != null and def.kind == BuildingDef.Kind.COLLECTOR_HUB
+
+
+## Collector Hub only: its drone, else null.
+func drone() -> CollectorDrone:
+	return get_node_or_null(^"Drone") as CollectorDrone
+
+
 ## Research Center only: its research (ResearchLab), else null.
 func research_lab() -> ResearchLab:
 	return _research_lab
@@ -356,6 +367,8 @@ func current_heal_interval() -> float:
 func invested_crystals() -> float:
 	if def == null:
 		return 0.0
+	if def.is_tiered():
+		return def.cost_for_level(level) * def.extractor_bounty_weight
 	var top := _target_level if state == State.UPGRADING else level
 	var total := 0.0
 	for lvl in range(1, maxi(top, 1) + 1):
@@ -427,21 +440,21 @@ func server_tick(delta: float) -> void:
 	sync_current_shield = shield.current
 
 
-func _begin_construction(target_level: int) -> void:
+func _begin_construction(target_level: int, placed := false) -> void:
 	_target_level = target_level
-	state = State.UNDER_CONSTRUCTION if target_level <= 1 else State.UPGRADING
+	state = State.UNDER_CONSTRUCTION if placed else State.UPGRADING
 	_build_seconds = def.build_seconds_for_level(target_level) if def != null else 1.0
 	## Sandbox "Instant build" switch: done on the next construction tick.
 	if GameManager.debug_instant_build:
 		_build_seconds = 0.0
 	_build_elapsed = 0.0
 	progress_ratio = 0.0
-	if target_level <= 1:
-		level = 1
-		max_health = def.hp_for_level(1) if def != null else 100.0
+	if placed:
+		level = target_level
+		max_health = def.hp_for_level(target_level) if def != null else 100.0
 		health.setup(max_health)
 		sync_current_health = health.current
-		max_shield = _shield_for_level(1)
+		max_shield = _shield_for_level(target_level)
 		shield.setup(
 			max_shield,
 			def.shield_recharge_delay if def != null else 0.0,
@@ -477,8 +490,11 @@ func _tick_active(delta: float) -> void:
 	if def == null:
 		return
 	match def.kind:
-		BuildingDef.Kind.CRYSTAL_MINE:
+		BuildingDef.Kind.CRYSTAL_MINE, BuildingDef.Kind.CRYSTAL_EXTRACTOR:
 			_tick_mine(delta)
+		BuildingDef.Kind.COLLECTOR_HUB:
+			if drone() != null:
+				drone().server_tick(delta)
 		BuildingDef.Kind.TOWER:
 			_tick_tower(delta)
 		BuildingDef.Kind.HEAL_TOWER:
@@ -492,10 +508,11 @@ func _tick_active(delta: float) -> void:
 
 func _tick_mine(delta: float) -> void:
 	_mine_timer += delta
-	if _mine_timer < def.mine_interval:
+	var interval := def.income_interval()
+	if interval <= 0.0 or _mine_timer < interval:
 		return
-	_mine_timer -= def.mine_interval
-	var amount := def.mine_output_for_level(level)
+	_mine_timer -= interval
+	var amount := def.income_for_level(level)
 	GameManager.grant_crystals(owner_peer_id, amount)
 	## Blue crystal popups for mine ticks (local + clients via spawn_replicated).
 	if amount > 0.0:

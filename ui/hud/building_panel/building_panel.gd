@@ -3,7 +3,7 @@ extends Control
 ## Bottom-right build / manage UI. Layout mirrors the bottom-left minimap.
 ##
 ## Modes (HudMode):
-##   UNIT_BUILD — local Runner unit selected → Wall / Tower / Mine / Heal Tower placement
+##   UNIT_BUILD — local Runner unit selected → structure placement
 ##   BUILDING_MANAGE — owned structure selected → stats + Upgrade (the kind's build key:
 ##     Wall `W`, Tower `T`, Mine `C`, Heal Tower `H`; WP-33 R-6, no stat picks) / Destroy
 ## Modes are mutually exclusive. Gameplay rules stay in ConstructionManager / BuildingDef.
@@ -16,13 +16,15 @@ const TowerSpecText := preload("res://src/research/tower_spec_text.gd")
 ## Preloaded instead of the class_name so the panel never depends on the global class cache.
 const ActionButton := preload("res://ui/hud/widgets/hotkey_action_button.gd")
 
-const BUILD_KEYS := ["wall", "tower", "crystal_mine", "heal_tower", "research_center"]
+const BUILD_KEYS := ["wall", "tower", "crystal_mine", "heal_tower", "research_center", "collector_hub", "crystal_extractor"]
 const SHORT_NAMES := {
 	"wall": "Wall",
 	"tower": "Tower",
 	"crystal_mine": "Mine",
 	"heal_tower": "Heal Tower",
 	"research_center": "Research",
+	"collector_hub": "Collector",
+	"crystal_extractor": "Extractor",
 }
 const BUILD_HOTKEYS := {
 	KEY_W: "wall",
@@ -30,6 +32,8 @@ const BUILD_HOTKEYS := {
 	KEY_C: "crystal_mine",
 	KEY_H: "heal_tower",
 	KEY_R: "research_center",
+	KEY_V: "collector_hub",
+	KEY_E: "crystal_extractor",
 }
 ## Manage mode: the kind's build key upgrades it (WP-33 R-6: plain Upgrade for every kind).
 const UPGRADE_HOTKEYS := {
@@ -49,6 +53,8 @@ const SPEC_HOTKEYS := {
 	KEY_3: BuildingDef.TowerSpec.WOUND,
 	KEY_4: BuildingDef.TowerSpec.WARDEN,
 }
+## Build mode: 1–6 pick the Extractor tier that is placed next.
+const TIER_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
 const SPEC_NAMES := ["Focus", "Frost", "Wound", "Warden"]
 
 @onready var _info_label: Label = %InfoLabel
@@ -61,6 +67,9 @@ const SPEC_NAMES := ["Focus", "Frost", "Wound", "Warden"]
 @onready var _mine_button: ActionButton = %MineButton
 @onready var _heal_tower_button: ActionButton = %HealTowerButton
 @onready var _research_center_button: ActionButton = %ResearchCenterButton
+@onready var _collector_button: ActionButton = %CollectorButton
+@onready var _extractor_button: ActionButton = %ExtractorButton
+@onready var _tier_grid: GridContainer = %TierGrid
 @onready var _research_button: ActionButton = %ResearchButton
 @onready var _spec_section: Control = %SpecSection
 @onready var _spec_label: Label = %SpecLabel
@@ -93,6 +102,9 @@ var _ghost: BuildGhost
 var _grid_overlay: BuildGridOverlay
 var _pending_building_name := ""
 var _build_buttons: Dictionary = {}
+var _tier_buttons: Array[Button] = []
+## Extractor tier the player picked; 0 = the best one he has researched.
+var _picked_tier := 0
 var _expanded_top_offset := 0.0
 var _expanded_minimum_height := 0.0
 var _is_minimized := false
@@ -113,7 +125,10 @@ func _ready() -> void:
 		"crystal_mine": _mine_button,
 		"heal_tower": _heal_tower_button,
 		"research_center": _research_center_button,
+		"collector_hub": _collector_button,
+		"crystal_extractor": _extractor_button,
 	}
+	_add_tier_buttons()
 	_research_button.configure("E", "Research", StatIcons.icon(StatBlock.Stat.MAGIC_DAMAGE))
 	_research_button.tooltip_text = "Open this Research Center's research (E)"
 	_research_button.pressed.connect(_on_research_pressed)
@@ -421,6 +436,11 @@ func _handle_build_hotkey(key: InputEventKey) -> bool:
 		return _handle_manage_hotkey(code)
 	if not HudMode.can_build(_mode):
 		return false
+	var tier := TIER_KEYS.find(code) + 1
+	if tier > 0 and tier <= _researched_tier():
+		_on_tier_pressed(tier)
+		get_viewport().set_input_as_handled()
+		return true
 	if not BUILD_HOTKEYS.has(code):
 		return false
 	var build_key: String = BUILD_HOTKEYS[code]
@@ -598,7 +618,71 @@ func _build_key_for_kind(kind: BuildingDef.Kind) -> String:
 			return "heal_tower"
 		BuildingDef.Kind.RESEARCH_CENTER:
 			return "research_center"
+		BuildingDef.Kind.CRYSTAL_EXTRACTOR:
+			return "crystal_extractor"
+		BuildingDef.Kind.COLLECTOR_HUB:
+			return "collector_hub"
 	return ""
+
+
+func _add_tier_buttons() -> void:
+	for tier in range(1, ConstructionManager.EXTRACTOR_DEF.max_level + 1):
+		var button := Button.new()
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		button.text = "+%s" % StatIcons.short_number(ConstructionManager.EXTRACTOR_DEF.income_for_level(tier))
+		button.add_theme_font_size_override("font_size", 16)
+		for state in ["normal", "disabled"]:
+			button.add_theme_stylebox_override(state, ActionButton.NORMAL_STYLE)
+		button.add_theme_stylebox_override("hover", ActionButton.HOVER_STYLE)
+		button.add_theme_stylebox_override("pressed", ActionButton.ARMED_STYLE)
+		button.add_theme_stylebox_override("hover_pressed", ActionButton.ARMED_HOVER_STYLE)
+		for state in ["font_pressed_color", "font_hover_pressed_color"]:
+			button.add_theme_color_override(state, ActionButton.CAPTION_ARMED_COLOR)
+		button.pressed.connect(_on_tier_pressed.bind(tier))
+		_tier_grid.add_child(button)
+		_tier_buttons.append(button)
+
+
+## Highest Extractor tier the local player has researched.
+func _researched_tier() -> int:
+	return GameManager.research_level(_local_peer_id(), ResearchCatalog.CRYSTAL_EXTRACTORS)
+
+
+## The tier the Extractor button builds.
+func extractor_tier() -> int:
+	var best := maxi(_researched_tier(), 1)
+	return best if _picked_tier <= 0 else mini(_picked_tier, best)
+
+
+## What is really placed for a build button: the Extractor adds the picked tier.
+func placed_key(key: String) -> String:
+	return ConstructionManager.extractor_key(extractor_tier()) if key == ConstructionManager.EXTRACTOR else key
+
+
+## Picks a tier and gets it ready to be placed.
+func _on_tier_pressed(tier: int) -> void:
+	_picked_tier = tier
+	if _armed_key != ConstructionManager.EXTRACTOR and not _extractor_button.disabled:
+		_on_build_button_pressed(ConstructionManager.EXTRACTOR)
+
+
+func _refresh_tier_buttons(crystals: float) -> void:
+	var researched := _researched_tier()
+	var def := ConstructionManager.EXTRACTOR_DEF
+	_tier_grid.visible = researched > 0
+	for i in _tier_buttons.size():
+		var tier := i + 1
+		var button := _tier_buttons[i]
+		button.disabled = tier > researched
+		button.set_pressed_no_signal(tier == extractor_tier())
+		button.modulate.a = 1.0 if tier <= researched and crystals >= def.cost_for_level(tier) else 0.55
+		button.tooltip_text = "Tier %d [%d]: +%s Crystals / %s s for %s Crystals%s" % [
+			tier, tier, StatIcons.short_number(def.income_for_level(tier)), StatIcons.short_number(def.extractor_interval),
+			StatIcons.short_number(def.cost_for_level(tier)), "" if tier <= researched else "\nResearch it in the Research Center first",
+		]
 
 
 func _refresh_build_buttons() -> void:
@@ -612,6 +696,7 @@ func _refresh_build_buttons() -> void:
 		return
 	var crystals := GameManager.crystals_for(_local_peer_id())
 	var construction := _construction_manager()
+	_refresh_tier_buttons(crystals)
 	for key in BUILD_KEYS:
 		var def := ConstructionManager.def_for(key)
 		var button: ActionButton = _build_buttons[key]
@@ -621,16 +706,30 @@ func _refresh_build_buttons() -> void:
 			button.clear_cost()
 			continue
 		var hotkey := _hotkey_label_for(key)
-		var cost := int(def.cost_for_level(1))
+		var cost := int(ConstructionManager.placement_cost(placed_key(key)))
 		button.set_cost(cost, crystals >= cost)
 		button.tooltip_text = "Build %s [%s]" % [def.display_name, hotkey]
-		## One Crystal Mine and one Research Center per player (owns_crystal_mine /
-		## owns_research_center through ConstructionManager.is_capped).
+		if key == ConstructionManager.EXTRACTOR:
+			button.icon_texture = BuildingIcons.icon_for(placed_key(key))
+			button.tooltip_text = "Build %s tier %d [%s]\nPick the tier with 1–6. Each one is bought and placed once." % [def.display_name, extractor_tier(), hotkey]
+		elif key == ConstructionManager.COLLECTOR_HUB:
+			button.tooltip_text += "\nIts drone fetches Minerals from the map. A Hunter who catches it takes the load."
+		if not ConstructionManager.is_researched(_local_peer_id(), placed_key(key)):
+			button.disabled = true
+			button.clear_cost()
+			button.detail_text = "Needs research"
+			button.tooltip_text += "\nResearch it in the Research Center first"
+			if _armed_key == key:
+				_disarm()
+			continue
+		button.detail_text = ""
+		## Limits per player: ConstructionManager.limit_for.
 		var blocked_by_cap: bool = construction != null \
 				and construction.is_capped(_local_peer_id(), key, false)
 		if blocked_by_cap:
 			button.disabled = true
-			button.tooltip_text = "Only one %s allowed per player" % def.display_name
+			var limit := ConstructionManager.limit_for(_local_peer_id(), key)
+			button.tooltip_text = "Only %s %s allowed per player" % ["one" if limit == 1 else str(limit), def.display_name]
 			if _armed_key == key:
 				_disarm()
 		else:
@@ -639,15 +738,17 @@ func _refresh_build_buttons() -> void:
 
 func _update_ghost() -> void:
 	var manager := _construction_manager()
-	var def := ConstructionManager.def_for(_armed_key)
+	var key := placed_key(_armed_key)
+	var def := ConstructionManager.def_for(key)
 	if manager == null or def == null:
 		return
 	_ensure_ghost()
 	var world := _world_mouse_position()
-	var anchor := manager.snap_anchor(_armed_key, world)
-	var valid := manager.can_place_preview(_armed_key, anchor)
+	var anchor := manager.snap_anchor(key, world)
+	var valid := manager.can_place_preview(key, anchor)
 	_ghost.visible = true
 	_ghost.def = def
+	_ghost.level = ConstructionManager.level_for(key)
 	_ghost.set_placement(manager.grid, anchor, def.footprint, valid)
 	## Heal Tower: preview the heal radius while placing it.
 	_ghost.set_effect_radius(def.heal_radius if def.kind == BuildingDef.Kind.HEAL_TOWER else 0.0)
@@ -660,16 +761,17 @@ func _try_place() -> void:
 		_disarm()
 		return
 	var manager := _construction_manager()
-	var def := ConstructionManager.def_for(_armed_key)
+	var key := placed_key(_armed_key)
+	var def := ConstructionManager.def_for(key)
 	if manager == null or def == null:
 		return
-	var anchor := manager.snap_anchor(_armed_key, _world_mouse_position())
-	if not manager.can_place_preview(_armed_key, anchor):
+	var anchor := manager.snap_anchor(key, _world_mouse_position())
+	if not manager.can_place_preview(key, anchor):
 		return
 	## The Runner walks to the site and builds there (BuildOrder). Shift/Ctrl+LMB queues the
 	## site after the current ones and keeps placement armed, like move waypoints.
 	var queue := SelectionManager.is_chain_modifier_held()
-	manager.request_build(_armed_key, anchor, queue)
+	manager.request_build(key, anchor, queue)
 	if queue:
 		return
 	_disarm()
@@ -694,18 +796,21 @@ func _refresh_selected_building() -> void:
 	_repair_hint_row.visible = _has_repairable_building(buildings)
 	_pending_building_name = building.name
 	var def := building.def
-	var level_suffix := " (building...)" if building.is_under_construction() and building.level < 2 else ""
+	var level_suffix := " (building...)" if building.state == Building.State.UNDER_CONSTRUCTION else ""
+	var level_word := "Tier" if def.is_tiered() else "Lv"
 	if buildings.size() > 1:
-		_selected_name.text = "%s ×%d — Lv %d / %d%s" % [
+		_selected_name.text = "%s ×%d — %s %d / %d%s" % [
 			def.display_name,
 			buildings.size(),
+			level_word,
 			building.level,
 			def.max_level,
 			level_suffix,
 		]
 	else:
-		_selected_name.text = "%s — Lv %d / %d%s" % [
+		_selected_name.text = "%s — %s %d / %d%s" % [
 			def.display_name,
+			level_word,
 			building.level,
 			def.max_level,
 			level_suffix,
@@ -822,18 +927,23 @@ func _bind_building_stat_rows(building: Building) -> void:
 					"No shield",
 					"Shield — comes from the Wall Shield research (Research Center)",
 				)
-		BuildingDef.Kind.CRYSTAL_MINE:
+		BuildingDef.Kind.CRYSTAL_MINE, BuildingDef.Kind.CRYSTAL_EXTRACTOR:
 			_stat_tertiary.clear_row()
 			_stat_quaternary.clear_row()
 			_stat_tertiary.visible = false
 			_stat_quaternary.visible = false
 			_stat_secondary.visible = true
-			var output := def.mine_output_for_level(building.level)
+			var output := def.income_for_level(building.level)
 			var rate := "%s / %ss" % [
 				StatIcons.short_number(output),
-				StatIcons.short_number(def.mine_interval),
+				StatIcons.short_number(def.income_interval()),
 			]
 			_stat_secondary.bind_text(BuildingIcons.crystal_icon(), rate, "Crystal output")
+		BuildingDef.Kind.COLLECTOR_HUB:
+			_stat_tertiary.visible = false
+			_stat_quaternary.visible = false
+			_stat_secondary.visible = true
+			_stat_secondary.bind_text(BuildingIcons.mineral_icon(), building.drone().status_text(), "What the drone is doing")
 		BuildingDef.Kind.TOWER:
 			_stat_secondary.visible = true
 			_stat_tertiary.visible = true
@@ -895,11 +1005,13 @@ func _bind_building_stat_rows(building: Building) -> void:
 func _refresh_upgrade_area(building: Building) -> void:
 	var def := building.def
 	var at_max_level := building.level >= def.max_level
-	_max_level_label.visible = at_max_level
-	_upgrade_area.visible = not at_max_level
+	## Extractors and Collector Hubs are never upgraded.
+	var fixed := def.is_tiered() or def.max_level <= 1
+	_max_level_label.visible = at_max_level and not fixed
+	_upgrade_area.visible = not at_max_level and not fixed
 	if _upgrade_hint != null:
 		_upgrade_hint.visible = false
-	if at_max_level:
+	if at_max_level or fixed:
 		return
 	var cost := building.next_upgrade_cost()
 	var minerals := building.next_upgrade_minerals()
@@ -950,6 +1062,10 @@ func _hotkey_label_for(key: String) -> String:
 			return "H"
 		"research_center":
 			return "R"
+		"collector_hub":
+			return "V"
+		"crystal_extractor":
+			return "E"
 	return ""
 
 

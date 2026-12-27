@@ -7,6 +7,7 @@ extends Node
 const REQUIRED := {
 	"hunter": [&"idle", &"walk", &"sprint", &"attack_a", &"attack_b", &"heavy", &"cast", &"hit", &"death", &"spawn"],
 	"runner": [&"idle", &"move", &"dodge", &"build", &"hit", &"death", &"spawn"],
+	"collector": [&"idle"],
 	"building": [&"idle", &"build", &"hit", &"destroy"],
 }
 
@@ -19,6 +20,7 @@ var _failed := 0
 func _ready() -> void:
 	_test_catalog()
 	_test_models()
+	_test_shader_values()
 	_test_world_position()
 	_test_ground_height()
 	_test_screen_conversion()
@@ -44,12 +46,14 @@ func _test_catalog() -> void:
 	for prefix in ["hunter", "runner"]:
 		var count := _names().filter(func(n: String) -> bool: return n.begins_with(prefix)).size()
 		_check(count == SkinProgress.MODELS, "%s: one model per level" % prefix)
-	for name in ["wall", "tower", "crystal_mine", "heal_tower", "research_center", "item_shop", "caldera_map"]:
+	for name in ["wall", "tower", "crystal_mine", "heal_tower", "research_center", "crystal_extractor", "collector_hub", "collector_drone", "item_shop"]:
 		_check(_names().has(name), "catalog has " + name)
+	for map in MapCatalog.ids():
+		_check(_names().has(String(MapCatalog.entry(map).model)), "catalog has the map %s" % map)
 
 
 ## The HUD shows pictures of the very model that stands in the match.
-func _test_pictures(map: VolcanoMap) -> void:
+func _test_pictures() -> void:
 	for i in Unit.SPRITE_COUNT:
 		## The file without a suffix shows the colours of <name>_color.webp.
 		var dark := SkinProgress.is_dark(i)
@@ -59,19 +63,26 @@ func _test_pictures(map: VolcanoMap) -> void:
 		var def := ConstructionManager.def_for(BuildingIcons.key_for_kind(kind))
 		for level in range(1, def.max_level + 1):
 			var model: StringName = StructureModel.MODELS[kind]
-			_check(_file(BuildingIcons.icon_for_def(def, level)) == "%s_%d" % [model, StructureModel.tier_for(model, level, def.max_level)],
+			var picture := "%s_%d" % [model, StructureModel.tier_for(model, level, def.max_level)] if ModelView.tier_count(model) > 1 else String(model)
+			_check(_file(BuildingIcons.icon_for_def(def, level)) == picture,
 				"%s level %d shows its parts" % [model, level])
-	## Minimap picture: plateaus are the bright areas. Fails when the map moved but not the picture.
-	var picture := ModelPictures.MINIMAP.get_image()
+
+
+## Minimap picture: plateaus are the bright areas. Fails when the map moved but not the picture.
+func _test_minimap(id: StringName) -> void:
+	var picture := MapCatalog.picture(id).get_image()
 	if picture.is_compressed():
 		picture.decompress()
-	var bounds := PlateauMap.world_bounds()
-	_check(absf(float(picture.get_width()) / picture.get_height() - bounds.size.x / bounds.size.y) < 0.01, "minimap picture has the shape of the map")
+	var map := MapCatalog.create(id)
+	add_child(map)
+	var bounds := Rect2(map.position, MapCatalog.entry(id).size)
+	_check(absf(float(picture.get_width()) / picture.get_height() - bounds.size.x / bounds.size.y) < 0.01, "%s: minimap picture has the shape of the map" % id)
 	var middle_grey := _brightness(picture)
 	for i in range(1, map.plateau_parts().size() + 1):
 		var at := (map.plateau_point(i) - bounds.position) / bounds.size * Vector2(picture.get_size())
 		var part := picture.get_region(Rect2i(Vector2i(at) - Vector2i(8, 8), Vector2i(16, 16)))
-		_check(_brightness(part) > middle_grey * 1.1, "minimap picture has plateau %d" % i)
+		_check(_brightness(part) > middle_grey * 1.1, "%s: minimap picture has plateau %d" % [id, i])
+	map.free()
 
 
 ## Average brightness of a picture, 0..1.
@@ -89,13 +100,35 @@ func _file(texture: Texture2D) -> String:
 	return texture.resource_path.get_file().get_basename()
 
 
+## Web builds draw only 16 meshes with instance uniforms, so no shader may have one; two models of
+## one kind still have values of their own, also after a change of skin.
+func _test_shader_values() -> void:
+	for folder in ["res://src/world3d/", "res://src/vision/"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension() in ["gdshader", "gdshaderinc"]:
+				for line in FileAccess.get_file_as_string(folder + file).split("\n"):
+					_check(not line.begins_with("instance uniform"), "%s has no instance uniform" % file)
+	var red := ModelView.create(&"runner_core")
+	var plain := ModelView.create(&"runner_core")
+	red.set_shader_value(&"tint", Color.RED)
+	red.set_shader_value(&"team_color", Color.BLUE)
+	red.wear(&"dark")
+	var meshes := [red, plain].map(func(view: ModelView) -> ShaderMaterial:
+		return (view.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override)
+	_check(meshes[0].get_shader_parameter("tint") == Color.RED and meshes[1].get_shader_parameter("tint") != Color.RED,
+		"a value belongs to one model")
+	_check((meshes[0].next_pass as ShaderMaterial).get_shader_parameter("team_color") == Color.BLUE, "the outline gets its value too")
+	red.free()
+	plain.free()
+
+
 func _test_models() -> void:
 	for text: String in _names():
 		var view := ModelView.create(text)
 		add_child(view)
 		var meshes := view.find_children("*", "MeshInstance3D", true, false)
 		_check(not meshes.is_empty(), text + " has meshes")
-		if text == "caldera_map":
+		if ModelView.is_map(text):
 			for mesh: MeshInstance3D in meshes:
 				for i in mesh.mesh.get_surface_count():
 					_check(_image(mesh.get_surface_override_material(i), "color_image"), "map surface has its image")
@@ -120,9 +153,9 @@ func _test_world_position() -> void:
 	_check(place.is_equal_approx(Vector3(1.0, 1.5, -2.0)), "game x / y become 3D x / z, one unit per cell")
 
 
-func _map() -> VolcanoMap:
-	var map := (load("res://assets/maps/volcano_map/volcano_map.tscn") as PackedScene).instantiate() as VolcanoMap
-	map.position = PlateauMap.MAP_ORIGIN
+func _map() -> ArenaMap:
+	var map := (load("res://assets/maps/volcano_map/volcano_map.tscn") as PackedScene).instantiate() as ArenaMap
+	map.position = PlateauMap.world_bounds().position
 	add_child(map)
 	return map
 
@@ -218,7 +251,17 @@ func _test_view() -> void:
 	_check(WorldView.is_3d and get_viewport().get_camera_3d() != null, "the view shows the match in 3D")
 	_check(get_viewport().canvas_cull_mask & game.visibility_layer == 0, "what lies flat is taken off the screen")
 	_check(get_viewport().canvas_cull_mask & 1 == 1, "the HUD stays on the screen")
-	_test_pictures(game.get_node("VolcanoMap") as VolcanoMap)
+	_check(game.get_node("Map") is ArenaMap, "the match has its map")
+	var field := get_tree().get_first_node_in_group(MineralField.GROUP) as MineralField
+	_check(field.deposits().size() == (game.get_node("Map") as ArenaMap).deposit_positions().size(), "a deposit on every marker of the map")
+	_check(field.wanted() > 0 and field.filled().size() == field.wanted(), "the match starts with Minerals")
+	var few := field.wanted()
+	MapCatalog.current = MapCatalog.WINTER
+	_check(field.wanted() > few or few == field.deposits().size(), "a bigger map holds more deposits")
+	MapCatalog.current = MapCatalog.VOLCANO
+	_test_pictures()
+	for map in MapCatalog.ids():
+		_test_minimap(map)
 
 	## The player's quality setting reaches the picture.
 	var kept := SettingsManager.graphics
@@ -562,8 +605,7 @@ func _test_effects(models: EntityModels, camera: Camera2D, runner: Unit, hunter:
 
 
 func _shader_value(model: EntityModel, parameter: StringName) -> Color:
-	var mesh := model.view.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	return mesh.get_instance_shader_parameter(parameter)
+	return model.view.shader_value(parameter)
 
 
 func _frames(count: int) -> void:

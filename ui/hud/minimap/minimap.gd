@@ -7,8 +7,9 @@ extends Control
 
 const MAP_INSET := 3.0
 
-@export var map_bounds: Rect2 = Unit.MAP_BOUNDS
-@export var map_texture: Texture2D = ModelPictures.MINIMAP:
+@export var map_bounds: Rect2 = PlateauMap.world_bounds()
+## The picture of the map that is played; set in the scene only for the editor.
+@export var map_texture: Texture2D:
 	set(value):
 		map_texture = value
 		_apply_map_texture()
@@ -33,6 +34,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		set_process(false)
 		return
+	map_texture = MapCatalog.picture()
 	set_process(true)
 
 

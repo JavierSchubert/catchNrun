@@ -91,7 +91,7 @@ static func income_text(per_second: float) -> String:
 func _income_tooltip(mines: float, farming: float) -> String:
 	var lines: PackedStringArray = []
 	if mines > 0.0:
-		lines.append("Crystal Mines: +%.1f/s" % mines)
+		lines.append("Mines and Extractors: +%.1f/s" % mines)
 	if farming > 0.0:
 		lines.append("Your hits (last %d s): +%.1f/s" % [int(Unit.FARM_RATE_WINDOW), farming])
 	return "\n".join(lines)
@@ -105,7 +105,7 @@ func _farm_rate(peer_id: int) -> float:
 	return maxf(unit.farm_rate, 0.0)
 
 
-## Sum of what every finished Crystal Mine owned by `peer_id` yields per second.
+## Sum of what every finished Crystal Mine and Extractor owned by `peer_id` yields per second.
 ## Read-only mirror of what Building._tick_mine() grants; the rates live in BuildingDef.
 func _crystal_income_per_second(peer_id: int) -> float:
 	var tree := get_tree()
@@ -116,17 +116,15 @@ func _crystal_income_per_second(peer_id: int) -> float:
 		var building := node as Building
 		if building == null or building.def == null:
 			continue
-		if building.def.kind != BuildingDef.Kind.CRYSTAL_MINE:
-			continue
 		## A mine keeps producing while it upgrades — Building.server_tick() runs
 		## _tick_active() in UPGRADING as well as IDLE, so only an unfinished
 		## level-1 build contributes nothing.
 		if building.owner_peer_id != peer_id or building.state == Building.State.UNDER_CONSTRUCTION:
 			continue
-		var interval := building.def.mine_interval
+		var interval := building.def.income_interval()
 		if interval <= 0.0:
 			continue
-		total += building.def.mine_output_for_level(building.level) / interval
+		total += building.def.income_for_level(building.level) / interval
 	return total
 
 

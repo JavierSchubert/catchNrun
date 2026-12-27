@@ -49,8 +49,8 @@ Helpers: `Unit.get_vision_range()`, `Building.get_vision_range()`, `VisionSystem
 
 Vision does not **climb** cliffs, but it looks **down** from them (high-ground advantage).
 
-- **Levels** come from the Volcano map: the lowland, and one level per plateau (`VolcanoMap.plateau_polygons()`).
-- **Ramps** belong to the lowland *and* to their plateau (ramp *i* leads onto plateau *i*, `VolcanoMap.ramp_polygons()`).
+- **Levels** come from the Volcano map: the lowland, and one level per plateau (`ArenaMap.plateau_polygons()`).
+- **Ramps** belong to the lowland *and* to their plateau (ramp *i* leads onto plateau *i*, `ArenaMap.ramp_polygons()`).
   - From the lowland you see the ramp and the cliff faces, but not the plateau top.
   - From the plateau you see the plateau, the ramp and the lowland below.
   - A source standing on the ramp sees both.
@@ -61,9 +61,9 @@ Vision does not **climb** cliffs, but it looks **down** from them (high-ground a
   - `reveal_circle` skips cells that share no bit with the source's sight mask.
   - The cell a source stands in is always revealed, because a source on a plateau rim can stand in a cell whose centre is outside the plateau.
   - `VisionSystem.is_world_visible` (enemy units) uses the exact polygons (`level_mask_at`).
-- **Without a VolcanoMap** (isolated tests, other maps) there are no levels: vision is a plain circle.
+- **Without a ArenaMap** (isolated tests, other maps) there are no levels: vision is a plain circle.
 - **Exception: the Hunter's Seek reveal** (WP-43) is a temporary source at the clicked spot that ignores levels. It exists only on the casting Hunter's machine (`SeekPresentation.reveal_visible_for_local_peer`).
-- Tests: `tests/vision/vision_test` (`_test_vision_stops_at_cliffs`) and `tests/maps/volcano_map_test` (each ramp touches its plateau).
+- Tests: `tests/vision/vision_test` (`_test_vision_stops_at_cliffs`) and `tests/maps/arena_maps_test` (each ramp touches its plateau).
 
 ## 4. Vision States
 

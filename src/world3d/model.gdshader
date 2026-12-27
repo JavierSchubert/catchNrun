@@ -6,7 +6,7 @@ stencil_mode write, compare_always, 0;
 #include "res://src/world3d/model_surface.gdshaderinc"
 
 // Heal Tower: colour its green light turns to with the level. Alpha 0 = as painted.
-instance uniform vec4 energy : source_color, instance_index(1) = vec4(0.0);
+uniform vec4 energy : source_color = vec4(0.0);
 
 void fragment() {
 	surface_look(UV, ALBEDO, EMISSION, ROUGHNESS, METALLIC, NORMAL_MAP);

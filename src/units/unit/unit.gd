@@ -8,8 +8,6 @@ extends CharacterBody2D
 
 const INTERPOLATION_SPEED := 12.0
 const SNAP_DISTANCE := 200.0
-## The Volcano map: 6144x4096 px centred on the origin.
-const MAP_BOUNDS := PlateauMap.WORLD_BOUNDS ## WP-38: one definition, see src/maps/plateau_map.gd
 const MAP_INSET := 20.0
 ## Body radius unit.tscn is drawn for; RoleConfig.body_radius scales the look from it (WP-38).
 const REFERENCE_BODY_RADIUS := 16.0
@@ -1197,14 +1195,14 @@ func _bot_decide(target: Node2D) -> void:
 
 
 ## Bot Seek target: the plateaus in turn (where Runners build their bases), without peeking at
-## Runner positions; the map centre without a VolcanoMap.
+## Runner positions; the map centre without a ArenaMap.
 func _bot_seek_target() -> Vector2:
-	var map := VolcanoMap.find_in(get_tree())
+	var map := ArenaMap.find_in(get_tree())
 	if map == null or map.ramp_count() <= 0:
-		return Unit.MAP_BOUNDS.get_center()
+		return PlateauMap.world_bounds().get_center()
 	_bot_seek_index = (_bot_seek_index % map.ramp_count()) + 1
 	var point := map.plateau_point(_bot_seek_index)
-	return point if point != Vector2.INF else Unit.MAP_BOUNDS.get_center()
+	return point if point != Vector2.INF else PlateauMap.world_bounds().get_center()
 
 
 func _bot_situation(target: Node2D) -> Dictionary:
@@ -1850,6 +1848,13 @@ func has_queued_build(building_key: String) -> bool:
 	return false
 
 
+## How many orders of `base_key` (any Extractor tier counts as "crystal_extractor") are queued.
+func queued_builds(base_key: String) -> int:
+	var keys: Array = _command_queue.filter(func(e: Dictionary) -> bool: return str(e.type) == "build") \
+			if _is_net_server() else build_orders_view
+	return keys.filter(func(e: Dictionary) -> bool: return ConstructionManager.base_key(str(e.key)) == base_key).size()
+
+
 ## Host. Any plain (non-queued) command the player gives — move, attack, repair, a new
 ## placement — and death / phase end replace the whole queue. Queued build sites were not
 ## paid for yet, so nothing is lost.
@@ -2021,9 +2026,10 @@ func _clamp_to_map() -> void:
 
 
 func _clamp_map_position(world_position: Vector2) -> Vector2:
+	var bounds := PlateauMap.world_bounds()
 	return Vector2(
-		clampf(world_position.x, MAP_BOUNDS.position.x + MAP_INSET, MAP_BOUNDS.end.x - MAP_INSET),
-		clampf(world_position.y, MAP_BOUNDS.position.y + MAP_INSET, MAP_BOUNDS.end.y - MAP_INSET)
+		clampf(world_position.x, bounds.position.x + MAP_INSET, bounds.end.x - MAP_INSET),
+		clampf(world_position.y, bounds.position.y + MAP_INSET, bounds.end.y - MAP_INSET)
 	)
 
 

@@ -99,10 +99,11 @@ func _digger() -> Unit:
 
 
 func _label_text() -> String:
-	var amount := "Minerals: %d left" % ceili(remaining)
+	var gifts: bool = MapCatalog.entry().gifts
+	var amount := ("Presents: %d Minerals left" if gifts else "Minerals: %d left") % ceili(remaining)
 	var peer_id := GameManager.local_peer_id()
 	if not GameManager.players.has(peer_id) \
 			or int(GameManager.players[peer_id].get("role", RoleConfig.Role.RUNNER)) != RoleConfig.Role.RUNNER:
 		return amount
-	return amount + "\n" + ("Right-click to dig" if MineralMining.is_unlocked(peer_id) \
+	return amount + "\n" + (("Right-click to unwrap" if gifts else "Right-click to dig") if MineralMining.is_unlocked(peer_id) \
 		else "Needs research: Mineral Mining")

@@ -33,12 +33,12 @@ func _ready() -> void:
 		get_tree().quit(1)
 
 
-## WP-27 (Lastenheft §5.2): 12 research, 4 per tab, plus Mineral Mining in the Base tab; every file listed in the catalog, one cost /
+## WP-27 (Lastenheft §5.2): 12 research, 4 per tab, plus Mineral Mining, Crystal Extractors and Mineral Collectors in the Base tab; every file listed in the catalog, one cost /
 ## time / value per level, tiers 1–3, requirements that exist.
 func _test_research() -> void:
-	_check(ResearchCatalog.all().size() == 13, "the Research Center offers 13 research (got %d)" % ResearchCatalog.all().size())
+	_check(ResearchCatalog.all().size() == 15, "the Research Center offers 15 research (got %d)" % ResearchCatalog.all().size())
 	for tab in [ResearchDef.Tab.TOWER, ResearchDef.Tab.BASE, ResearchDef.Tab.CHARACTER]:
-		var wanted := 5 if tab == ResearchDef.Tab.BASE else 4
+		var wanted := 7 if tab == ResearchDef.Tab.BASE else 4
 		_check(ResearchCatalog.in_tab(tab).size() == wanted, "tab %d has %d research" % [tab, wanted])
 	var listed := {}
 	for def in ResearchCatalog.all():
