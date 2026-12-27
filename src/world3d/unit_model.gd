@@ -3,7 +3,7 @@ extends EntityModel
 ## Hunter or Runner in 3D. Everything is derived from what every peer already knows about the
 ## Unit: its movement, health, skills and Unit.swung.
 
-## The five skins per role (GameManager.skin_of).
+## The five models per role, level 1 first; each has a light and a dark skin (SkinProgress).
 const HUNTERS: Array[StringName] = [&"hunter_guardian", &"hunter_specter", &"hunter_archon", &"hunter_phaseblade", &"hunter_conduit"]
 const RUNNERS: Array[StringName] = [&"runner_core", &"runner_arc", &"runner_shield", &"runner_orbit", &"runner_spire"]
 const HUNTER_SIZE := 0.85
@@ -53,12 +53,21 @@ static func create(p_unit: Unit) -> UnitModel:
 	var hunter := p_unit.role() == RoleConfig.Role.HUNTER
 	model.unit = p_unit
 	model.look = look
-	model.setup(p_unit, (HUNTERS if hunter else RUNNERS)[look], HUNTER_SIZE if hunter else RUNNER_SIZE)
+	model.setup(p_unit, model_name(look, p_unit.role()), HUNTER_SIZE if hunter else RUNNER_SIZE)
 	return model
 
 
-func setup(p_entity: Node2D, model_name: StringName, size := 1.0) -> void:
-	super(p_entity, model_name, size)
+static func model_name(p_look: int, role: int) -> StringName:
+	return (HUNTERS if role == RoleConfig.Role.HUNTER else RUNNERS)[SkinProgress.model_of(p_look)]
+
+
+static func color_set(p_look: int) -> StringName:
+	return &"dark" if SkinProgress.is_dark(p_look) else &"light"
+
+
+func setup(p_entity: Node2D, p_model: StringName, size := 1.0) -> void:
+	super(p_entity, p_model, size)
+	view.wear(color_set(look))
 	_last_place = unit.global_position
 	_last_health = unit.health.current
 	_last_timers = _skill_timers()

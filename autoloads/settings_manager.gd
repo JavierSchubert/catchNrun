@@ -8,11 +8,14 @@ const SAVE_PATH := "user://settings.cfg"
 var fullscreen: bool = false
 ## ViewQuality.Setting: how finely the 3D view is drawn.
 var graphics: int = ViewQuality.Setting.AUTO
-## Chosen look per RoleConfig.Role (SkinScreen).
+## Chosen look per RoleConfig.Role (SkinScreen, SkinProgress).
 var skins := PackedInt32Array([0, 0])
+## The skins earned on this computer.
+var progress := SkinProgress.new()
 
 
 func _ready() -> void:
+	progress = SkinProgress.new((load("res://balance/rules/match.tres") as MatchConfig).wins_per_skin)
 	load_settings()
 	apply_display()
 	# SoundManager may not be ready yet; defer bus sync one frame.
@@ -42,7 +45,18 @@ func set_skin(role: int, index: int) -> void:
 	if role < 0 or role >= skins.size():
 		return
 	skins[role] = index
-	## Tests must not change the choice of whoever runs them.
+	_save_player()
+
+
+## A match won in `role` wearing `look`. Returns the look it unlocked, or SkinProgress.NONE.
+func add_win(role: int, look: int) -> int:
+	var unlocked := progress.add_win(role, look)
+	_save_player()
+	return unlocked
+
+
+## Tests and bots must not change the choice and the wins of whoever runs them.
+func _save_player() -> void:
 	if DisplayServer.get_name() != "headless":
 		save_settings()
 
@@ -63,6 +77,7 @@ func save_settings() -> void:
 	config.set_value("video", "fullscreen", fullscreen)
 	config.set_value("video", "graphics", graphics)
 	config.set_value("player", "skins", skins)
+	config.set_value("player", "skin_wins", progress.to_data())
 	config.save(SAVE_PATH)
 
 
@@ -73,7 +88,11 @@ func load_settings() -> void:
 	fullscreen = bool(config.get_value("video", "fullscreen", fullscreen))
 	graphics = clampi(int(config.get_value("video", "graphics", graphics)), 0, ViewQuality.SETTING_NAMES.size() - 1)
 	if DisplayServer.get_name() != "headless":
+		progress.from_data(config.get_value("player", "skin_wins", {}))
 		skins = GameManager._normalize_skins(config.get_value("player", "skins", skins))
+		for role in skins.size():
+			if not progress.is_unlocked(role, skins[role]):
+				skins[role] = 0
 
 
 func _sync_audio_from_disk() -> void:

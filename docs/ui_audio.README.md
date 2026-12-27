@@ -115,13 +115,24 @@ Files: `ui/lobby/lobby.tscn` + `lobby.gd`
 - Script wires WebSocket host/join, roster refresh, and continue.
 - `NetworkManager` uses Godot's high-level multiplayer API over WebSockets. The game-owned server is authoritative; the first registered player is the lobby host.
 
-Role selection follows the same pattern: `ui/role_selection/role_selection.tscn` shell + side-panel StyleBoxes; dynamic player rows and action buttons remain code-filled.
+Role selection (`ui/role_selection/role_selection.gd`): two halves, Runners left and Hunter right (`RoleSide`). The whole half is the button that puts the player there (`GameManager.request_side`); the player's own figure for that side stands at the outer edge and melts into the panel (`ModelStage`, `blend`). Each half lists its players and has a **Change skin** button. Below are only the host's controls: resolve the vote, start the game (offline also: add a test player).
+
+**Result screen** (`game/match/victory_screen.gd`, `VictoryScreen`): opens on `GameManager.match_finished` and shows the winning side, up to three winners as figures, the match time and what the win did for the player's skins (`GameManager.last_result`). **Back to the lobby** is the host's and takes everybody along; other players can leave the match. Online everybody returns by itself after `result_screen_seconds` (`balance/rules/match.tres`).
 
 ### 5.1. Skins
 
-`SkinScreen` (`ui/skins/skin_screen.gd`): a Runner and a Hunter tab, five cards each and the chosen model turning in 3D. The **Skins** button is in the start menu, in the lobby, in the role selection and in the sandbox controls (god-mode panel, Game tab); in the sandbox the characters change at once.
+`SkinScreen` (`ui/skins/skin_screen.gd`): a Runner and a Hunter tab, a switch between light and dark skins, five cards (level 1-5) and the chosen figure turning in 3D. The **Skins** button is in the start menu, in the lobby, in the role selection (**Change skin** on each side) and in the sandbox controls (god-mode panel, Game tab); in the sandbox the characters change at once.
 
-The choice is one look per role, saved in `user://settings.cfg` (`SettingsManager.skins`) and used for every new match. `GameManager.set_skin` puts it into the roster (`players[peer]["skins"]`) up to the start of the match; read it with `skin_of(peer, role)`.
+Skins are earned (`SkinProgress`, `src/progression/skin_progress.gd`), separately for Runner and Hunter:
+
+1. The light skin of level 1 is free. Every `wins_per_skin` wins in the role (`balance/rules/match.tres`, 2) unlock the light skin of the next level.
+2. When all five light skins are there, `wins_per_skin` wins wearing the light skin of a level unlock the dark skin of the same level.
+
+Only a match with an opponent counts, never the sandbox. A locked card shows the wins so far and can be looked at, but not worn; the sandbox lets it be tried on without keeping it. The wins are saved on the player's computer (`skin_wins` in `user://settings.cfg`), and the host takes over the skin a client sends.
+
+A skin is a number 0-9 per role: 0-4 light, 5-9 dark. Both versions share the model; `ModelView.wear` changes the colour image. `art/game/skins.py` makes the second one.
+
+The choice is one skin per role, saved in `user://settings.cfg` (`SettingsManager.skins`) and used for every new match. `GameManager.set_skin` puts it into the roster (`players[peer]["skins"]`) up to the start of the match; read it with `skin_of(peer, role)`.
 
 ### 5.2. Icons
 

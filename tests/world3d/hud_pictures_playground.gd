@@ -40,6 +40,11 @@ func _ready() -> void:
 			var file := key if tiers == 1 else "%s_%d" % [key, tier]
 			if only.is_empty() or file.contains(only):
 				await _take_model(key, tier, file)
+		## The skin that is not in <name>_color.webp (ModelView.wear).
+		if key.begins_with("hunter") or key.begins_with("runner"):
+			var other := &"light" if key.begins_with("hunter") else &"dark"
+			if only.is_empty() or ("%s_%s" % [key, other]).contains(only):
+				await _take_model(key, 1, "%s_%s" % [key, other], other)
 	light.free()
 	for map in MapCatalog.ids():
 		if only.is_empty() or ("minimap_%s" % map).contains(only):
@@ -59,8 +64,10 @@ func _add_light(map: StringName, ambient_energy: float) -> Node:
 	return light
 
 
-func _take_model(key: String, tier: int, file: String) -> void:
+func _take_model(key: String, tier: int, file: String, color_set := &"") -> void:
 	var view := ModelView.create(key)
+	if color_set != &"":
+		view.wear(color_set)
 	_studio.add_child(view)
 	view.set_tier(tier)
 	view.set_shader_value(&"energy", StructureModel.energy_color(key, tier, ModelView.tier_count(key)))

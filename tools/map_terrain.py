@@ -26,7 +26,7 @@ Generated (replaced on every run, so the script is idempotent):
                             the ends of a full gate line are < one cell (64 px): the Hunter
                             (80 px) never fits, a Runner (44 px) may. Old Post bodies are deleted.)
   Plateaus/PlateauN metadata  gate_cells (Array of Vector2i build cells, 48 px grid whose origin is
-                            the map's top-left = Unit.MAP_BOUNDS.position) and gate_axis: the
+                            the map's top-left = PlateauMap.world_bounds().position) and gate_axis: the
                             shortest straight Wall "row" / "column" across the ramp, or for a
                             diagonal ramp a 4-connected "stairs" line (consecutive cells share an
                             edge, so one missing cell still leaves only a 48 px hole).
