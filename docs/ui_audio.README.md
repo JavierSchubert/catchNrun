@@ -108,7 +108,7 @@ World combat / economy feedback numbers (white / yellow / green / cyan crystal r
 
 ### 3.7. Result screen
 
-`VictoryScreen` shows one table per side with what everybody did: `MatchStats` (`src/match/match_stats.gd`), counted on the host and sent with the result. Refunds do not count as earned Crystals. The best of the columns give **titles** (`MatchStats.TITLES`), at most one per player.
+`VictoryScreen` shows one table per side with what everybody did: `MatchStats` (`src/match/match_stats.gd`), counted on the host and sent with the result. Refunds do not count as earned Crystals. The best of the columns give **titles** (`MatchStats.TITLES`), at most one per player. A Catcher (`gameplay.README.md` §3.4) is listed in both tables.
 
 **Rematch** (host or offline) starts the next match at once with the same players, sides and preparation time (`GameManager.rematch`). It is gone when a side has nobody left.
 

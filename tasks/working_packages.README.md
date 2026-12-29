@@ -1276,24 +1276,25 @@ Bunkering gives a solid base, but no strong late game.
 
 ---
 
-## WP-31 — Several Hunters: infection + starting Hunters by player count (P1) — open
+## WP-31 — Several Hunters: infection + starting Hunters by player count (P1) — infection landed 2026-12-29, starting Hunters open
 
 **Owning docs:** `gameplay.README.md` (teams, win conditions), `project_architecture.README.md` (session). **Lands as:** CP-49.
 
 Today dead Runners become observers, which is boring for them. The Hunter side should grow when the Runners lose.
 
-- [ ] **Infection:** a caught Runner respawns as a **Catcher**, a weaker Hunter (lower stats, no own Item Shop, no levelling or a reduced one; values in `balance/units/catcher.tres`)
+- [x] **Infection:** a caught Runner respawns as a **Catcher**, a weaker Hunter (lower stats and growth, half the Crystals, but shop and levels like the Hunter; `balance/units/catcher.tres`, rules in `docs/gameplay.README.md` §3.4)
 - [ ] **Starting Hunters by player count**, e.g. 1 Hunter up to 4 players, 2 from 5 (table in `balance/rules/match.tres`)
-- [ ] Catcher structures: what happens to a Runner's buildings and Research Center when he turns into a Catcher?
-- [ ] Win conditions with several Hunters (see open decisions)
+- [x] Catcher structures: what happens to a Runner's buildings and Research Center when he turns into a Catcher?
+- [x] Win conditions with Catchers (several starting Hunters: open)
 - [ ] Tower specializations: check whether splash / several targets are now worth adding (follow-up on WP-27)
-- [ ] Tests: infection on death, starting Hunter count table, win conditions, browser validation with a Runner turning into a Catcher in the other session
+- [x] Tests: infection on death, win conditions (`tests/session/infection_test.tscn`), host + client in two processes
+- [ ] Tests: starting Hunter count table, win conditions, browser validation with a Runner turning into a Catcher in the other session
 
-### Open decisions
+### Decisions (user, 2026-12-29)
 
-- [ ] Win for the Runners: all Hunters including Catchers dead, or the original Hunter(s) dead? (Today's code ends on `living_hunter_ids().is_empty()`.)
-- [ ] Do Catchers earn Crystals for the Hunter, for themselves, or not at all?
-- [ ] A converted Runner's structures: destroyed, neutral, or kept as obstacles?
+- [x] The original Hunter dead. Win for the Runners: all Hunters including Catchers dead, or the original Hunter(s) dead? (Today's code ends on `living_hunter_ids().is_empty()`.)
+- [x] For themselves, less than the Hunter. Do Catchers earn Crystals for the Hunter, for themselves, or not at all?
+- [x] Destroyed. A converted Runner's structures: destroyed, neutral, or kept as obstacles?
 
 ---
 

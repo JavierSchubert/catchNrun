@@ -189,6 +189,8 @@ Valid damage targets include:
 
 The conversion factor must remain configurable because damage-based progression can create a strong snowball effect.
 
+A **Catcher** (`gameplay.README.md` §3.4) earns `catcher_income_share` of this and of the structure bounty for himself.
+
 ### 3.2. Structure Bounty (WP-32 H-22)
 
 When the Hunter **destroys** a structure he gets a fixed base plus a share of everything its owner put into it, on top of the per-damage Crystals (raised 2026-12-01 from 20 % without base, so that actually destroying something feels worth it — also early, when a Lv 1 Wall paid only 2):

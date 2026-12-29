@@ -11,6 +11,8 @@ signal phase_changed(phase: Phase)
 signal map_changed
 signal player_removed(peer_id: int)
 signal player_eliminated(peer_id: int)
+## Host-only: a fallen player is back in the roster, as a Catcher; the match scene spawns the unit.
+signal player_returned(peer_id: int)
 signal match_finished(winner_team: String)
 signal all_players_loaded
 signal auto_host_failed(error_code: Error)
@@ -65,7 +67,9 @@ var debug_instant_build := false
 var config: MatchConfig
 var economy_config: EconomyConfig
 var phase := Phase.LOBBY
-## peer id -> {name, preferred_role, role, skins, alive, ai, crystals, minerals, research}. Role is
+## peer id -> {name, preferred_role, role, skins, alive, ai, catcher, returns_at, crystals, minerals,
+## research}. `catcher`: a caught Runner who now hunts (role HUNTER); `returns_at`: match_elapsed at
+## which a fallen player comes back, -1 = he does not. Role is
 ## assigned when the match starts; skins is one look per RoleConfig.Role; research is {research id -> level} (WP-27).
 var players: Dictionary = {}
 var time_left := 0.0
@@ -131,6 +135,7 @@ func _process(delta: float) -> void:
 	_tick_players_sync(delta)
 	if phase == Phase.RUNNER_PREPARATION or phase == Phase.HUNTER_ACTIVE:
 		match_elapsed += delta
+		_tick_returns()
 	if phase == Phase.ENDED and NetworkManager.is_online() and result_left > 0.0:
 		result_left = maxf(result_left - delta, 0.0)
 		if result_left <= 0.0 and multiplayer.is_server():
@@ -236,21 +241,63 @@ func living_runner_ids() -> Array[int]:
 	return ids
 
 
+## The Hunter himself; the Catchers on his side do not count (the Runners win when he falls).
 func living_hunter_ids() -> Array[int]:
 	var ids: Array[int] = []
 	for key in players.keys():
 		var id := int(key)
 		var entry: Dictionary = players[id]
-		if int(entry.get("role", RoleConfig.Role.RUNNER)) != RoleConfig.Role.HUNTER:
+		if int(entry.get("role", RoleConfig.Role.RUNNER)) != RoleConfig.Role.HUNTER or bool(entry.get("catcher", false)):
 			continue
 		if bool(entry.get("alive", true)):
 			ids.append(id)
 	return ids
 
 
-## Host marks a player defeated. Dead Runners become observers; the match ends when
-## every Runner is down or the Hunter falls.
-func eliminate_player(peer_id: int) -> void:
+func is_catcher(peer_id: int) -> bool:
+	return bool(players.get(peer_id, {}).get("catcher", false))
+
+
+## The side a player started the match on: a Catcher was a Runner.
+static func starting_role(entry: Dictionary) -> int:
+	return RoleConfig.Role.RUNNER if bool(entry.get("catcher", false)) else int(entry.get("role", RoleConfig.Role.RUNNER))
+
+
+## Seconds until a fallen player is back in the match, -1 = he stays out.
+func seconds_until_return(peer_id: int) -> float:
+	var at := float(players.get(peer_id, {}).get("returns_at", -1.0))
+	return maxf(at - match_elapsed, 0.0) if at >= 0.0 else -1.0
+
+
+## Host.
+func _tick_returns() -> void:
+	if not multiplayer.is_server():
+		return
+	for peer_id: int in players.keys():
+		if seconds_until_return(peer_id) == 0.0:
+			_server_return(peer_id)
+
+
+## Host. A caught Runner changes sides for good; a fallen Catcher just gets up again.
+func _server_return(peer_id: int) -> void:
+	var entry: Dictionary = players[peer_id]
+	entry.returns_at = -1.0
+	entry.alive = true
+	if not bool(entry.get("catcher", false)):
+		entry.catcher = true
+		entry.role = RoleConfig.Role.HUNTER
+		entry.crystals = _starting_crystals(RoleConfig.Role.HUNTER)
+		entry.minerals = _starting_minerals(RoleConfig.Role.HUNTER)
+		entry.skills = HunterSkills.default_loadout()
+		entry.research = {}
+		GameLog.info("MATCH", "peer %d is a Catcher now" % peer_id)
+	_sync_players.rpc(players)
+	player_returned.emit(peer_id)
+
+
+## Host marks a player defeated by `by` (-1 = not a player). The match ends when every Runner is
+## down or the Hunter falls; until then a caught Runner comes back as a Catcher (MatchConfig.infection).
+func eliminate_player(peer_id: int, by := -1) -> void:
 	if not multiplayer.is_server():
 		return
 	if phase != Phase.RUNNER_PREPARATION and phase != Phase.HUNTER_ACTIVE:
@@ -260,10 +307,13 @@ func eliminate_player(peer_id: int) -> void:
 	var entry: Dictionary = players[peer_id]
 	entry.alive = false
 	players[peer_id] = entry
-	match_stats.add(peer_id, MatchStats.Stat.SURVIVED, match_elapsed)
 	if int(entry.role) == RoleConfig.Role.RUNNER:
-		for hunter_id in living_hunter_ids():
+		match_stats.add(peer_id, MatchStats.Stat.SURVIVED, match_elapsed)
+		for hunter_id: int in ([by] if players.has(by) else living_hunter_ids()):
 			match_stats.add(hunter_id, MatchStats.Stat.CAUGHT)
+	if config.infection and phase == Phase.HUNTER_ACTIVE and not sandbox_mode and not living_hunter_ids().is_empty() \
+			and not living_runner_ids().is_empty():
+		entry.returns_at = match_elapsed + (config.catcher_return_seconds if is_catcher(peer_id) else config.infection_seconds)
 	GameLog.info("MATCH", "peer %d eliminated (%s)" % [peer_id, role_label(int(entry.role))])
 	_sync_players.rpc(players)
 	player_eliminated.emit(peer_id)
@@ -296,7 +346,7 @@ func _finish_match(winner_team: String, stats := {}) -> void:
 ## Host. The survivors get their time now.
 func _final_stats() -> Dictionary:
 	for id: int in players:
-		if not is_eliminated(id):
+		if not is_eliminated(id) and not is_catcher(id):
 			match_stats.add(id, MatchStats.Stat.SURVIVED, match_elapsed)
 	return match_stats.values
 
@@ -343,8 +393,10 @@ func _result_for(peer_id: int, winner_team: String) -> Dictionary:
 	var role := int(entry.get("role", RoleConfig.Role.RUNNER))
 	var look := skin_of(peer_id, role)
 	var won := not entry.is_empty() and winner_team == ("hunter" if role == RoleConfig.Role.HUNTER else "runner")
-	var opponents := players.values().any(func(other: Dictionary) -> bool: return int(other.role) != role and not bool(other.get("ai", false)))
-	var counts := won and opponents and not sandbox_mode
+	var opponents := players.values().any(func(other: Dictionary) -> bool:
+		return starting_role(other) != role and not bool(other.get("ai", false)))
+	## A Catcher wins along with the Hunter, but being caught must not pay off.
+	var counts := won and opponents and not sandbox_mode and not is_catcher(peer_id)
 	return {
 		"winner": winner_team,
 		"playing": not entry.is_empty(),
@@ -678,7 +730,7 @@ func _sync_players(raw_players: Dictionary) -> void:
 static func _find_assigned_hunter(roster: Dictionary) -> int:
 	for key in roster.keys():
 		var id := int(key)
-		if int(roster[id].get("role", RoleConfig.Role.RUNNER)) == RoleConfig.Role.HUNTER:
+		if starting_role(roster[id]) == RoleConfig.Role.HUNTER:
 			return id
 	return -1
 
@@ -803,6 +855,9 @@ func _on_peer_left(peer_id: int) -> void:
 	if is_session_abandoned(phase, players.size()):
 		GameLog.info("MATCH", "every player left during %s; returning to the lobby" % _phase_name(phase))
 		reset_match()
+	else:
+		## The Hunter or the last Runner left: there is nobody to play against any more.
+		_check_match_end()
 
 
 ## A server whose last player left outside the lobby can never be joined again
@@ -1092,6 +1147,9 @@ func _apply_preparation(raw_players: Dictionary, duration: float) -> void:
 	players = _normalize_players(raw_players)
 	for key in players.keys():
 		var entry: Dictionary = players[key]
+		entry.role = starting_role(entry) ## A rematch: the Catchers are Runners again.
+		entry.catcher = false
+		entry.returns_at = -1.0
 		entry["crystals"] = _starting_crystals(int(entry.get("role", RoleConfig.Role.RUNNER)))
 		entry["minerals"] = _starting_minerals(int(entry.get("role", RoleConfig.Role.RUNNER)))
 		players[key] = entry
@@ -1217,6 +1275,8 @@ func _reset_to_lobby_local() -> void:
 		entry.alive = true
 		entry.role = RoleConfig.Role.RUNNER
 		entry.preferred_role = ANY_ROLE
+		entry.catcher = false
+		entry.returns_at = -1.0
 		players[key] = entry
 	resolved_hunter_id = -1
 	time_left = 0.0
@@ -1241,6 +1301,8 @@ func _new_player(player_name: String, preferred_role: int) -> Dictionary:
 		"skins": SettingsManager.skins.duplicate(),
 		"alive": true,
 		"ai": false,
+		"catcher": false,
+		"returns_at": -1.0,
 		"crystals": _starting_crystals(RoleConfig.Role.RUNNER),
 		"minerals": _starting_minerals(RoleConfig.Role.RUNNER),
 		"skills": HunterSkills.default_loadout(),
@@ -1260,6 +1322,8 @@ func _normalize_players(raw_players: Dictionary) -> Dictionary:
 			"skins": _normalize_skins(entry.get("skins", null)),
 			"alive": bool(entry.get("alive", true)),
 			"ai": bool(entry.get("ai", false)),
+			"catcher": bool(entry.get("catcher", false)),
+			"returns_at": float(entry.get("returns_at", -1.0)),
 			"crystals": float(entry.get("crystals", _starting_crystals(int(entry.get("role", RoleConfig.Role.RUNNER))))),
 			"minerals": float(entry.get("minerals", 0.0)),
 			"skills": HunterSkills.sanitize_loadout(entry.get("skills", null)),
@@ -1394,9 +1458,14 @@ func award_damage_crystals(peer_id: int, applied_damage: float) -> float:
 	var rate := economy_config.hunter_crystals_per_damage if economy_config != null else 0.0
 	if rate <= 0.0:
 		return 0.0
-	var amount := applied_damage * rate
+	var amount := applied_damage * rate * _income_share(peer_id)
 	grant_crystals(peer_id, amount)
 	return amount
+
+
+## What a Catcher earns of the Hunter's income.
+func _income_share(peer_id: int) -> float:
+	return economy_config.catcher_income_share if is_catcher(peer_id) else 1.0
 
 
 ## Host-only. Structure bounty (WP-32 H-22, docs/economy.README.md §3.2): the Hunter `peer_id`
@@ -1406,7 +1475,7 @@ func award_damage_crystals(peer_id: int, applied_damage: float) -> float:
 func award_structure_bounty(peer_id: int, invested: float, structure_name := "") -> float:
 	if not multiplayer.is_server() or invested <= 0.0 or not players.has(peer_id):
 		return 0.0
-	var amount := structure_bounty_for(invested)
+	var amount := structure_bounty_for(invested) * _income_share(peer_id)
 	if amount <= 0.0:
 		return 0.0
 	grant_crystals(peer_id, amount)

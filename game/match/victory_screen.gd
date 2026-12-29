@@ -174,8 +174,11 @@ func _add_stats(column: VBoxContainer, stats: Dictionary) -> void:
 func _add_table(parent: Node, stats: Dictionary, titles: Dictionary, role: int, columns: Dictionary, color: Color) -> void:
 	var ids: Array[int] = []
 	for id: int in GameManager.players:
-		if int(GameManager.players[id].get("role", RoleConfig.Role.RUNNER)) == role:
+		if MatchStats.played(GameManager.players[id], role):
 			ids.append(id)
+	if role == RoleConfig.Role.HUNTER:
+		## The Hunter first, his Catchers below.
+		ids.sort_custom(func(a: int, b: int) -> bool: return not GameManager.is_catcher(a) and GameManager.is_catcher(b))
 	if ids.is_empty():
 		return
 	var panel := PanelContainer.new()
@@ -202,7 +205,9 @@ func _add_table(parent: Node, stats: Dictionary, titles: Dictionary, role: int, 
 		grid.add_child(_text("Head", title, 14, LOSS_COLOR))
 	for id in ids:
 		var who := str(GameManager.players[id].get("name", "Player"))
-		if titles.has(id):
+		if role == RoleConfig.Role.HUNTER and GameManager.is_catcher(id):
+			who += " (Catcher)"
+		if titles.has(id) and MatchStats.title_role(titles[id]) == role:
 			who += "  ·  %s" % titles[id]
 		var own := id == GameManager.local_peer_id()
 		var label := _text("Player%d" % id, who, 16, WIN_COLOR if own else Color(0.95, 0.96, 0.98))

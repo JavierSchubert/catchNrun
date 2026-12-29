@@ -91,6 +91,9 @@ func _on_match_finished(_winner: String) -> void:
 func _watch_roster() -> void:
 	for peer_id: int in GameManager.players:
 		var entry: Dictionary = GameManager.players[peer_id]
+		if bool(entry.get("catcher", false)) and _alive_runners.has(peer_id):
+			_alive_runners.erase(peer_id)
+			_announce_catcher(peer_id, str(entry.get("name", "A Runner")))
 		if int(entry.get("role", RoleConfig.Role.RUNNER)) != RoleConfig.Role.RUNNER:
 			continue
 		var alive := not GameManager.is_eliminated(peer_id)
@@ -98,6 +101,14 @@ func _watch_roster() -> void:
 			warned.emit("%s was caught" % str(entry.get("name", "A Runner")), Vector2.INF,
 				_local_role() == RoleConfig.Role.RUNNER)
 		_alive_runners[peer_id] = alive
+
+
+func _announce_catcher(peer_id: int, who: String) -> void:
+	if peer_id == GameManager.local_peer_id():
+		SoundManager.play_sound(SoundManager.Sound.HUNTER_HORN, 0.0)
+		warned.emit("You are a Catcher now", Vector2.INF, false)
+	else:
+		warned.emit("%s is a Catcher now" % who, Vector2.INF, _local_role() == RoleConfig.Role.RUNNER)
 
 
 ## --- Heartbeat --------------------------------------------------------------------------

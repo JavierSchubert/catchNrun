@@ -68,6 +68,8 @@ var _hunter_status = HUNTER_STATUS_SCRIPT.new()
 
 var _intent := Vector2.ZERO
 var _eliminated := false
+## Host: the unit that hit this one last, so that the catch counts for him.
+var _last_attacker := -1
 var _bot_chase_peer_id := -1
 ## When the hunter bot chases a structure, track by path (buildings have no peer_id).
 var _bot_chase_building_path := NodePath()
@@ -297,18 +299,26 @@ func flash_attack_target_circle(duration := 0.35) -> void:
 func selection_affinity_color(local_peer_id: int) -> Color:
 	if is_local_controllable(local_peer_id):
 		return SelectionCircle.COLOR_OWN
-	if role() == RoleConfig.Role.HUNTER:
+	if role() == RoleConfig.Role.HUNTER and not _is_fellow_hunter(local_peer_id):
 		return SelectionCircle.COLOR_HUNTER
 	return SelectionCircle.COLOR_RUNNER_TEAM
 
 
-## Minimap colors are viewer-relative: own = green, enemies = red, allied runners = blue.
+## The Hunter and his Catchers among themselves.
+func _is_fellow_hunter(local_peer_id: int) -> bool:
+	return role() == RoleConfig.Role.HUNTER and peer_id != local_peer_id \
+		and int(GameManager.players.get(local_peer_id, {}).get("role", RoleConfig.Role.RUNNER)) == RoleConfig.Role.HUNTER
+
+
+## Minimap colors are viewer-relative: own = green, enemies = red, allies = blue.
 func minimap_marker_color(local_peer_id: int) -> Color:
 	if peer_id == local_peer_id:
 		return SelectionCircle.COLOR_OWN
 	var local_role := RoleConfig.Role.RUNNER
 	if GameManager.players.has(local_peer_id):
 		local_role = int(GameManager.players[local_peer_id].get("role", RoleConfig.Role.RUNNER)) as RoleConfig.Role
+	if _is_fellow_hunter(local_peer_id):
+		return SelectionCircle.COLOR_RUNNER_TEAM
 	if local_role == RoleConfig.Role.HUNTER:
 		## Hunter sees every Runner as an enemy (red).
 		return SelectionCircle.COLOR_HUNTER
@@ -334,6 +344,19 @@ func get_vision_range() -> float:
 ## Host-only. Hunters gain XP from the damage they apply (XpProgress.xp_for_damage decides the
 ## rate per target kind). Runners stay level 1. Every level grants one skill point (HunterSkills)
 ## and the fixed per-level stat growth (RoleConfig.*_per_level).
+## What a fallen Catcher keeps: everything he has learned and bought (match.gd _on_player_returned).
+func progress() -> Dictionary:
+	return {
+		"level": level, "xp": xp, "skill_ranks": skill_ranks.duplicate(), "shop_inventory": shop_inventory.duplicate(),
+	}
+
+
+## Before the unit enters the tree; _ready applies it.
+func take_over_progress(kept: Dictionary) -> void:
+	for property: String in kept:
+		set(property, kept[property])
+
+
 func grant_xp(amount: float) -> void:
 	if not multiplayer.is_server() or amount <= 0.0:
 		return
@@ -1421,6 +1444,7 @@ func _perform_melee_on_unit(target: Unit) -> void:
 	if damage <= 0.0:
 		return
 	var max_health := target.stats.final_value(StatBlock.Stat.MAX_HEALTH)
+	target._last_attacker = peer_id
 	var applied: float = target.health.take_damage(damage, max_health)
 	target.sync_health = target.health.current
 	_mark_in_combat()
@@ -1984,7 +2008,7 @@ func _on_died() -> void:
 	sync_health = 0.0
 	_apply_eliminated_visual()
 	if _is_net_server():
-		GameManager.eliminate_player(peer_id)
+		GameManager.eliminate_player(peer_id, _last_attacker)
 
 
 func _apply_eliminated_visual() -> void:

@@ -18,6 +18,8 @@ func starting_crystals_for(role: int) -> float:
 ## the real rate: the editor leaves values that equal the default out of the .tres.
 ## The conversion lives in GameManager.award_damage_crystals(), never at the combat call site.
 @export var hunter_crystals_per_damage := 1.0
+## Share of the Hunter's Crystals (damage and structure bounty) a Catcher gets for the same hit.
+@export_range(0.0, 1.0, 0.05) var catcher_income_share := 0.5
 
 ## Minerals (docs/economy.README.md §2.3): what a Runner digs out of the deposits in the lowland
 ## once "mineral_mining" is researched (balance/research/mineral_mining.tres holds the yield).

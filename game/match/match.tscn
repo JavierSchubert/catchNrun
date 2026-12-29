@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://c0oqk4usvv6j6" path="res://game/match/match.gd" id="1_match"]
 [ext_resource type="PackedScene" path="res://src/units/hunter/hunter.tscn" id="2_hunter"]
+[ext_resource type="PackedScene" path="res://src/units/hunter/catcher.tscn" id="15_catcher"]
 [ext_resource type="PackedScene" uid="uid://uk1tc2fuojjd" path="res://src/units/runner/runner.tscn" id="3_runner"]
 [ext_resource type="PackedScene" uid="uid://b5un4h7dglmme" path="res://game/match/hud.tscn" id="4_hud"]
 [ext_resource type="Script" uid="uid://cnfuwn80uvk73" path="res://game/camera/match_camera.gd" id="5_camera"]
@@ -18,6 +19,7 @@ visibility_layer = 2
 script = ExtResource("1_match")
 hunter_scene = ExtResource("2_hunter")
 runner_scene = ExtResource("3_runner")
+catcher_scene = ExtResource("15_catcher")
 
 [node name="MineralField" type="Node2D" parent="."]
 script = ExtResource("14_minerals")

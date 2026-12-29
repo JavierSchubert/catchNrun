@@ -14,6 +14,8 @@ class Situation:
 	var preparing := false
 	var seconds_left := 0
 	var eliminated := false
+	var catcher := false
+	var returns_in := -1 ## Seconds until a fallen player is back, -1 = he stays out.
 	var runners_alive := 0
 	var runners_total := 0
 	var mine_level := 0 ## 0 = none; a mine that is still being built counts as level 1.
@@ -43,6 +45,12 @@ static func clock(seconds: int) -> String:
 
 static func next(s: Situation) -> Objective:
 	var result := Objective.new()
+	if s.eliminated and s.returns_in >= 0:
+		result.title = "Back in %s" % clock(s.returns_in)
+		result.goal = "You get up again" if s.catcher else "You were caught — you come back as a Catcher"
+		result.how = "You keep your level and your items." if s.catcher \
+			else "You are on the Hunter's side then. Your base falls apart."
+		return result
 	if s.eliminated:
 		result.title = "You are out"
 		result.goal = "%s still alive" % _runners(s.runners_alive)
@@ -93,6 +101,8 @@ static func _hunter(s: Situation, result: Objective) -> void:
 		result.how = "The Runners are building their bases now. The picked set is good to start with."
 		return
 	result.title = "Hunt — %s left" % _runners(s.runners_alive)
+	if s.catcher:
+		result.title = "You are a Catcher — %s left" % _runners(s.runners_alive)
 	if s.skill_points > 0:
 		result.goal = "Spend your skill point"
 		result.how = "Press 1 to 4 or click a card."
@@ -102,6 +112,9 @@ static func _hunter(s: Situation, result: Objective) -> void:
 	elif not s.has_dealt_damage:
 		result.goal = "Find a base"
 		result.how = "The Runners live on the plateaus. Right-click a Wall to attack it."
+	elif s.catcher:
+		result.goal = "Help the Hunter to catch the last Runners"
+		result.how = "If the Hunter falls, your side loses. Draw the Towers' fire away from him."
 	else:
 		result.goal = "Break the bases and catch the Runners"
 		result.how = "Every hit earns Crystals. Walk away from Towers when your health is low."
@@ -120,9 +133,11 @@ static func read(tree: SceneTree) -> Situation:
 	s.preparing = GameManager.phase == GameManager.Phase.RUNNER_PREPARATION
 	s.seconds_left = ceili(GameManager.time_left)
 	s.eliminated = GameManager.is_eliminated(peer_id)
+	s.catcher = GameManager.is_catcher(peer_id)
+	s.returns_in = ceili(GameManager.seconds_until_return(peer_id))
 	s.runners_alive = GameManager.living_runner_ids().size()
 	for other: Dictionary in GameManager.players.values():
-		if int(other.get("role", RoleConfig.Role.RUNNER)) == RoleConfig.Role.RUNNER:
+		if GameManager.starting_role(other) == RoleConfig.Role.RUNNER:
 			s.runners_total += 1
 	var unit := SelectionQueries.unit_for_peer(tree, peer_id, false)
 	if s.role == RoleConfig.Role.HUNTER:

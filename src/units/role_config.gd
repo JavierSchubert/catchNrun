@@ -14,6 +14,7 @@ enum Role { HUNTER, RUNNER }
 ## in a Wall row, the Hunter (40) does not. The height of name and health bar follows
 ## body_radius / 16 (the reference size of unit.tscn).
 @export var body_radius := 16.0
+@export var model_size := 1.0 ## Size of the 3D model compared to others of this role.
 @export var acquisition_range := 900.0 ## Distance for automatic target acquisition.
 @export var attack_interval := 0.8 ## Seconds between melee swings.
 ## Radius (pixels) of the circle this unit reveals for its team (docs/vision.README.md).

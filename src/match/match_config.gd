@@ -9,3 +9,8 @@ extends Resource
 ## A Runner hears a heartbeat while a Hunter is this close (px), faster the closer; 0 = never.
 ## It also works through the fog: a warning that the Hunter is near, not where.
 @export var heartbeat_range := 900.0
+## Infection: a caught Runner comes back after this many seconds as a Catcher on the Hunter's side
+## (balance/units/catcher.tres); his base falls apart meanwhile. Off: he watches the rest.
+@export var infection := true
+@export var infection_seconds := 8.0
+@export var catcher_return_seconds := 15.0 ## A Catcher shot down by a Tower gets up again after this time.

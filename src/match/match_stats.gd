@@ -49,6 +49,11 @@ static func value(all: Dictionary, peer_id: int, stat: Stat) -> float:
 	return float(row[stat]) if row is PackedFloat64Array and row.size() > stat else 0.0
 
 
+## Whether a player spent time on that side: a Catcher on both.
+static func played(entry: Dictionary, role: int) -> bool:
+	return bool(entry.get("catcher", false)) or int(entry.get("role", RoleConfig.Role.RUNNER)) == role
+
+
 ## peer id -> title, for everybody who earned one.
 static func titles(all: Dictionary, roster: Dictionary) -> Dictionary:
 	var given := {}
@@ -56,7 +61,7 @@ static func titles(all: Dictionary, roster: Dictionary) -> Dictionary:
 		var best := -1
 		var best_value := 0.0
 		for id: int in roster:
-			if int(roster[id].get("role", RoleConfig.Role.RUNNER)) != int(title.role):
+			if not played(roster[id], title.role):
 				continue
 			var amount := value(all, id, title.stat)
 			if amount > best_value:
@@ -65,6 +70,14 @@ static func titles(all: Dictionary, roster: Dictionary) -> Dictionary:
 		if best >= 0 and not given.has(best):
 			given[best] = title.title
 	return given
+
+
+## The side a title is given for: a Catcher shows it in that table only.
+static func title_role(title: String) -> int:
+	for entry in TITLES:
+		if entry.title == title:
+			return entry.role
+	return -1
 
 
 static func text(all: Dictionary, peer_id: int, stat: Stat) -> String:
