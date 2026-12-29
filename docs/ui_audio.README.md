@@ -99,7 +99,20 @@ World combat / economy feedback numbers (white / yellow / green / cyan crystal r
 
 `ObjectivePanel` (top centre) replaces the old debug status line, which only the sandbox still shows. The title is the countdown or how many Runners are left; below it stands the next step and how to do it. The rules are in `MatchObjective` (`src/hud/match_objective.gd`): Runner Mine → Walls → Tower → Mine level 3 → Research Center; Hunter skill point → item → find a base. **Settings → Hints** hides the steps (`user://settings.cfg` `[player] hints`).
 
-Test: `tests/hud/match_guidance_test.tscn`.
+### 3.6. Fewer choices at first
+
+`Guidance` (`src/hud/guidance.gd`), also switched off with **Settings → Hints**:
+
+- The build menu shows the Research Center once the Runner has had a Tower, the Collector Hub and the Extractor once he has had a Research Center. A button that has appeared stays; the hotkeys and the sandbox are not affected.
+- A gold frame **Recommended** marks one skill for the next point (the Hunter bot's own choice, `HunterBotBrain.rank_up_slot`) and one item in the shop (`Guidance.ITEM_ORDER`, one level each per round).
+
+### 3.7. Result screen
+
+`VictoryScreen` shows one table per side with what everybody did: `MatchStats` (`src/match/match_stats.gd`), counted on the host and sent with the result. Refunds do not count as earned Crystals. The best of the columns give **titles** (`MatchStats.TITLES`), at most one per player.
+
+**Rematch** (host or offline) starts the next match at once with the same players, sides and preparation time (`GameManager.rematch`). It is gone when a side has nobody left.
+
+Tests: `tests/hud/match_guidance_test.tscn`, `tests/bots/practice_test.tscn`.
 
 ---
 

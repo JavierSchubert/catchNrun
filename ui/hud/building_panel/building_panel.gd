@@ -112,6 +112,8 @@ var _grid_overlay: BuildGridOverlay
 var _pending_building_name := ""
 var _build_buttons: Dictionary = {}
 var _tier_buttons: Array[Button] = []
+## Build keys that have been of use once (Guidance): their buttons stay.
+var _useful := {}
 ## Extractor tier the player picked; 0 = the best one he has researched.
 var _picked_tier := 0
 var _expanded_top_offset := 0.0
@@ -745,6 +747,7 @@ func _refresh_build_buttons() -> void:
 		var def := ConstructionManager.def_for(key)
 		var button: ActionButton = _build_buttons[key]
 		button.button_pressed = _armed_key == key
+		button.visible = _is_useful(key)
 		if def == null:
 			button.disabled = true
 			button.clear_cost()
@@ -778,6 +781,18 @@ func _refresh_build_buttons() -> void:
 				_disarm()
 		else:
 			button.disabled = crystals < cost
+
+
+## With the hints on, later buildings appear when the player is that far. The sandbox shows all.
+func _is_useful(key: String) -> bool:
+	if not SettingsManager.hints or GameManager.sandbox_mode:
+		return true
+	if not _useful.has(key):
+		var construction := _construction_manager()
+		if Guidance.build_shown(key, func(kind: BuildingDef.Kind) -> bool:
+				return construction == null or construction.owned_of_kind(_local_peer_id(), kind) != null):
+			_useful[key] = true
+	return _useful.has(key)
 
 
 func _update_ghost() -> void:

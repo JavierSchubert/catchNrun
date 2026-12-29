@@ -361,6 +361,7 @@ func place_now(peer_id: int, building_key: String, anchor_cell: Vector2i) -> Pla
 		"anchor_cell": anchor_cell,
 		"owner_peer_id": peer_id,
 	})
+	GameManager.match_stats.add(peer_id, MatchStats.Stat.BUILT)
 	GameLog.info("CONSTRUCTION", "peer %d built %s at %s" % [peer_id, building_key, anchor_cell])
 	return PlaceResult.PLACED
 

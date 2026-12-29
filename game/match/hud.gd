@@ -130,7 +130,10 @@ func _on_match_finished(_winner_team: String) -> void:
 	VictoryScreen.open_over(self, GameManager.last_result)
 
 
-func _on_phase_changed(_phase: GameManager.Phase) -> void:
+func _on_phase_changed(phase: GameManager.Phase) -> void:
+	if phase == GameManager.Phase.ENDED:
+		_objective.hide() ## They would shine through the result screen.
+		_alert.hide()
 	_layout_chrome(true)
 
 

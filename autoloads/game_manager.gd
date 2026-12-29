@@ -27,6 +27,10 @@ enum Phase { LOBBY, ROLE_SELECTION, RUNNER_PREPARATION, HUNTER_ACTIVE, ENDED }
 
 const ANY_ROLE := -1
 const TEST_PLAYER_ID := 1000
+## Roster ids of the computer players ("ai" in their entry). The host plays them; they have no
+## connection of their own.
+const AI_PLAYER_ID := 2000
+const AI_NAMES: Array[String] = ["Bot Ada", "Bot Bruno", "Bot Cleo", "Bot Dario", "Bot Emmi", "Bot Falk", "Bot Greta"]
 ## Looks per role, light and dark (SkinProgress).
 const SPRITE_COUNT := SkinProgress.LOOKS
 ## Crystal income (mine ticks, Hunter damage) only replicates this often. Spends and
@@ -61,7 +65,7 @@ var debug_instant_build := false
 var config: MatchConfig
 var economy_config: EconomyConfig
 var phase := Phase.LOBBY
-## peer id -> {name, preferred_role, role, skins, alive, crystals, minerals, research}. Role is
+## peer id -> {name, preferred_role, role, skins, alive, ai, crystals, minerals, research}. Role is
 ## assigned when the match starts; skins is one look per RoleConfig.Role; research is {research id -> level} (WP-27).
 var players: Dictionary = {}
 var time_left := 0.0
@@ -74,7 +78,11 @@ var local_preferred_role := ANY_ROLE
 var runner_spawn_count := 0
 var hunter_spawned := false
 var hunter_spawned_during_preparation := false
-## The last finished match for the local player (VictoryScreen): {winner, won, role, look, unlocked}.
+## Host: what everybody did in the running match (result screen).
+var match_stats := MatchStats.new()
+## Length of the preparation of this match, for a rematch.
+var _preparation_seconds := 0.0
+## The last finished match for the local player (VictoryScreen): {winner, won, role, look, unlocked, stats}.
 var last_result := {}
 ## Online, on the result screen: seconds until everybody returns to the lobby.
 var result_left := 0.0
@@ -196,9 +204,18 @@ func everyone_loaded() -> bool:
 	if players.is_empty():
 		return false
 	for key in players.keys():
-		if not _loaded_peers.has(int(key)):
+		if not _loaded_peers.has(int(key)) and not is_ai(int(key)):
 			return false
 	return true
+
+
+## A computer player, played by the host.
+func is_ai(peer_id: int) -> bool:
+	return bool((players.get(peer_id, {}) as Dictionary).get("ai", false))
+
+
+func ai_count() -> int:
+	return players.values().filter(func(entry: Dictionary) -> bool: return bool(entry.get("ai", false))).size()
 
 
 func is_eliminated(peer_id: int) -> bool:
@@ -243,6 +260,10 @@ func eliminate_player(peer_id: int) -> void:
 	var entry: Dictionary = players[peer_id]
 	entry.alive = false
 	players[peer_id] = entry
+	match_stats.add(peer_id, MatchStats.Stat.SURVIVED, match_elapsed)
+	if int(entry.role) == RoleConfig.Role.RUNNER:
+		for hunter_id in living_hunter_ids():
+			match_stats.add(hunter_id, MatchStats.Stat.CAUGHT)
 	GameLog.info("MATCH", "peer %d eliminated (%s)" % [peer_id, role_label(int(entry.role))])
 	_sync_players.rpc(players)
 	player_eliminated.emit(peer_id)
@@ -256,27 +277,73 @@ func _check_match_end() -> void:
 	if phase != Phase.HUNTER_ACTIVE and phase != Phase.RUNNER_PREPARATION:
 		return
 	if living_runner_ids().is_empty():
-		_finish_match.rpc("hunter")
+		_finish_match.rpc("hunter", _final_stats())
 	elif living_hunter_ids().is_empty():
-		_finish_match.rpc("runner")
+		_finish_match.rpc("runner", _final_stats())
 
 
 @rpc("authority", "call_local", "reliable")
-func _finish_match(winner_team: String) -> void:
+func _finish_match(winner_team: String, stats := {}) -> void:
 	last_result = _result_for(local_peer_id(), winner_team)
+	last_result.stats = stats
 	result_left = config.result_screen_seconds
 	_set_phase(Phase.ENDED)
 	GameLog.info("MATCH", "match finished — %s team wins" % winner_team)
 	match_finished.emit(winner_team)
 
 
-## Counts the win for the local player's skins. A match without an opponent counts for nothing.
+## Counts the win for the local player's skins. A match without a human opponent counts for nothing.
+## Host. The survivors get their time now.
+func _final_stats() -> Dictionary:
+	for id: int in players:
+		if not is_eliminated(id):
+			match_stats.add(id, MatchStats.Stat.SURVIVED, match_elapsed)
+	return match_stats.values
+
+
+## The host may start the next match with the same players and sides from the result screen.
+func can_rematch() -> bool:
+	if phase != Phase.ENDED or (NetworkManager.is_online() and not is_host()):
+		return false
+	var roles := players.values().map(func(entry: Dictionary) -> int: return int(entry.role))
+	return roles.has(RoleConfig.Role.HUNTER) and roles.has(RoleConfig.Role.RUNNER)
+
+
+func rematch() -> void:
+	if not can_rematch():
+		return
+	if NetworkManager.dedicated_server and not multiplayer.is_server():
+		_request_rematch.rpc_id(1)
+	else:
+		_server_rematch()
+
+
+@rpc("any_peer", "reliable")
+func _request_rematch() -> void:
+	if multiplayer.is_server() and sender_id(multiplayer) == session_host_id:
+		_server_rematch()
+
+
+func _server_rematch() -> void:
+	if not multiplayer.is_server() or phase != Phase.ENDED or _find_assigned_hunter(players) < 0:
+		return
+	for id: int in players:
+		players[id].alive = true
+		players[id].research = {}
+	GameLog.info("MATCH", "rematch")
+	if NetworkManager.is_online():
+		_begin_preparation.rpc(players, _preparation_seconds)
+	else:
+		_apply_preparation(players, _preparation_seconds)
+	SceneTransitionManager.restart(SceneTransitionManager.GAME)
+
+
 func _result_for(peer_id: int, winner_team: String) -> Dictionary:
 	var entry: Dictionary = players.get(peer_id, {})
 	var role := int(entry.get("role", RoleConfig.Role.RUNNER))
 	var look := skin_of(peer_id, role)
 	var won := not entry.is_empty() and winner_team == ("hunter" if role == RoleConfig.Role.HUNTER else "runner")
-	var opponents := players.values().any(func(other: Dictionary) -> bool: return int(other.role) != role)
+	var opponents := players.values().any(func(other: Dictionary) -> bool: return int(other.role) != role and not bool(other.get("ai", false)))
 	var counts := won and opponents and not sandbox_mode
 	return {
 		"winner": winner_team,
@@ -625,15 +692,108 @@ func _maybe_auto_start() -> void:
 		_advance_to_selection()
 
 
+## --- Computer players --------------------------------------------------------------------
+## They fill a lobby or make up a practice match. The host runs their units (Unit._is_bot).
+
+## The session host adds one in the lobby. Which side it plays is decided with the roles.
+func add_ai_player() -> void:
+	if multiplayer.is_server():
+		_server_add_ai_player()
+	else:
+		_request_add_ai_player.rpc_id(1)
+
+
+func remove_ai_player() -> void:
+	if multiplayer.is_server():
+		_server_remove_ai_player()
+	else:
+		_request_remove_ai_player.rpc_id(1)
+
+
+@rpc("any_peer", "reliable")
+func _request_add_ai_player() -> void:
+	if multiplayer.is_server() and sender_id(multiplayer) == session_host_id:
+		_server_add_ai_player()
+
+
+@rpc("any_peer", "reliable")
+func _request_remove_ai_player() -> void:
+	if multiplayer.is_server() and sender_id(multiplayer) == session_host_id:
+		_server_remove_ai_player()
+
+
+func _server_add_ai_player() -> void:
+	if phase != Phase.LOBBY or players.size() >= NetworkManager.MAX_PLAYERS:
+		return
+	_put_ai_player()
+	_broadcast_players()
+
+
+func _server_remove_ai_player() -> void:
+	if phase != Phase.LOBBY:
+		return
+	for id: int in range(AI_PLAYER_ID + NetworkManager.MAX_PLAYERS, AI_PLAYER_ID - 1, -1):
+		if is_ai(id):
+			players.erase(id)
+			_broadcast_players()
+			return
+
+
+## Returns the id of the new entry.
+func _put_ai_player() -> int:
+	var number := 0
+	while players.has(AI_PLAYER_ID + number):
+		number += 1
+	var entry := _new_player(AI_NAMES[number % AI_NAMES.size()], ANY_ROLE)
+	entry.ai = true
+	## Light skins only, so nobody wonders how a bot earned a dark one.
+	var look := (number + 1) % SkinProgress.MODELS
+	entry.skins = PackedInt32Array([look, look])
+	players[AI_PLAYER_ID + number] = entry
+	return AI_PLAYER_ID + number
+
+
+## Offline match of the local player against computer players: `role` is the player's side,
+## `runners` how many Runners there are in total. `easy`: twice the preparation for a Runner,
+## half of it for the bots of a Hunter.
+func start_practice(role: int, runners: int, easy := false) -> void:
+	_reset_state()
+	session_host_id = 1
+	players[1] = _new_player(local_player_name, role)
+	var share := 1.0
+	if easy:
+		share = 0.5 if role == RoleConfig.Role.HUNTER else 2.0
+	runners = clampi(runners, 1, NetworkManager.MAX_PLAYERS - 1)
+	var bots := runners if role == RoleConfig.Role.HUNTER else runners - 1
+	for i in bots:
+		_put_ai_player()
+	resolved_hunter_id = 1
+	if role != RoleConfig.Role.HUNTER:
+		resolved_hunter_id = _put_ai_player()
+	for id: int in players:
+		players[id].role = RoleConfig.Role.HUNTER if id == resolved_hunter_id else RoleConfig.Role.RUNNER
+	_apply_preparation(players, head_start_duration * share)
+	GameLog.info("MATCH", "practice started as %s with %d Runner(s)" % [role_label(role), runners])
+
+
+func _human_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for id: int in players:
+		if not is_ai(id):
+			ids.append(id)
+	return ids
+
+
 func _on_peer_left(peer_id: int) -> void:
 	if not multiplayer.is_server() or not players.has(peer_id):
 		return
 	players.erase(peer_id)
 	_loaded_peers.erase(peer_id)
+	if _human_ids().is_empty():
+		## Computer players do not keep a server busy.
+		players.clear()
 	if session_host_id == peer_id:
-		var remaining_ids: Array[int] = []
-		for key in players.keys():
-			remaining_ids.append(int(key))
+		var remaining_ids := _human_ids()
 		remaining_ids.sort()
 		_set_session_host(remaining_ids[0] if not remaining_ids.is_empty() else 0)
 	GameLog.info("MATCH", "removed peer %d from the roster" % peer_id)
@@ -872,6 +1032,8 @@ func _maybe_auto_resolve() -> void:
 		return
 	for key in players.keys():
 		var preference := int(players[key].preferred_role)
+		if is_ai(int(key)):
+			continue
 		if preference != RoleConfig.Role.HUNTER and preference != RoleConfig.Role.RUNNER:
 			return
 	GameLog.info("MATCH", "every player has chosen a side")
@@ -906,12 +1068,18 @@ func _assign_roles(rng: RandomNumberGenerator = null) -> void:
 static func choose_hunter_id(roster: Dictionary, rng: RandomNumberGenerator = null) -> int:
 	var requested: Array[int] = []
 	var everyone: Array[int] = []
+	var computers: Array[int] = []
 	for key in roster.keys():
 		var id := int(key)
 		everyone.append(id)
+		if bool(roster[id].get("ai", false)):
+			computers.append(id)
 		if int(roster[id].preferred_role) == RoleConfig.Role.HUNTER:
 			requested.append(id)
-	var pool: Array[int] = requested if not requested.is_empty() else everyone
+	## Nobody wants to be the Hunter: a computer player takes it if there is one.
+	var pool: Array[int] = requested
+	if pool.is_empty():
+		pool = everyone if computers.is_empty() else computers
 	if pool.is_empty():
 		return -1
 	var roll := randi() if rng == null else rng.randi()
@@ -929,6 +1097,8 @@ func _apply_preparation(raw_players: Dictionary, duration: float) -> void:
 		players[key] = entry
 	resolved_hunter_id = _find_assigned_hunter(players)
 	time_left = duration
+	_preparation_seconds = duration
+	match_stats.clear()
 	match_elapsed = 0.0
 	_loaded_peers.clear()
 	_announced_loaded = false
@@ -1039,6 +1209,9 @@ func _reset_to_lobby_local() -> void:
 		sandbox_mode = false
 		sandbox_active_peer = SANDBOX_RUNNER_ID
 		sandbox_scenario = SandboxScenarios.default_id()
+	if not NetworkManager.is_online() and ai_count() > 0:
+		## A practice match leaves nobody behind in the start menu either.
+		players.clear()
 	for key in players.keys():
 		var entry: Dictionary = players[key]
 		entry.alive = true
@@ -1067,6 +1240,7 @@ func _new_player(player_name: String, preferred_role: int) -> Dictionary:
 		"role": RoleConfig.Role.RUNNER,
 		"skins": SettingsManager.skins.duplicate(),
 		"alive": true,
+		"ai": false,
 		"crystals": _starting_crystals(RoleConfig.Role.RUNNER),
 		"minerals": _starting_minerals(RoleConfig.Role.RUNNER),
 		"skills": HunterSkills.default_loadout(),
@@ -1085,6 +1259,7 @@ func _normalize_players(raw_players: Dictionary) -> Dictionary:
 			"role": int(entry.get("role", RoleConfig.Role.RUNNER)),
 			"skins": _normalize_skins(entry.get("skins", null)),
 			"alive": bool(entry.get("alive", true)),
+			"ai": bool(entry.get("ai", false)),
 			"crystals": float(entry.get("crystals", _starting_crystals(int(entry.get("role", RoleConfig.Role.RUNNER))))),
 			"minerals": float(entry.get("minerals", 0.0)),
 			"skills": HunterSkills.sanitize_loadout(entry.get("skills", null)),
@@ -1158,11 +1333,14 @@ func try_spend(peer_id: int, crystals: float, minerals: float) -> bool:
 	return true
 
 
-func grant_crystals(peer_id: int, amount: float) -> void:
+## `earned`: false for money that comes back (refunds).
+func grant_crystals(peer_id: int, amount: float, earned := true) -> void:
 	if not multiplayer.is_server() or amount <= 0.0 or not players.has(peer_id):
 		return
 	var entry: Dictionary = players[peer_id]
 	entry["crystals"] = float(entry.get("crystals", 0.0)) + amount
+	if earned:
+		match_stats.add(peer_id, MatchStats.Stat.EARNED, amount)
 	players[peer_id] = entry
 	_mark_players_dirty()
 

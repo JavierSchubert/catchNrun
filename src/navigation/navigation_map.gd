@@ -172,9 +172,12 @@ static func _corners(line: PackedVector2Array) -> PackedVector2Array:
 	return result
 
 
-## True when nothing solid stands where a body wants to be (the landing point of a jump).
+## True when nothing solid stands where a body wants to be (the landing point of a jump). Measured
+## like the grid: stricter, and a landing point the way chose could never be used.
 func can_stand(at: Vector2, radius: float) -> bool:
-	return _is_free_line(at, at, radius)
+	var params := _circle(radius - _squeeze(radius), SOLID)
+	params.transform = Transform2D(0.0, at)
+	return _space().intersect_shape(params, 1).is_empty()
 
 
 ## Leaves out every corner the body can skip.

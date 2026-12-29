@@ -206,7 +206,7 @@ def test_unit_charges_scaled_cost() -> None:
     refund_at = sell.index("ShopCatalog.refund_for(entry, ShopCatalog.level_of(shop_inventory, item_id))")
     remove_at = sell.index("shop_inventory.remove_at(inventory_index)\n\t_rebuild")
     assert refund_at < remove_at
-    assert "grant_crystals(peer_id, refund)" in sell
+    assert "grant_crystals(peer_id, refund" in sell
 
 
 def test_docs_updated() -> None:

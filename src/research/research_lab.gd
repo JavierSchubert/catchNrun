@@ -106,7 +106,7 @@ func server_cancel() -> float:
 	var refund := roundf(cost_of_next(research_id) * share)
 	_clear()
 	if refund > 0.0:
-		GameManager.grant_crystals(owner_id(), refund)
+		GameManager.grant_crystals(owner_id(), refund, false)
 	GameLog.info("RESEARCH", "peer %d cancelled %s (refund %d)" % [owner_id(), research_id, int(refund)])
 	return refund
 

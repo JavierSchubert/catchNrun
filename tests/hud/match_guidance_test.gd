@@ -15,6 +15,7 @@ func _ready() -> void:
 	_test_hunter_steps()
 	_test_heartbeat_interval()
 	_test_loudness()
+	_test_recommendations()
 	await _test_panel()
 	await _test_alarm()
 	await _test_caught_runner()
@@ -32,6 +33,36 @@ func _ready() -> void:
 func _check(ok: bool, what: String) -> void:
 	if not ok:
 		_failures.append(what)
+
+
+func _test_recommendations() -> void:
+	var owned := {}
+	var owns := func(kind: BuildingDef.Kind) -> bool: return owned.has(kind)
+	_check(Guidance.build_shown("wall", owns) and Guidance.build_shown("crystal_mine", owns), "the first buildings are always there")
+	_check(not Guidance.build_shown("research_center", owns), "no Research Center before the first Tower")
+	owned[BuildingDef.Kind.TOWER] = true
+	_check(Guidance.build_shown("research_center", owns), "with a Tower it appears")
+	_check(not Guidance.build_shown("collector_hub", owns), "drones come after research")
+	owned[BuildingDef.Kind.RESEARCH_CENTER] = true
+	_check(Guidance.build_shown("collector_hub", owns) and Guidance.build_shown("crystal_extractor", owns), "with it the rest")
+	for id in Guidance.ITEM_ORDER:
+		_check(not ShopCatalog.item_by_id(id).is_empty(), "%s is in the shop" % id)
+	var inventory := PackedStringArray()
+	for i in Guidance.ITEM_ORDER.size() * 40:
+		var next := Guidance.item(inventory)
+		if next.is_empty():
+			break
+		_check(ShopCatalog.has_room(inventory, next), "there is room for %s" % next)
+		inventory.append(next)
+	_check(inventory[0] != inventory[1], "one level of each, not all of the first")
+	_check(Guidance.item(inventory).is_empty(), "nothing is recommended once all is bought")
+	var card := Button.new()
+	Guidance.mark(card, true)
+	Guidance.mark(card, true)
+	_check(card.get_child_count() == 1, "a card is marked once")
+	Guidance.mark(card, false)
+	_check(card.get_child_count() == 0, "and the mark goes away")
+	card.free()
 
 
 func _test_runner_steps() -> void:

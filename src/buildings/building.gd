@@ -744,6 +744,7 @@ func _on_projectile_hit(hit_target: Node2D, damage: float, critical: bool) -> vo
 	var target_max := target.stats.final_value(StatBlock.Stat.MAX_HEALTH)
 	var applied: float = target.health.take_damage(damage, target_max)
 	target.sync_health = target.health.current
+	GameManager.match_stats.add(owner_peer_id, MatchStats.Stat.TOWER_DAMAGE, applied)
 	## Frost / Wound (WP-27): a landed shot (not one Phase swallowed) applies the status.
 	if applied > 0.0:
 		TowerSpecialization.on_hit(tower_spec, spec_level(), target)
@@ -965,6 +966,7 @@ func _on_died() -> void:
 		GameLog.info("CONSTRUCTION", "%s destroyed" % name)
 		## Bounty (WP-32 H-22): the Hunter whose hit brought it down gets his share.
 		if _last_hunter_peer >= 0:
+			GameManager.match_stats.add(_last_hunter_peer, MatchStats.Stat.DESTROYED)
 			GameManager.award_structure_bounty(_last_hunter_peer, invested_crystals(), str(name))
 		## Research Center: a running research is refunded like a cancel (WP-27 F-4).
 		if _research_lab != null:

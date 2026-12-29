@@ -46,6 +46,17 @@ The lobby is the first screen. Players host or join and see who is connected.
 
 The lobby does not assign roles. When the host continues, the session moves to role selection.
 
+**Bots.** The lobby host can add and remove computer players (**Add bot** / **Remove bot**). They count as players, fill the side nobody wants, and one of them is the Hunter when no human asks for it. The host plays them (`GameManager.is_ai`, roster id from `AI_PLAYER_ID`); they need no process or connection of their own, unlike the test bots of `--bot=...`.
+
+**Practice against bots** in the start menu (also in the web build, no server needed) is an offline match against such bots: map, side, number of Runners (1–7) and difficulty (easy: twice the preparation for a Runner, half of it for the bots of a Hunter) — `PracticePicker`, `GameManager.start_practice`. It is a normal match with a normal end. **Wins against bots only do not count for skins.**
+
+| Bot | What it does |
+|---|---|
+| Runner (`RunnerBot`, rules in `RunnerBotBrain`) | takes a free plateau, builds a Mine, closes the ramp, adds Towers, upgrades stage by stage (Research Center and Heal Tower from stage 3), repairs, and runs to another plateau when the Hunter gets through. It pays and waits like everybody else. No Extractors, drones, research or Dodge Roll yet. |
+| Hunter (`HunterBotBrain`, `Unit._hunter_bot_tick`) | goes for the nearest target it can walk to, so for the Walls of a closed base; casts, shops, and heals at the Item Shop below 35 % Health. It knows where the targets are. |
+
+Test: `tests/bots/practice_test.tscn`.
+
 ### 2.2. Role Selection (s1)
 
 The selection screen is a vote, split into two sides:
