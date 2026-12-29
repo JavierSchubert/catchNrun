@@ -8,6 +8,8 @@ const SAVE_PATH := "user://settings.cfg"
 var fullscreen: bool = false
 ## ViewQuality.Setting: how finely the 3D view is drawn.
 var graphics: int = ViewQuality.Setting.AUTO
+## The next step under the match title (ObjectivePanel); off for players who know the game.
+var hints: bool = true
 ## Chosen look per RoleConfig.Role (SkinScreen, SkinProgress).
 var skins := PackedInt32Array([0, 0])
 ## The skins earned on this computer.
@@ -35,6 +37,11 @@ func set_graphics(setting: int) -> void:
 	graphics = clampi(setting, 0, ViewQuality.SETTING_NAMES.size() - 1)
 	graphics_changed.emit()
 	save_settings()
+
+
+func set_hints(enabled: bool) -> void:
+	hints = enabled
+	_save_player()
 
 
 func skin_for(role: int) -> int:
@@ -76,6 +83,7 @@ func save_settings() -> void:
 		config.set_value("audio", "sfx_muted", SoundManager.sfx_muted)
 	config.set_value("video", "fullscreen", fullscreen)
 	config.set_value("video", "graphics", graphics)
+	config.set_value("player", "hints", hints)
 	config.set_value("player", "skins", skins)
 	config.set_value("player", "skin_wins", progress.to_data())
 	config.save(SAVE_PATH)
@@ -88,6 +96,7 @@ func load_settings() -> void:
 	fullscreen = bool(config.get_value("video", "fullscreen", fullscreen))
 	graphics = clampi(int(config.get_value("video", "graphics", graphics)), 0, ViewQuality.SETTING_NAMES.size() - 1)
 	if DisplayServer.get_name() != "headless":
+		hints = bool(config.get_value("player", "hints", hints))
 		progress.from_data(config.get_value("player", "skin_wins", {}))
 		skins = GameManager._normalize_skins(config.get_value("player", "skins", skins))
 		for role in skins.size():

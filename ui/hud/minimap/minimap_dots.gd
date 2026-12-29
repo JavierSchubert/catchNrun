@@ -7,7 +7,7 @@ extends Control
 ## disabled, everything is drawn live and no fog is shown.
 ##
 ## Draw order (bottom to top): fog, neutral structures (Item Shop), structures, last-known
-## structure ghosts, units, Seek reveal ring (Hunter skill, caster only), camera frustum.
+## structure ghosts, units, Seek reveal ring (Hunter skill, caster only), attack pings, camera frustum.
 
 const DOT_SIZE := 4.0
 const DRONE_RADIUS := 1.6
@@ -33,6 +33,10 @@ const NEUTRAL_COLOR := Color(1.0, 0.84, 0.2, 0.95)
 const MINERAL_SIZE := 4.5
 ## Hunter Seek reveal ring (WP-43); the Runners inside it show up through VisionSystem.
 const SEEK_RING_COLOR := Color(0.35, 0.7, 1.0, 0.9)
+## Rings around an own structure under attack (MatchMinimap.ping).
+const PING_COLOR := Color(1.0, 0.25, 0.18)
+const PING_RADIUS := 14.0
+const PING_PULSES := 3
 
 var _vision: VisionSystem
 var _fog_image: Image
@@ -69,6 +73,7 @@ func _draw() -> void:
 	_draw_drones(minimap, tree, local_id)
 	_draw_units(minimap, tree, vision, local_id)
 	_draw_seek_reveal(minimap)
+	_draw_pings(minimap)
 	_draw_camera_view(minimap)
 
 
@@ -300,6 +305,18 @@ func _draw_seek_reveal(minimap: MatchMinimap) -> void:
 	var edge := minimap.world_to_minimap(SeekPresentation.reveal_center + Vector2(SeekPresentation.reveal_radius, 0.0))
 	var radius := maxf(absf(edge.x - center.x), 3.0)
 	draw_arc(center, radius, 0.0, TAU, 32, SEEK_RING_COLOR, 1.5, true)
+
+
+# --- Pings (own structure under attack) ---------------------------------------------------------
+
+
+func _draw_pings(minimap: MatchMinimap) -> void:
+	for place: Vector2 in minimap.pings:
+		var share := 1.0 - minimap.pings[place] / MatchMinimap.PING_SECONDS
+		var pulse := fmod(share * PING_PULSES, 1.0)
+		var at := minimap.world_to_minimap(place)
+		draw_circle(at, 3.0, PING_COLOR)
+		draw_arc(at, 3.0 + pulse * PING_RADIUS, 0.0, TAU, 28, Color(PING_COLOR, 1.0 - pulse), 2.0, true)
 
 
 # --- Camera -----------------------------------------------------------------------------------

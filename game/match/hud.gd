@@ -42,9 +42,13 @@ const STATUS_LEFT := 488.0
 ## Seconds between two refreshes of the texts and the selection panel; a new selection shows at once.
 const REFRESH_SECONDS := 1.0 / 15.0
 
+## Under the resource bar; the alerts sit below the objective.
+const OBJECTIVE_TOP := 72.0
+
+var _objective := ObjectivePanel.new()
+var _alert := AlertBanner.new()
 var _refresh_wait := 0.0
 var _refreshed_for: Variant = null
-var _winner := ""
 var _layout_signature := ""
 
 
@@ -53,6 +57,12 @@ func _ready() -> void:
 	SoundManager.ensure_music()
 	if GameManager.sandbox_mode:
 		_root.add_child(SANDBOX_CONTROLS.new())
+	_status.visible = GameManager.sandbox_mode
+	_objective.visible = not GameManager.sandbox_mode
+	_root.add_child(_objective)
+	_root.add_child(_alert)
+	_root.move_child(_objective, 0)
+	_add_feedback()
 	GameManager.match_finished.connect(_on_match_finished)
 	GameManager.phase_changed.connect(_on_phase_changed)
 	if not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
@@ -73,6 +83,16 @@ func _process(delta: float) -> void:
 	_refresh()
 	## Layout only when role / upgrade visibility / size signature changes.
 	_layout_chrome(false)
+
+
+## Sounds and warnings; a server or a bot has nobody to warn.
+func _add_feedback() -> void:
+	if LaunchOptions.server_mode or not LaunchOptions.bot_role.is_empty():
+		return
+	var feedback := MatchFeedback.new()
+	add_child(feedback)
+	feedback.warned.connect(_alert.warn)
+	feedback.pinged.connect(_minimap.ping)
 
 
 func _nest_skill_bar_into_selection() -> void:
@@ -106,41 +126,40 @@ func _on_viewport_size_changed() -> void:
 	_layout_chrome(true)
 
 
-func _on_match_finished(winner_team: String) -> void:
-	_winner = winner_team
+func _on_match_finished(_winner_team: String) -> void:
 	VictoryScreen.open_over(self, GameManager.last_result)
 
 
-func _on_phase_changed(phase: GameManager.Phase) -> void:
-	if phase == GameManager.Phase.LOBBY or phase == GameManager.Phase.ROLE_SELECTION:
-		_winner = ""
+func _on_phase_changed(_phase: GameManager.Phase) -> void:
 	_layout_chrome(true)
 
 
 func _refresh() -> void:
+	if GameManager.sandbox_mode:
+		_refresh_sandbox_status()
+	else:
+		_objective.show_objective(MatchObjective.next(MatchObjective.read(get_tree())))
+	_place_under(_objective, OBJECTIVE_TOP)
+	_place_under(_alert, OBJECTIVE_TOP + (_objective.size.y if _objective.visible else STATUS_HEIGHT + GAP) + GAP)
+	_refresh_selection_panel()
+
+
+## Centred on the screen at this height.
+func _place_under(control: Control, top: float) -> void:
+	control.position = Vector2((_root.size.x - control.size.x) * 0.5, top)
+
+
+## The sandbox is for trying things out: phase, unit and keys in small print.
+func _refresh_sandbox_status() -> void:
 	var timer := ""
 	if GameManager.phase == GameManager.Phase.RUNNER_PREPARATION:
-		var secs := int(ceil(GameManager.time_left))
-		@warning_ignore("integer_division")
-		timer = " | preparation %d:%02d" % [secs / 60, secs % 60]
+		timer = " | preparation %s" % MatchObjective.clock(ceili(GameManager.time_left))
 	elif GameManager.phase == GameManager.Phase.HUNTER_ACTIVE:
 		timer = " | hunter is in the match"
-	elif GameManager.phase == GameManager.Phase.ENDED:
-		timer = " | match over"
-	var controls := "LMB select | RMB command own unit | F centers on you (hold to follow)"
-	if GameManager.sandbox_mode:
-		controls = "Click a character to play it | RMB command | F centers on it (hold to follow)"
+	var controls := "Click a character to play it | RMB command | F centers on it (hold to follow)"
 	if LaunchOptions.sandbox_enabled:
 		controls += " | G toggles the god-mode panel | F2 all values"
-	var lines := [
-		"%s%s" % [GameManager.phase_label(), timer],
-		_local_unit_text(),
-		controls,
-	]
-	if not _winner.is_empty():
-		lines.append("%s team wins" % _winner.capitalize())
-	_status.text = "\n".join(lines)
-	_refresh_selection_panel()
+	_status.text = "\n".join(["%s%s" % [GameManager.phase_label(), timer], _local_unit_text(), controls])
 
 
 func _refresh_selection_panel() -> void:
