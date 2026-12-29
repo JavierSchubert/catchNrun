@@ -210,7 +210,7 @@ Right Click Attackable Entity
 
 The Hunter can **right-click structures** to attack them explicitly (`Unit._request_attack_building`). Auto-acquire of nearby buildings still applies when combat acquisition is allowed. Attack-move (`A` + left click) can also engage structures the same way once acquired.
 
-Melee vs buildings is **footprint-aware** (`StructureMelee` in `src/combat/structure_melee.gd`): reach and in-range add the structure's selection hit radius, and chase / server attack walk to an **approach point** just outside the footprint (same idea as Runner repair) instead of the solid center. `AttackController.in_attack_range` uses that helper for `Building` targets. Building click picking uses a minimum hit radius of 56 px. Structures flash a red attack ring via `Building.flash_attack_target_circle`. The Hunter bot also considers buildings in `_nearest_hunter_target`.
+Melee vs buildings is **footprint-aware** (`StructureMelee` in `src/combat/structure_melee.gd`): reach and in-range add the structure's selection hit radius, and chase / server attack walk to an **approach point** just outside the footprint (same idea as Runner repair) instead of the solid center. `AttackController.in_attack_range` uses that helper for `Building` targets. Building click picking uses a minimum hit radius of 56 px. Structures flash a red attack ring via `Building.flash_attack_target_circle`. The Hunter bot also considers buildings (`_bot_target`: the nearest it can walk to).
 
 #### Mine Command
 

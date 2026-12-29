@@ -35,6 +35,14 @@ func force_open(to_path: String) -> void:
 		_force_open_everywhere.rpc(to_path)
 
 
+## Opens the scene anew on every peer, also when it is the current one (rematch).
+func restart(to_path: String) -> void:
+	if not NetworkManager.is_online():
+		_reopen(to_path)
+	elif multiplayer.is_server():
+		_restart_everywhere.rpc(to_path)
+
+
 func current_scene_path() -> String:
 	var current := get_tree().current_scene
 	if current == null:
@@ -50,6 +58,17 @@ func _open_everywhere(from_path: String, to_path: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func _force_open_everywhere(to_path: String) -> void:
 	_open("", to_path)
+
+
+@rpc("authority", "call_local", "reliable")
+func _restart_everywhere(to_path: String) -> void:
+	_reopen(to_path)
+
+
+func _reopen(to_path: String) -> void:
+	if get_tree().change_scene_to_file(to_path) == OK:
+		GameLog.info("SCENE", "restarted %s" % to_path)
+		scene_changed.emit(to_path, to_path)
 
 
 func _open(from_path: String, to_path: String) -> void:

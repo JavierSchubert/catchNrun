@@ -46,6 +46,17 @@ The lobby is the first screen. Players host or join and see who is connected.
 
 The lobby does not assign roles. When the host continues, the session moves to role selection.
 
+**Bots.** The lobby host can add and remove computer players (**Add bot** / **Remove bot**). They count as players, fill the side nobody wants, and one of them is the Hunter when no human asks for it. The host plays them (`GameManager.is_ai`, roster id from `AI_PLAYER_ID`); they need no process or connection of their own, unlike the test bots of `--bot=...`.
+
+**Practice against bots** in the start menu (also in the web build, no server needed) is an offline match against such bots: map, side, number of Runners (1–7) and difficulty (easy: twice the preparation for a Runner, half of it for the bots of a Hunter) — `PracticePicker`, `GameManager.start_practice`. It is a normal match with a normal end. **Wins against bots only do not count for skins.**
+
+| Bot | What it does |
+|---|---|
+| Runner (`RunnerBot`, rules in `RunnerBotBrain`) | takes a free plateau, builds a Mine, closes the ramp, adds Towers, upgrades stage by stage (Research Center and Heal Tower from stage 3), repairs, and runs to another plateau when the Hunter gets through. It pays and waits like everybody else. No Extractors, drones, research or Dodge Roll yet. |
+| Hunter (`HunterBotBrain`, `Unit._hunter_bot_tick`) | goes for the nearest target it can walk to, so for the Walls of a closed base; casts, shops, and heals at the Item Shop below 35 % Health. It knows where the targets are. |
+
+Test: `tests/bots/practice_test.tscn`.
+
 ### 2.2. Role Selection (s1)
 
 The selection screen is a vote, split into two sides:
@@ -134,6 +145,26 @@ Runner Head Start Ends
 -> Hunter Spawns (center-ring slot)
 -> Hunter Gameplay Begins
 ```
+
+### 3.4. Infection: Catchers
+
+A caught Runner does not watch the rest of the match, he **changes sides** (WP-31, decided 2026-12-29):
+
+```text
+Runner is caught (others are still alive)
+-> his base falls apart piece by piece, his Crystals, Minerals and research are gone
+-> after infection_seconds he is back at the Hunter's spawn as a Catcher
+```
+
+- A **Catcher** is a weaker Hunter (`balance/units/catcher.tres`): same skills (recommended set), levels and Item Shop, less Health and damage, and only `catcher_income_share` of the Hunter's Crystals per hit. He sees what the Hunter sees.
+- Shot down, he gets up again after `catcher_return_seconds` with his level, skills, items and Crystals.
+- **The Runners win when the Hunter himself falls**, no matter how many Catchers there are. The Hunter's side wins when the last Runner is caught; that one does not come back.
+- A Catcher wins and loses with the Hunter, but his win does not count for skins: being caught must not pay off. A rematch puts everybody back on the side he started on.
+- A base that falls apart pays no bounty, except for pieces the Hunter hit just before (as with demolishing, `economy.README.md` §3.2).
+- When the Hunter or the last Runner leaves the session, the other side wins.
+- `infection = false` in `balance/rules/match.tres` brings the observers back. The sandbox has no infection.
+
+There is still exactly one Hunter at the start. In the roster a Catcher has `role` HUNTER and `catcher` true; `GameManager.living_hunter_ids` leaves him out, `starting_role` tells where he began. Test: `tests/session/infection_test.tscn`.
 
 ## 4. Runner Gameplay Loop
 
@@ -251,6 +282,8 @@ Examples include:
 
 ```text
 runner_head_start_duration
+infection, infection_seconds, catcher_return_seconds
+catcher_income_share
 crystal_generation_interval
 crystal_mine_upgrade_costs
 wall_health_per_level

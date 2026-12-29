@@ -22,6 +22,15 @@ func _ready() -> void:
 	_host_button.pressed.connect(_on_host_local)
 	_join_button.pressed.connect(_on_join_local)
 	_sandbox_button.pressed.connect(_on_sandbox)
+	%PracticeButton.pressed.connect(_on_practice)
+	%AddBotButton.pressed.connect(func() -> void:
+		SoundManager.play_ui()
+		GameManager.add_ai_player()
+	)
+	%RemoveBotButton.pressed.connect(func() -> void:
+		SoundManager.play_ui()
+		GameManager.remove_ai_player()
+	)
 	for button: Button in [%SkinsButton, %LobbySkinsButton]:
 		button.pressed.connect(func() -> void:
 			SoundManager.play_ui()
@@ -56,13 +65,22 @@ func _ready() -> void:
 	NetworkManager.joined_server.connect(_refresh)
 	NetworkManager.connection_failed.connect(_on_connection_failed)
 	NetworkManager.disconnected.connect(_refresh)
-	_status.text = "Connect to the game server." if _web_client else ""
+	_status.text = "Connect to the game server, or practice alone." if _web_client else ""
 	_refresh()
 
 
 func _apply_name() -> void:
 	var player_name := _name_edit.text.strip_edges()
 	GameManager.local_player_name = player_name if not player_name.is_empty() else "Player"
+
+
+func _on_practice() -> void:
+	SoundManager.play_ui()
+	PracticePicker.open_over(self).start_wanted.connect(func(role: int, runners: int, easy: bool) -> void:
+		_apply_name()
+		GameManager.start_practice(role, runners, easy)
+		SceneTransitionManager.transition("", SceneTransitionManager.GAME)
+	)
 
 
 ## Offline, one Runner + one Hunter in the match scene. The scenario picker decides how that
@@ -128,12 +146,15 @@ func _refresh() -> void:
 	for key in GameManager.players.keys():
 		var id := int(key)
 		var entry: Dictionary = GameManager.players[id]
-		var host_tag := " (host)" if id == host_id else ""
+		var host_tag := " (host)" if id == host_id else (" (bot)" if GameManager.is_ai(id) else "")
 		_player_list.add_item("%s%s" % [entry.get("name", "Player"), host_tag])
 	var is_host: bool = online and GameManager.is_host()
 	_maps.selected = MapCatalog.current
 	_maps.editable = GameManager.can_choose_map()
 	_start_button.visible = is_host
+	%BotRow.visible = is_host
+	%AddBotButton.disabled = GameManager.players.size() >= NetworkManager.MAX_PLAYERS
+	%RemoveBotButton.disabled = GameManager.ai_count() == 0
 	_start_button.disabled = not GameManager.can_continue_to_selection()
 	if _start_button.disabled:
 		_start_button.text = "Continue (need %d players)" % GameManager.required_players()

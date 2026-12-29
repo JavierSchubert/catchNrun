@@ -18,6 +18,10 @@ const SPRINT_MIN_DISTANCE := 450.0
 const PHASE_HEALTH_RATIO := 0.3
 ## "Taking damage" = Health dropped within this many seconds.
 const RECENT_DAMAGE_SECONDS := 1.5
+## Below this share of max Health the bot goes to the Item Shop to heal, until it has the other
+## share back (a Tower would win against a bot that never leaves).
+const REST_BELOW := 0.35
+const REST_UNTIL := 0.9
 ## A Runner this close counts as a fight (no shopping trip).
 const FIGHT_DISTANCE := 400.0
 ## A shopping trip that has not reached the shop by then is given up.
@@ -39,6 +43,7 @@ var _next_decision := 0.0
 var _last_health := -1.0
 var _last_damage_time := -INF
 var _shopping := false
+var _resting := false
 var _shop_deadline := 0.0
 var _shop_retry_at := 0.0
 var _next_buy := 0.0
@@ -65,6 +70,14 @@ func note_health(current: float) -> void:
 	if _last_health >= 0.0 and current < _last_health - 0.01:
 		_last_damage_time = _time
 	_last_health = current
+
+
+func needs_rest(health_ratio: float) -> bool:
+	if health_ratio < REST_BELOW:
+		_resting = true
+	elif health_ratio >= REST_UNTIL:
+		_resting = false
+	return _resting
 
 
 func recently_damaged() -> bool:

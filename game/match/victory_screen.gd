@@ -1,7 +1,8 @@
 class_name VictoryScreen
 extends Control
 ## End of a match (docs/ui_audio.README.md): who won, the winners as large figures, what the win
-## did for the player's skins and the way back to the lobby. The host's button takes everybody
+## did for the player's skins, what everybody did (MatchStats) and the way back to the lobby or into
+## a rematch. The host's button takes everybody
 ## along; online that happens by itself after MatchConfig.result_screen_seconds.
 
 const LAYER := 90
@@ -11,6 +12,7 @@ const WIN_COLOR := Color(0.98, 0.84, 0.4)
 const LOSS_COLOR := Color(0.72, 0.76, 0.82)
 
 var _return_button: Button
+var _rematch_button: Button
 var _countdown: Label
 
 
@@ -62,7 +64,11 @@ func _build(result: Dictionary) -> void:
 	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(space)
-	column.add_child(_text("Winners", _winner_names(winner), 24, Color(0.95, 0.96, 0.98)))
+	var stats: Dictionary = result.get("stats", {})
+	if stats.is_empty():
+		column.add_child(_text("Winners", _winner_names(winner), 24, Color(0.95, 0.96, 0.98)))
+	else:
+		_add_stats(column, stats)
 	column.add_child(_text("Time", "Match time %s" % GameManager.match_elapsed_clock(), 17, LOSS_COLOR))
 	if bool(result.counted):
 		_add_progress(column, result)
@@ -84,7 +90,24 @@ func _build(result: Dictionary) -> void:
 		else:
 			NetworkManager.leave()
 	)
-	column.add_child(_return_button)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	buttons.add_theme_constant_override("separation", 14)
+	column.add_child(buttons)
+	if GameManager.can_rematch():
+		_rematch_button = _return_button.duplicate() as Button
+		_rematch_button.name = "Rematch"
+		_rematch_button.text = "Rematch"
+		_rematch_button.tooltip_text = "Same players, same sides."
+		SkinScreen._style_button(_rematch_button, WIN_COLOR)
+		_rematch_button.pressed.connect(func() -> void:
+			SoundManager.play_ui()
+			_rematch_button.disabled = true
+			GameManager.rematch()
+		)
+		buttons.add_child(_rematch_button)
+	buttons.add_child(_return_button)
 	_countdown = _text("Countdown", "", 15, LOSS_COLOR)
 	column.add_child(_countdown)
 	_process(0.0)
@@ -133,6 +156,68 @@ func _winner_names(winner: int) -> String:
 		if int(entry.get("role", RoleConfig.Role.RUNNER)) == winner:
 			names.append(str(entry.get("name", "Player")))
 	return ", ".join(names)
+
+
+## One table per side: name, title, numbers. The best of a column stands out.
+func _add_stats(column: VBoxContainer, stats: Dictionary) -> void:
+	var titles := MatchStats.titles(stats, GameManager.players)
+	var tables := HBoxContainer.new()
+	tables.name = "Stats"
+	tables.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tables.alignment = BoxContainer.ALIGNMENT_CENTER
+	tables.add_theme_constant_override("separation", 18)
+	column.add_child(tables)
+	_add_table(tables, stats, titles, RoleConfig.Role.RUNNER, MatchStats.RUNNER_COLUMNS, SkinScreen.RUNNER_ACCENT)
+	_add_table(tables, stats, titles, RoleConfig.Role.HUNTER, MatchStats.HUNTER_COLUMNS, SkinScreen.HUNTER_ACCENT)
+
+
+func _add_table(parent: Node, stats: Dictionary, titles: Dictionary, role: int, columns: Dictionary, color: Color) -> void:
+	var ids: Array[int] = []
+	for id: int in GameManager.players:
+		if MatchStats.played(GameManager.players[id], role):
+			ids.append(id)
+	if role == RoleConfig.Role.HUNTER:
+		## The Hunter first, his Catchers below.
+		ids.sort_custom(func(a: int, b: int) -> bool: return not GameManager.is_catcher(a) and GameManager.is_catcher(b))
+	if ids.is_empty():
+		return
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_vertical = Control.SIZE_SHRINK_END
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.06, 0.08, 0.88)
+	style.border_color = Color(color, 0.6)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(12.0)
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	var grid := GridContainer.new()
+	grid.columns = columns.size() + 1
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 3)
+	panel.add_child(grid)
+	var head := _text("Side", "Hunter" if role == RoleConfig.Role.HUNTER else "Runners", 15, color.lightened(0.25))
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	grid.add_child(head)
+	for title: String in columns:
+		grid.add_child(_text("Head", title, 14, LOSS_COLOR))
+	for id in ids:
+		var who := str(GameManager.players[id].get("name", "Player"))
+		if role == RoleConfig.Role.HUNTER and GameManager.is_catcher(id):
+			who += " (Catcher)"
+		if titles.has(id) and MatchStats.title_role(titles[id]) == role:
+			who += "  ·  %s" % titles[id]
+		var own := id == GameManager.local_peer_id()
+		var label := _text("Player%d" % id, who, 16, WIN_COLOR if own else Color(0.95, 0.96, 0.98))
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		grid.add_child(label)
+		for title: String in columns:
+			var stat: MatchStats.Stat = columns[title]
+			var best := ids.size() > 1 and MatchStats.value(stats, id, stat) > 0.0 and ids.all(func(other: int) -> bool:
+				return MatchStats.value(stats, other, stat) <= MatchStats.value(stats, id, stat))
+			grid.add_child(_text("Value", MatchStats.text(stats, id, stat), 16, WIN_COLOR if best else LOSS_COLOR))
 
 
 ## The skin this win unlocked or counted for.

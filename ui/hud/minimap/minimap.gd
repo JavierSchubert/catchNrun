@@ -9,7 +9,12 @@ const MAP_INSET := 3.0
 ## Seconds between two drawings of the dots and the fog.
 const REDRAW_SECONDS := 1.0 / 15.0
 
+## Seconds a ping (own structure under attack) pulses.
+const PING_SECONDS := 2.4
+
 var _wait := 0.0
+## World place -> seconds left; minimap_dots draws them.
+var pings: Dictionary[Vector2, float] = {}
 
 @export var map_bounds: Rect2 = PlateauMap.world_bounds()
 ## The picture of the map that is played; set in the scene only for the editor.
@@ -42,7 +47,16 @@ func _ready() -> void:
 	set_process(true)
 
 
+## Pulsing red rings at `world`.
+func ping(world: Vector2) -> void:
+	pings[world] = PING_SECONDS
+
+
 func _process(delta: float) -> void:
+	for place: Vector2 in pings.keys():
+		pings[place] -= delta
+		if pings[place] <= 0.0:
+			pings.erase(place)
 	_wait -= delta
 	if _dots != null and _wait <= 0.0:
 		_wait = REDRAW_SECONDS

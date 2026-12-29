@@ -163,9 +163,12 @@ func _rebuild_buy(role: int, crystals: float, unit: Unit) -> void:
 		_buy_list.add_child(empty)
 		return
 	var inventory := unit.shop_inventory if unit != null else PackedStringArray()
+	var recommended := Guidance.item(inventory) if SettingsManager.hints else ""
 	for entry in entries:
-		var level := ShopCatalog.level_of(inventory, str(entry.get("id", "")))
-		_buy_list.add_child(_make_buy_card(entry, level, crystals, ShopCatalog.has_room(inventory, str(entry.get("id", "")))))
+		var id := str(entry.get("id", ""))
+		var card := _make_buy_card(entry, ShopCatalog.level_of(inventory, id), crystals, ShopCatalog.has_room(inventory, id))
+		_buy_list.add_child(card)
+		Guidance.mark(card, id == recommended)
 
 
 func _rebuild_inventory(unit: Unit) -> void:

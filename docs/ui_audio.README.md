@@ -79,11 +79,40 @@ Scenes should call `SoundManager.ensure_music()` (or rely on boot). Do **not** c
 | --- | --- | --- |
 | `UI` | `assets/audio/sfx/UI Pop.mp3` | Animated buttons / UI clicks |
 | `ENEMY_HIT` | `assets/audio/sfx/EnemyHit.wav` | Combat |
-| `COIN_DROP` | `assets/audio/sfx/coin_drop.mp3` | Economy feedback (reserved) |
+| `COIN_DROP` | `assets/audio/sfx/coin_drop.mp3` | Structure bounty |
+| the match sounds (`BLADE_SWING` … `DEFEAT`) | `assets/audio/sfx/*.wav` | §3.4; synthesised by `tools/make_sfx.py`, no licence needed |
 
 UI clicks: `SoundManager.play_ui()` (also wired from `AnimatedButton` when `play_click_sound` is true).
 
 World combat / economy feedback numbers (white / yellow / green / cyan crystal rise-and-fade) are local FX in `src/fx/floating_number.gd`, not audio — see `controls.README.md` §5.2.
+
+### 3.4. Match sounds and warnings
+
+`MatchFeedback` (`game/match/match_feedback.gd`, added by the match HUD; not on servers and bots) watches the replicated state ten times a second and plays the sounds. It sends nothing over the network.
+
+- **In the world** (`SoundManager.play_sound_at`: quieter away from the screen centre, the same sound at most every 0.07 s): Hunter swing, hits on structures and units, Tower shot, skill cast, cliff jump, collapse, own structure finished. Whatever the fog hides is silent.
+- **For the player:** own hit, level up, bounty, the last 5 s of the preparation, the horn when the Hunter arrives, victory / defeat.
+- **Alarm:** an own structure off screen is hit → siren, `AlertBanner` below the objective (a click moves the camera there) and a red ping on the minimap. Once per attack: again only after 10 quiet seconds or 700 px away. Lost structures and caught Runners are announced too.
+- **Heartbeat:** a Runner hears it while the Hunter is within `heartbeat_range` (`balance/rules/match.tres`, 900 px; 0 = off), faster the closer. It works through the fog on purpose: a warning, not a direction.
+
+### 3.5. Objective
+
+`ObjectivePanel` (top centre) replaces the old debug status line, which only the sandbox still shows. The title is the countdown or how many Runners are left; below it stands the next step and how to do it. The rules are in `MatchObjective` (`src/hud/match_objective.gd`): Runner Mine → Walls → Tower → Mine level 3 → Research Center; Hunter skill point → item → find a base. **Settings → Hints** hides the steps (`user://settings.cfg` `[player] hints`).
+
+### 3.6. Fewer choices at first
+
+`Guidance` (`src/hud/guidance.gd`), also switched off with **Settings → Hints**:
+
+- The build menu shows the Research Center once the Runner has had a Tower, the Collector Hub and the Extractor once he has had a Research Center. A button that has appeared stays; the hotkeys and the sandbox are not affected.
+- A gold frame **Recommended** marks one skill for the next point (the Hunter bot's own choice, `HunterBotBrain.rank_up_slot`) and one item in the shop (`Guidance.ITEM_ORDER`, one level each per round).
+
+### 3.7. Result screen
+
+`VictoryScreen` shows one table per side with what everybody did: `MatchStats` (`src/match/match_stats.gd`), counted on the host and sent with the result. Refunds do not count as earned Crystals. The best of the columns give **titles** (`MatchStats.TITLES`), at most one per player. A Catcher (`gameplay.README.md` §3.4) is listed in both tables.
+
+**Rematch** (host or offline) starts the next match at once with the same players, sides and preparation time (`GameManager.rematch`). It is gone when a side has nobody left.
+
+Tests: `tests/hud/match_guidance_test.tscn`, `tests/bots/practice_test.tscn`.
 
 ---
 

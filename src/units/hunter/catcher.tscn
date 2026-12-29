@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://src/units/unit/unit.tscn" id="1_unit"]
+[ext_resource type="Resource" path="res://balance/units/catcher.tres" id="2_config"]
+
+[node name="Catcher" instance=ExtResource("1_unit")]
+config = ExtResource("2_config")

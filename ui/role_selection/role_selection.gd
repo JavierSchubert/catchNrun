@@ -104,11 +104,14 @@ func _rebuild() -> void:
 		if id == own_id:
 			own_role = shown_role
 		var player_name := str(entry.get("name", "Player")) + (" (you)" if id == own_id else "")
+		if shown_role == GameManager.ANY_ROLE and GameManager.is_ai(id):
+			## A computer player takes what is left.
+			shown_role = RoleConfig.Role.RUNNER
 		if shown_role == GameManager.ANY_ROLE:
 			waiting.append(player_name)
 			continue
 		var side := _hunter_side if shown_role == RoleConfig.Role.HUNTER else _runner_side
-		var movable := not NetworkManager.is_online() and id >= GameManager.TEST_PLAYER_ID
+		var movable := not NetworkManager.is_online() and id >= GameManager.TEST_PLAYER_ID and not GameManager.is_ai(id)
 		side.add_player(id, player_name, GameManager.skin_of(id, shown_role), movable)
 	for side: RoleSide in [_runner_side, _hunter_side]:
 		side.show_state(GameManager.skin_of(own_id, side.role), own_role == side.role,
@@ -118,7 +121,8 @@ func _rebuild() -> void:
 		var hunter: Dictionary = GameManager.players[GameManager.resolved_hunter_id]
 		_result.text = "%s is the Hunter, everyone else is a Runner." % str(hunter.get("name", "Player"))
 	else:
-		_result.text = "There is one Hunter. If several want to be it, the draw decides."
+		_result.text = "There is one Hunter. If several want to be it, the draw decides." \
+			+ (" If nobody does, a bot takes it." if GameManager.ai_count() > 0 else "")
 	var can_control := not NetworkManager.is_online() or GameManager.is_host()
 	_resolve_button.visible = can_control
 	_start_button.visible = can_control

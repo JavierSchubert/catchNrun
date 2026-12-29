@@ -10,9 +10,28 @@ enum Sound {
 	BG_MUSIC_1,
 	BG_MUSIC_2,
 	BG_MUSIC_3,
+	BLADE_SWING,
+	STONE_HIT,
+	TOWER_SHOT,
+	COLLAPSE,
+	BUILD_DONE,
+	LEVEL_UP,
+	SKILL_CAST,
+	RUNNER_HURT,
+	JUMP,
+	ALARM,
+	HEARTBEAT,
+	HUNTER_HORN,
+	TICK,
+	VICTORY,
+	DEFEAT,
 }
 
-const _POOL_SIZE := 8
+const _POOL_SIZE := 16
+const _SFX_VOLUME_DB := -6.0
+## The same sound does not start again within this many seconds: a late Hunter swings ten times a
+## second and twenty Towers fire at once.
+const _REPEAT_GAP := 0.07
 const PLAYLIST: Array[Sound] = [Sound.BG_MUSIC_1, Sound.BG_MUSIC_2, Sound.BG_MUSIC_3]
 
 const _PATHS := {
@@ -22,6 +41,21 @@ const _PATHS := {
 	Sound.BG_MUSIC_1: "res://assets/audio/music/osrs_bh1.mp3",
 	Sound.BG_MUSIC_2: "res://assets/audio/music/osrs_bh2.mp3",
 	Sound.BG_MUSIC_3: "res://assets/audio/music/osrs_bh3.mp3",
+	Sound.BLADE_SWING: "res://assets/audio/sfx/blade_swing.wav",
+	Sound.STONE_HIT: "res://assets/audio/sfx/stone_hit.wav",
+	Sound.TOWER_SHOT: "res://assets/audio/sfx/tower_shot.wav",
+	Sound.COLLAPSE: "res://assets/audio/sfx/collapse.wav",
+	Sound.BUILD_DONE: "res://assets/audio/sfx/build_done.wav",
+	Sound.LEVEL_UP: "res://assets/audio/sfx/level_up.wav",
+	Sound.SKILL_CAST: "res://assets/audio/sfx/skill_cast.wav",
+	Sound.RUNNER_HURT: "res://assets/audio/sfx/runner_hurt.wav",
+	Sound.JUMP: "res://assets/audio/sfx/jump.wav",
+	Sound.ALARM: "res://assets/audio/sfx/alarm.wav",
+	Sound.HEARTBEAT: "res://assets/audio/sfx/heartbeat.wav",
+	Sound.HUNTER_HORN: "res://assets/audio/sfx/hunter_horn.wav",
+	Sound.TICK: "res://assets/audio/sfx/tick.wav",
+	Sound.VICTORY: "res://assets/audio/sfx/victory.wav",
+	Sound.DEFEAT: "res://assets/audio/sfx/defeat.wav",
 }
 
 var music_volume: float = 0.75
@@ -34,6 +68,8 @@ var _music_player: AudioStreamPlayer
 var _sound_dict: Dictionary = {}
 var _playlist_index := 0
 var _current_music: Sound = Sound.BG_MUSIC_1
+## Sound -> seconds left before it may start again (play_sound_at only).
+var _repeat_wait := {}
 
 
 func _ready() -> void:
@@ -47,7 +83,7 @@ func _ready() -> void:
 	for _i in _POOL_SIZE:
 		var player := AudioStreamPlayer.new()
 		player.bus = &"SFX"
-		player.volume_db = -6.0
+		player.volume_db = _SFX_VOLUME_DB
 		add_child(player)
 		_sfx_players.append(player)
 
@@ -65,7 +101,36 @@ func play_ui() -> void:
 	play_sound(Sound.UI)
 
 
-func play_sound(type: Sound, pitch_variance: float = 0.15) -> void:
+func _process(delta: float) -> void:
+	for type: Sound in _repeat_wait.keys():
+		_repeat_wait[type] = float(_repeat_wait[type]) - delta
+		if float(_repeat_wait[type]) <= 0.0:
+			_repeat_wait.erase(type)
+
+
+## A sound out in the world: quieter the further it is from the middle of the screen, silent
+## beyond about one and a half screens. Callers check that the player may know about it (fog).
+func play_sound_at(type: Sound, world_pos: Vector2) -> void:
+	if _repeat_wait.has(type):
+		return
+	var camera := get_viewport().get_camera_2d()
+	var loudness := 1.0
+	if camera != null:
+		var half_view := get_viewport().get_visible_rect().size.x * 0.5 / maxf(camera.zoom.x, 0.01)
+		loudness = loudness_at(camera.global_position.distance_to(world_pos), half_view)
+	if loudness <= 0.0:
+		return
+	_repeat_wait[type] = _REPEAT_GAP
+	play_sound(type, 0.15, linear_to_db(loudness))
+
+
+## 1 near the middle of the screen, falling to 0 three half screens away.
+static func loudness_at(distance: float, half_view: float) -> float:
+	var share := distance / maxf(half_view, 1.0)
+	return clampf(remap(share, 0.5, 3.0, 1.0, 0.0), 0.0, 1.0)
+
+
+func play_sound(type: Sound, pitch_variance: float = 0.15, extra_db := 0.0) -> void:
 	var audio: AudioStream = _sound_dict.get(type) as AudioStream
 	if audio == null:
 		return
@@ -73,6 +138,7 @@ func play_sound(type: Sound, pitch_variance: float = 0.15) -> void:
 	if stream == null:
 		return
 	stream.stream = audio
+	stream.volume_db = _SFX_VOLUME_DB + extra_db
 	stream.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
 	stream.play()
 

@@ -34,13 +34,15 @@ func _process(_delta: float) -> void:
 	if not visible:
 		_display_signature = ""
 		return
-	var signature := "%d:%d:%s:%s" % [hunter.level, points, hunter.skill_ranks, hunter.skill_loadout]
+	var signature := "%d:%d:%s:%s:%s" % [hunter.level, points, hunter.skill_ranks, hunter.skill_loadout, SettingsManager.hints]
 	if signature == _display_signature:
 		return
 	_display_signature = signature
 	_title.text = "Skill point — Level %d" % hunter.level
 	_hint.text = "%d to spend · keys 1–4" % points if points > 1 else "Keys 1–4 or click"
+	var recommended := Guidance.skill_slot(hunter) if SettingsManager.hints else -1
 	for index in _choice_buttons.size():
+		Guidance.mark(_choice_buttons[index], index == recommended)
 		_bind_card(_choice_buttons[index] as StatUpgradeCardScript, hunter, index)
 
 

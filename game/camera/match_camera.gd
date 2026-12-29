@@ -50,6 +50,8 @@ var _easing := false
 ## Screen position the current zoom is anchored to (the cursor of the last wheel notch).
 var _zoom_anchor_screen := Vector2.ZERO
 var _follow_peer_id := -1
+## The player was caught and comes back somewhere else (Catcher): the view goes to the new unit once.
+var _awaits_return := false
 var _mmb_dragging := false
 var _mmb_last_screen := Vector2.ZERO
 ## True while F is held and a local living unit exists (WP-20 C).
@@ -145,6 +147,9 @@ func _process(delta: float) -> void:
 		return
 	_update_padding(delta)
 	_ease_zoom(delta)
+	if _awaits_return and GameManager.seconds_until_return(_follow_peer_id) < 0.0 and _local_unit() != null:
+		_awaits_return = false
+		_snap_to_local_unit()
 	if _update_follow():
 		return
 	if _mmb_dragging:
@@ -253,6 +258,7 @@ func _on_roster_changed() -> void:
 	## Keep tracking who we are; never auto-recenter on eliminations or roster noise.
 	## Explicit recenter: F key, minimap click, or the initial _ready snap.
 	_follow_peer_id = GameManager.local_peer_id()
+	_awaits_return = _awaits_return or GameManager.seconds_until_return(_follow_peer_id) >= 0.0
 
 
 func _snap_to_local_unit() -> void:

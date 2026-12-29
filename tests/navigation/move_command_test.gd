@@ -131,7 +131,23 @@ func _test_cliffs(map: ArenaMap, runner: Unit, hunter: Unit) -> void:
 			"a Runner jumps %s the cliff (%.0f px away)" % [way[2], runner.global_position.distance_to(way[1])])
 		_true(hops[0] >= 1, "and really jumps on the way %s" % way[2])
 
+	## From the middle of the map onto every plateau: no landing point the way chose is refused.
+	var middle: Vector2 = map.runner_spawn_positions(1)[0]
+	for plateau in range(1, map.ramp_count() + 1):
+		var goal := map.plateau_point(plateau)
+		runner.global_position = middle
+		runner.movement.clear_order()
+		runner.movement.jump_cooldown_left = 0.0
+		await get_tree().physics_frame
+		runner.call("_server_direct_move", goal)
+		await _until(func() -> bool: return not runner.movement.has_order(), 30.0)
+		_true(runner.global_position.distance_to(goal) <= PathFollow.ARRIVE_DISTANCE,
+			"a Runner gets from the middle onto plateau %d (%.0f px away)" % [plateau, runner.global_position.distance_to(goal)])
+
 	## An order in the air does not leave him hanging on the cliff.
+	runner.global_position = foot
+	runner.movement.clear_order()
+	await get_tree().physics_frame
 	hops[0] = 0
 	runner.movement.jump_cooldown_left = 0.0
 	runner.call("_server_direct_move", top)

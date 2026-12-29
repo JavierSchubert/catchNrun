@@ -59,7 +59,7 @@ static func create(p_unit: Unit) -> UnitModel:
 	var hunter := p_unit.role() == RoleConfig.Role.HUNTER
 	model.unit = p_unit
 	model.look = look
-	model.setup(p_unit, model_name(look, p_unit.role()), HUNTER_SIZE if hunter else RUNNER_SIZE)
+	model.setup(p_unit, model_name(look, p_unit.role()), (HUNTER_SIZE if hunter else RUNNER_SIZE) * p_unit.config.model_size)
 	return model
 
 
